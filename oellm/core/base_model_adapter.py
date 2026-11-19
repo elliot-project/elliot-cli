@@ -124,6 +124,7 @@ class VLLMAdapter(BaseModelAdapter):
         max_num_seqs: int = 512,
         max_model_len: int | None = None,
         chat_template: str | None = None,
+        enforce_eager: bool = False,
         extra_args: str = "",
     ) -> None:
         self._path = model_path
@@ -132,6 +133,7 @@ class VLLMAdapter(BaseModelAdapter):
         self._mns = max_num_seqs
         self._mml = max_model_len
         self._chat_template = chat_template
+        self._enforce_eager = enforce_eager
         self._extra = extra_args
 
     @property
@@ -152,4 +154,6 @@ class VLLMAdapter(BaseModelAdapter):
             args += f",max_model_len={self._mml}"
         if self._chat_template:
             args += f",chat_template={self._chat_template}"
+        if self._enforce_eager:
+            args += ",enforce_eager=True"
         return args + self._extra

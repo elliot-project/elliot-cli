@@ -9,6 +9,7 @@
 #SBATCH --error={log_dir}/%x-%A-%a.err
 #SBATCH --array=0-{array_limit}%{max_array_len}
 #SBATCH --nodes=$NODES
+#SBATCH --ntasks-per-node=1
 #SBATCH --nodelist=$NODELIST
 
 
@@ -34,6 +35,8 @@ if [ -n "$VENV_PATH" ] && [ -n "$CUDA_MODULE" ] && command -v module >/dev/null 
 fi
 LM_EVAL_INCLUDE_PATH="{lm_eval_include_path}"
 LM_EVAL_BATCH_SIZE="{lm_eval_batch_size}"
+# Non-empty: engines save per-sample prompts/outputs next to their results.
+LOG_SAMPLES="{log_samples}"
 TASKS_PER_JOB={tasks_per_job}
 
 # Compute nodes are air-gapped — every dataset must be cache-resolved.
@@ -54,7 +57,82 @@ export EVAL_SIF_PATH="$EVAL_BASE_DIR/$EVAL_CONTAINER_IMAGE"
 
 export MIOPEN_USER_DB_PATH="/tmp/$USER-miopen-${{SLURM_JOB_ID:-$$}}"
 export MIOPEN_CUSTOM_CACHE_DIR="$MIOPEN_USER_DB_PATH"
+# vLLM JIT-builds flashinfer's sampling kernel into one shared ~/.cache dir on every
+# engine start; packed rows / parallel array tasks race on it ("invalid ELF
+# header", "file too short"). The PyTorch sampler gives the same sampling.
+export VLLM_USE_FLASHINFER_SAMPLER="${{VLLM_USE_FLASHINFER_SAMPLER:-0}}"
 mkdir -p "$MIOPEN_USER_DB_PATH"
+
+# Multi-node vLLM: rendered "1" only when the vllm lmms-eval adapter is the
+# scheduled suite AND NODES>1 (set by the scheduler, oellm/scheduler.py).
+# lmms-eval's own vLLM backend (lmms_eval/models/simple/vllm.py) detects a
+# torch.distributed multi-process launch via Accelerator() and switches
+# vLLM to distributed_executor_backend="external_launcher" automatically —
+# no separate cluster manager needed, no extra dependency. Launch mechanics
+# (srun + torch.distributed.run, MASTER_ADDR from scontrol, NCCL timeouts)
+# copied from this repo's own proven eval_multinode.sh (different cluster,
+# 8 nodes). Earlier versions of this block used a Ray bootstrap, then
+# `accelerate launch` — both hung indefinitely on cross-node networking on
+# JUPITER's GH200 nodes (Ray: actor placement never got GPUs loaded;
+# accelerate: a c10d client-socket probe failed with errno 97 before
+# rendezvous). Going straight to torchrun (what accelerate wraps anyway)
+# matches eval_multinode.sh exactly, in case the extra accelerate layer was
+# the actual problem.
+VLLM_MULTINODE="{vllm_multinode}"
+if [ "$VLLM_MULTINODE" = "1" ] && [ -z "$VENV_PATH" ]; then
+    echo "[error] multi-node vLLM requires --venv-path (torchrun needs it on PATH; container mode unsupported)."
+    exit 1
+fi
+if [ "$VLLM_MULTINODE" = "1" ]; then
+    export PATH="$VENV_PATH/bin:$PATH"
+    export MASTER_ADDR=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)
+    export MASTER_PORT="${{MASTER_PORT:-29500}}"
+    export NCCL_BLOCKING_WAIT=1
+    export NCCL_TIMEOUT=18000000
+    echo "Multi-node vLLM: MASTER_ADDR=$MASTER_ADDR MASTER_PORT=$MASTER_PORT across $SLURM_JOB_NUM_NODES nodes"
+fi
+
+# Single-node vLLM GPU packing: on an exclusive partition (e.g. JUPITER's
+# booster) every array task reserves a full GPUS_PER_NODE-GPU node whether
+# it needs it or not. If tensor_parallel_size evenly divides GPUS_PER_NODE,
+# run that many lmms_eval:vllm rows concurrently per array task (each pinned
+# to its own CUDA_VISIBLE_DEVICES slice) instead of one row at a time with
+# the rest of the node idle. Falls back to 1 (current sequential behavior)
+# when it doesn't divide evenly, or for every other suite.
+_vllm_tp=$(printf '%s' "{lmms_eval_model_args}" | grep -oP 'tensor_parallel_size=\K[0-9]+' || echo 1)
+VLLM_PACK_SIZE=1
+if [ -n "$_vllm_tp" ] && [ "$_vllm_tp" -gt 0 ] && [ $(($GPUS_PER_NODE % _vllm_tp)) -eq 0 ]; then
+    VLLM_PACK_SIZE=$(($GPUS_PER_NODE / _vllm_tp))
+fi
+
+# Background rows launched by the vLLM packing branch below; flushed every
+# VLLM_PACK_SIZE rows and once more after the main loop for any remainder.
+_VLLM_PIDS=()
+_VLLM_ROW_DESC=()
+_VLLM_OUT_DIR=()
+_VLLM_OUT_PAT=()
+_VLLM_EVAL_TASKS=()
+_vllm_flush_batch() {{
+    local i pid rc_i
+    for i in "${{!_VLLM_PIDS[@]}}"; do
+        wait "${{_VLLM_PIDS[$i]}}"
+        rc_i=$?
+        if [ "$rc_i" -ne 0 ]; then
+            FAILED_ROWS=$((FAILED_ROWS + ${{_VLLM_EVAL_TASKS[$i]}}))
+            echo "[error] ${{_VLLM_ROW_DESC[$i]}} exited with status $rc_i"
+        elif [ -n "${{_VLLM_OUT_DIR[$i]}}" ] && [ -z "$(find "${{_VLLM_OUT_DIR[$i]}}" -type f -name "${{_VLLM_OUT_PAT[$i]}}" 2>/dev/null | head -n 1)" ]; then
+            FAILED_ROWS=$((FAILED_ROWS + ${{_VLLM_EVAL_TASKS[$i]}}))
+            echo "[error] ${{_VLLM_ROW_DESC[$i]}} exited 0 but wrote no result"
+        else
+            echo "Evaluation finished (GPU-packed): ${{_VLLM_ROW_DESC[$i]}}"
+        fi
+    done
+    _VLLM_PIDS=()
+    _VLLM_ROW_DESC=()
+    _VLLM_OUT_DIR=()
+    _VLLM_OUT_PAT=()
+    _VLLM_EVAL_TASKS=()
+}}
 
 echo "Running eval on $CSV_PATH with $NUM_JOBS array jobs distributing $TOTAL_EVALS evaluations"
 echo "hostname: "`hostname`
@@ -202,7 +280,7 @@ do
     # feeding the enclosing while-read loop.
     run_python() {{
         if [ -n "$VENV_PATH" ]; then
-            source "$VENV_PATH/bin/activate"
+            export PATH="$VENV_PATH/bin:$PATH"
             _maybe_timeout python "$@" < /dev/null
         else
             _maybe_timeout singularity exec $SINGULARITY_ARGS \
@@ -221,6 +299,18 @@ do
     EVAL_OUT_DIR=""
     EVAL_OUT_PAT=""
 
+    # GPU-packed rows run in the background on one GPU slice each. Any other
+    # row wants the whole node, so drain the packed rows still running first.
+    _packed_row=""
+    if [ "$suite_normalized" = evalchemy ] && [ "${{EVALCHEMY_MODEL:-hf}}" = vllm ]; then
+        _packed_row=1
+    elif [[ "$suite_normalized" =~ ^lmms[-_]eval$ && "${{eval_suite#*:}}" == vllm && "$VLLM_PACK_SIZE" -gt 1 ]]; then
+        _packed_row=1
+    fi
+    if [ -z "$_packed_row" ] && [ "${{#_VLLM_PIDS[@]}}" -gt 0 ]; then
+        _vllm_flush_batch
+    fi
+
     case "$suite_normalized" in
         lm_eval|lm-eval|lm-eval-harness)
             echo
@@ -237,6 +327,8 @@ do
                 ${{LM_EVAL_TRC:+--trust_remote_code}} \
                 ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
                 --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
+                ${{LOG_SAMPLES:+--log_samples}} \
+                ${{HF_ALLOW_CODE_EVAL:+--confirm_run_unsafe_code}} \
                 ${{LIMIT:+--limit $LIMIT}}
             rc=$?
             echo "----------------------------------------------------"
@@ -265,12 +357,13 @@ do
             EVAL_OUT_PAT="*"
 
             if [ -n "$VENV_PATH" ]; then
-                source "$VENV_PATH/bin/activate"
+                export PATH="$VENV_PATH/bin:$PATH"
                 _maybe_timeout lighteval accelerate \
                     "model_name=$model_path,{lighteval_trc}{additional_model_args}" \
                     "$LIGHT_TASK_ARG" \
                     --load-tasks-multilingual \
                     --output-dir "$RESULTS_SUBDIR" \
+                    ${{LOG_SAMPLES:+--save-details}} \
                     ${{LIMIT:+--max-samples $LIMIT}} < /dev/null
             else
                 _maybe_timeout singularity exec $SINGULARITY_ARGS \
@@ -284,6 +377,7 @@ do
                         "$LIGHT_TASK_ARG" \
                         --load-tasks-multilingual \
                         --output-dir "$RESULTS_SUBDIR" \
+                        ${{LOG_SAMPLES:+--save-details}} \
                         ${{LIMIT:+--max-samples $LIMIT}} < /dev/null
             fi
             rc=$?
@@ -330,30 +424,142 @@ do
             # lmms-eval adapters (HF-backed) keep their existing default —
             # their memory profile per batched image differs and isn't
             # something we've tuned here.
+            # "auto" (the LM_EVAL_BATCH_SIZE default elsewhere, meant for
+            # lm_eval's own HF-based auto-batching) is NOT valid here:
+            # lmms-eval's vLLM wrapper does `int(batch_size)` on it
+            # (lmms_eval/models/simple/vllm.py) and crashes on the string.
+            # LM_EVAL_BATCH_SIZE is always exported with a concrete value
+            # (never unset) so a bash ${{VAR:-default}} alone can't catch
+            # this — "auto" itself has to be coerced.
             _lmms_batch_size_args=()
             if [[ "$_lmms_adapter" == "vllm" ]]; then
-                _lmms_batch_size_args=(--batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}")
+                _vllm_batch_size="${{LM_EVAL_BATCH_SIZE:-64}}"
+                if [ "$_vllm_batch_size" = "auto" ]; then
+                    _vllm_batch_size=64
+                fi
+                _lmms_batch_size_args=(--batch_size "$_vllm_batch_size")
             fi
 
-            run_python -m lmms_eval \
-                --model "$_lmms_adapter" \
-                --model_args "{lmms_eval_model_args}" \
-                --tasks "$task_path" \
-                --num_fewshot "$n_shot" \
-                --output_path "$OUTPUT_JSON" \
-                "${{_lmms_batch_size_args[@]}}" \
-                ${{LIMIT:+--limit $LIMIT}}
-            rc=$?
+            if [[ "$_lmms_adapter" == "vllm" && "$VLLM_MULTINODE" == "1" ]]; then
+                # One srun spanning the whole allocation, each rank running
+                # torch.distributed.run (torchrun) directly — same pattern
+                # as this repo's own eval_multinode.sh. torchrun spawns
+                # GPUS_PER_NODE local processes per node; lmms-eval's VLLM
+                # wrapper sees the resulting multi-process world and sets
+                # vLLM's distributed_executor_backend=external_launcher
+                # itself.
+                _maybe_timeout srun --nodes="$SLURM_JOB_NUM_NODES" --ntasks="$SLURM_JOB_NUM_NODES" --ntasks-per-node=1 \
+                    python -m torch.distributed.run \
+                        --nnodes="$SLURM_JOB_NUM_NODES" \
+                        --nproc_per_node="$GPUS_PER_NODE" \
+                        --rdzv_id="$SLURM_JOB_ID" \
+                        --rdzv_backend=c10d \
+                        --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \
+                        -m lmms_eval \
+                        --model "$_lmms_adapter" \
+                        --model_args "{lmms_eval_model_args}" \
+                        --tasks "$task_path" \
+                        --num_fewshot "$n_shot" \
+                        --output_path "$OUTPUT_JSON" \
+                        "${{_lmms_batch_size_args[@]}}" \
+                        ${{LOG_SAMPLES:+--log_samples}} \
+                        ${{LIMIT:+--limit $LIMIT}} < /dev/null
+            elif [[ "$_lmms_adapter" == "vllm" && "$VLLM_PACK_SIZE" -gt 1 ]]; then
+                # Pin this row to its own GPU slice and run it in the
+                # background alongside up to VLLM_PACK_SIZE-1 other rows
+                # sharing this node's otherwise-idle GPUs.
+                _vllm_slot=${{#_VLLM_PIDS[@]}}
+                _vllm_gpu_start=$((_vllm_slot * _vllm_tp))
+                _vllm_gpu_devices=$(seq -s, $_vllm_gpu_start $((_vllm_gpu_start + _vllm_tp - 1)))
+                (
+                    if [ -n "$VENV_PATH" ]; then
+                        export PATH="$VENV_PATH/bin:$PATH"
+                        export CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices
+                        _maybe_timeout python -m lmms_eval \
+                            --model "$_lmms_adapter" \
+                            --model_args "{lmms_eval_model_args}" \
+                            --tasks "$task_path" \
+                            --num_fewshot "$n_shot" \
+                            --output_path "$OUTPUT_JSON" \
+                            "${{_lmms_batch_size_args[@]}}" \
+                            ${{LOG_SAMPLES:+--log_samples}} \
+                            ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                    else
+                        _maybe_timeout singularity exec $SINGULARITY_ARGS \
+                            $SINGULARITY_ENV_ARGS \
+                            $SINGULARITY_HOME_ARG \
+                            --bind $BIND_PATHS \
+                            $EVAL_SIF_PATH \
+                            env CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices \
+                            python -m lmms_eval \
+                                --model "$_lmms_adapter" \
+                                --model_args "{lmms_eval_model_args}" \
+                                --tasks "$task_path" \
+                                --num_fewshot "$n_shot" \
+                                --output_path "$OUTPUT_JSON" \
+                                "${{_lmms_batch_size_args[@]}}" \
+                                ${{LOG_SAMPLES:+--log_samples}} \
+                                ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                    fi
+                ) &
+                _VLLM_PIDS+=($!)
+                _VLLM_ROW_DESC+=("$task_path ($eval_suite) for model=$model_path n_shot=$n_shot")
+                _VLLM_OUT_DIR+=("$EVAL_OUT_DIR")
+                _VLLM_OUT_PAT+=("$EVAL_OUT_PAT")
+                _VLLM_EVAL_TASKS+=("$EVAL_TASKS")
+                rc="__ASYNC__"
+                if [ "${{#_VLLM_PIDS[@]}}" -ge "$VLLM_PACK_SIZE" ]; then
+                    _vllm_flush_batch
+                fi
+            else
+                run_python -m lmms_eval \
+                    --model "$_lmms_adapter" \
+                    --model_args "{lmms_eval_model_args}" \
+                    --tasks "$task_path" \
+                    --num_fewshot "$n_shot" \
+                    --output_path "$OUTPUT_JSON" \
+                    "${{_lmms_batch_size_args[@]}}" \
+                    ${{LOG_SAMPLES:+--log_samples}} \
+                    ${{LIMIT:+--limit $LIMIT}}
+                rc=$?
+            fi
             ;;
         evalchemy)
             EVALCHEMY_WORK_DIR="{evalchemy_dir}"
             RESULTS_SUBDIR="{evals_dir}/$(openssl rand -hex 5)"
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
             EVAL_OUT_PAT="*"
-            if [ -n "$VENV_PATH" ]; then
+            # No --log_samples: evalchemy's chat benchmarks return no "samples"
+            # key and eval.py then dies with KeyError after generating.
+            if [ -n "$VENV_PATH" ] && [ -n "$_packed_row" ]; then
+                # EVALCHEMY_MODEL=vllm: one GPU per row, packed like
+                # lmms_eval:vllm rows. EVALCHEMY_VLLM_ARGS appends to
+                # --model_args (e.g. max_model_len=40960).
+                _vllm_gpu=${{#_VLLM_PIDS[@]}}
+                (
+                    export PATH="$VENV_PATH/bin:$PATH" CUDA_VISIBLE_DEVICES=$_vllm_gpu
+                    cd "$EVALCHEMY_WORK_DIR" || exit 1
+                    _maybe_timeout python -m eval.eval \
+                        --model vllm \
+                        --tasks "$task_path" \
+                        --model_args "{evalchemy_model_args}${{EVALCHEMY_VLLM_ARGS:+,$EVALCHEMY_VLLM_ARGS}}" \
+                        --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
+                        --output_path "$RESULTS_SUBDIR" \
+                        ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                ) &
+                _VLLM_PIDS+=($!)
+                _VLLM_ROW_DESC+=("$task_path ($eval_suite) for model=$model_path n_shot=$n_shot")
+                _VLLM_OUT_DIR+=("$EVAL_OUT_DIR")
+                _VLLM_OUT_PAT+=("$EVAL_OUT_PAT")
+                _VLLM_EVAL_TASKS+=("$EVAL_TASKS")
+                rc="__ASYNC__"
+                if [ "${{#_VLLM_PIDS[@]}}" -ge "$GPUS_PER_NODE" ]; then
+                    _vllm_flush_batch
+                fi
+            elif [ -n "$VENV_PATH" ]; then
                 # Subshell: contain the cd so later rows keep the original cwd.
                 (
-                    source "$VENV_PATH/bin/activate"
+                    export PATH="$VENV_PATH/bin:$PATH"
                     cd "$EVALCHEMY_WORK_DIR" || exit 1
                     _maybe_timeout accelerate launch --num-processes "$GPUS_PER_NODE" --num-machines 1 \
                         $MULTI_GPU_FLAG -m eval.eval \
@@ -391,7 +597,11 @@ do
     # A batched lm_eval call covers every task in its list, so a failure leaves
     # all of them without a result.
     echo "----------------------------------------------------"
-    if [ "$rc" -ne 0 ]; then
+    if [ "$rc" = "__ASYNC__" ]; then
+        # GPU-packed vLLM row: launched in the background, already queued
+        # into _VLLM_PIDS above. Accounted for later by _vllm_flush_batch.
+        echo "Queued (GPU-packed, async): $task_path ($eval_suite) for model=$model_path n_shot=$n_shot"
+    elif [ "$rc" -ne 0 ]; then
         FAILED_ROWS=$((FAILED_ROWS + EVAL_TASKS))
         _timeout_note=""
         if [ "$rc" -eq 124 ]; then _timeout_note=" (ROW_TIMEOUT=${{ROW_TIMEOUT:-}} per task exceeded)"; fi
@@ -405,6 +615,10 @@ do
 
 done < <(tail -n +$((START_INDEX + 1)) "$CSV_PATH" | head -n $((END_INDEX - START_INDEX + 1)) | \
     awk -F, -v max_tasks="$TASKS_PER_JOB" -v OFS='\t' "$BATCH_ROWS_AWK")
+
+# Drain any GPU-packed vLLM rows still running (a partial batch smaller than
+# VLLM_PACK_SIZE at the end of this array task's slice).
+_vllm_flush_batch
 
 if [ "$FAILED_ROWS" -gt 0 ]; then
     echo "Job $SLURM_ARRAY_TASK_ID finished with $FAILED_ROWS failed evaluation(s)."

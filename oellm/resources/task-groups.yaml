@@ -1022,9 +1022,10 @@ task_groups:
   reasoning:
     description: "Reasoning tasks: GSM8k (4-shot), IFEval (0-shot), MBPP (3-shot), GPQA-Diamond (0-shot), MATH500 (0-shot), LiveCodeBench (0-shot), HumanEval (0-shot), AIME24 (0-shot), AIME25 (0-shot), AMC23 (0-shot)"
     suite: lm-eval-harness
-    # The evalchemy-routed tasks (GPQADiamond, MATH500, LiveCodeBench, HumanEval,
-    # AIME24/25, AMC23) declare no metric: output key shape unverified; the
-    # scheduler warns and collect falls back to METRIC_FALLBACK_KEYS.
+    # evalchemy metric keys verified on real output (2026-11-15): MATH500 has
+    # `accuracy`; the n_repeat tasks report `accuracy_avg` (their first numeric
+    # key is `num_total`, which the fallback would pick); so does LiveCodeBench.
+    # HumanEval reports `python_pass@1` (plus a `sh_pass@1` we ignore).
     tasks:
       - task: gsm8k
         metric: exact_match,strict-match  # the benchmark's original strict answer extraction; English output is format-stable
@@ -1040,25 +1041,32 @@ task_groups:
         n_shots: [3]
         dataset: google-research-datasets/mbpp
       - task: GPQADiamond
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: MATH500
+        metric: accuracy
         n_shots: [0]
         suite: evalchemy
       - task: LiveCodeBench
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
         dataset: livecodebench/code_generation_lite
       - task: HumanEval
+        metric: python_pass@1
         n_shots: [0]
         suite: evalchemy
       - task: AIME24
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: AIME25
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: AMC23
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
 

@@ -27,6 +27,10 @@ def test_lmms_args_leave_device_to_the_job_script():
     assert "gpu_memory_utilization=0.93" in vllm_args
     assert "max_num_seqs=96" in vllm_args
     assert "max_model_len=65536" in vllm_args
+    assert "enforce_eager" not in vllm_args
+
+    eager_args = VLLMAdapter(enforce_eager=True).to_lmms_eval_args()
+    assert "enforce_eager=True" in eager_args
 
 
 def _render(tmp_path: Path) -> Path:

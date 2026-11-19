@@ -47,16 +47,22 @@ from oellm.utils import (
 def _resolve_hf_hub_offline(local: bool) -> int:
     """Value embedded in the generated eval script as HF_HUB_OFFLINE.
 
-    If ``HF_HUB_OFFLINE`` is set in the environment when ``oellm`` runs, that
-    value wins. Otherwise defaults to online Hub access for ``--local``
-    (typical laptop dev) and offline for SLURM jobs (air-gapped workers).
+    ``COMPUTE_HF_HUB_OFFLINE`` (env or clusters.yaml) sets the compute-node
+    policy explicitly. Otherwise ``--local`` runs follow the invoking shell's
+    ``HF_HUB_OFFLINE`` (job and shell share a host), defaulting to online;
+    SLURM jobs default to offline and ignore the shell's ``HF_HUB_OFFLINE`` —
+    a login-node ``export HF_HUB_OFFLINE=0`` (needed there for pre-download)
+    says nothing about the air-gapped workers, and leaking it made every
+    dataset load retry the Hub until timeout.
     """
-    raw = os.environ.get("HF_HUB_OFFLINE")
+    raw = os.environ.get("COMPUTE_HF_HUB_OFFLINE")
+    if (raw is None or str(raw).strip() == "") and local:
+        raw = os.environ.get("HF_HUB_OFFLINE")
     if raw is not None and str(raw).strip() != "":
         try:
             return int(str(raw).strip())
         except ValueError:
-            logging.warning("Invalid HF_HUB_OFFLINE=%r; using default", raw)
+            logging.warning("Invalid HF_HUB_OFFLINE value %r; using default", raw)
     return 0 if local else 1
 
 
@@ -100,6 +106,15 @@ def _resolve_lm_eval_batch_size(local: bool = False) -> str:
         else:
             return batch_size_value
     return fallback
+
+
+def _resolve_log_samples() -> str:
+    """``"1"`` (default) makes every engine save per-sample prompts and model
+    outputs next to its results, so a surprising score can be traced back to
+    actual answers without rerunning. ``LOG_SAMPLES=0`` turns it off (large
+    5-shot tasks like mmlu write ~100 MB of samples)."""
+    raw = os.environ.get("LOG_SAMPLES", "").strip().lower()
+    return "" if raw in ("0", "false", "no", "off") else "1"
 
 
 def _resolve_additional_model_args(local: bool = False) -> str:
@@ -477,6 +492,8 @@ def schedule_evals(
                 else None
             ),
             chat_template=os.environ.get("VLLM_CHAT_TEMPLATE"),
+            enforce_eager=os.environ.get("VLLM_ENFORCE_EAGER", "").strip().lower()
+            in ("1", "true"),
             extra_args=quantization_model_args,
         )
         lm_eval_model_args = ""
@@ -707,6 +724,28 @@ def schedule_evals(
         os.environ["NODELIST"] = nodelist
         logging.info(f"Constraining job to nodelist: {nodelist}")
 
+    # Multi-node vLLM: NODES (final value, after slurm_template_var overrides)
+    # determines whether template.sbatch launches the vllm row via
+    # `accelerate launch` across nodes instead of a plain single-process
+    # call. lmms-eval's own VLLM wrapper detects the resulting multi-process
+    # world via Accelerate and switches vLLM to
+    # distributed_executor_backend="external_launcher" itself — nothing to
+    # add to model_args here.
+    _nodes_for_run = int(os.environ.get("NODES") or "1")
+    vllm_multinode = "vllm" in _lmms_adapters_in_run and _nodes_for_run > 1
+    if vllm_multinode:
+        _gpus_per_node = int(os.environ.get("GPUS_PER_NODE") or "1")
+        _tp = int(os.environ.get("VLLM_TENSOR_PARALLEL_SIZE") or "1")
+        _expected_tp = _nodes_for_run * _gpus_per_node
+        if _tp != _expected_tp:
+            logging.warning(
+                f"Multi-node vLLM: VLLM_TENSOR_PARALLEL_SIZE={_tp} does not match "
+                f"NODES({_nodes_for_run}) * GPUS_PER_NODE({_gpus_per_node}) = "
+                f"{_expected_tp}. vLLM will only use {_tp} GPU(s) across the "
+                f"accelerate launch unless VLLM_TENSOR_PARALLEL_SIZE is set to "
+                f"{_expected_tp}."
+            )
+
     slurm_mem = _resolve_slurm_mem()
     additional_model_args = _resolve_additional_model_args(local)
 
@@ -743,6 +782,7 @@ def schedule_evals(
         "limit": limit,
         "venv_path": venv_path,
         "hf_hub_offline": _resolve_hf_hub_offline(local),
+        "log_samples": bool(_resolve_log_samples()),
         "quantization": quantization or None,
         "row_timeout": os.environ.get("ROW_TIMEOUT"),
         "tasks_per_job": max(1, tasks_per_job),
@@ -752,6 +792,8 @@ def schedule_evals(
             "lmms_eval": lmms_eval_model_args,
             "evalchemy": evalchemy_model_args,
         },
+        "vllm_multinode": vllm_multinode,
+        "nodes": _nodes_for_run,
         "model_revisions": model_revisions,
         "engine_versions": {} if skip_checks else _probe_engine_versions(venv_path),
         "container_image": None if venv_path else os.environ.get("EVAL_CONTAINER_IMAGE"),
@@ -789,6 +831,8 @@ def schedule_evals(
         lighteval_trc=lighteval_trc,
         lm_eval_trc="1" if trust_remote_code else "",
         lm_eval_batch_size=_resolve_lm_eval_batch_size(local),
+        log_samples=_resolve_log_samples(),
+        vllm_multinode="1" if vllm_multinode else "",
     )
 
     # Drop optional #SBATCH directives whose env var is unset, so safe_substitute
@@ -800,6 +844,7 @@ def schedule_evals(
         sbatch_script = sbatch_script.replace("#SBATCH --account=$ACCOUNT\n", "")
     if not os.environ.get("NODES"):
         sbatch_script = sbatch_script.replace("#SBATCH --nodes=$NODES\n", "")
+        sbatch_script = sbatch_script.replace("#SBATCH --ntasks-per-node=1\n", "")
     if not os.environ.get("NODELIST"):
         sbatch_script = sbatch_script.replace("#SBATCH --nodelist=$NODELIST\n", "")
 

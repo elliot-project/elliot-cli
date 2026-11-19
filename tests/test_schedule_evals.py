@@ -197,7 +197,8 @@ def test_schedule_evals_no_nodes(tmp_path):
     sbatch_files = list(tmp_path.glob("**/submit_evals.sbatch"))
     assert len(sbatch_files) == 1
     sbatch_content = sbatch_files[0].read_text()
-    assert "--nodes=" not in sbatch_content
+    assert "#SBATCH --nodes=" not in sbatch_content
+    assert "#SBATCH --ntasks-per-node=" not in sbatch_content
     assert "$NODES" not in sbatch_content
 
 

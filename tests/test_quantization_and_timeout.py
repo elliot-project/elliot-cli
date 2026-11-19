@@ -60,8 +60,13 @@ class TestQuantizationScheduling:
             n_shot=0,
             load_in_4bit=True,
         )
-        # lm_eval + lmms_eval + evalchemy model_args each carry the flag
-        assert sbatch.count(",load_in_4bit=True") == 3
+        # lm_eval once, evalchemy twice (hf + vllm branches), lmms_eval five times: the
+        # {lmms_eval_model_args} string is rendered once to extract
+        # tensor_parallel_size for GPU-packing, once for the multinode
+        # torchrun branch, twice for the single-node GPU-packing branch
+        # (venv + container sub-branches), and once for the plain
+        # run_python branch.
+        assert sbatch.count(",load_in_4bit=True") == 8
         assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 

@@ -36,7 +36,7 @@ def test_exported_job_variables_do_not_override_flags(tmp_path):
     )
     assert "/stray" not in sbatch
     assert 'VENV_PATH="/my/venv"' in sbatch
-    assert 'source "$VENV_PATH/bin/activate"' in sbatch
+    assert 'export PATH="$VENV_PATH/bin:$PATH"' in sbatch
     assert 'export LIMIT="5"' in sbatch
     assert "${LIMIT:+--limit $LIMIT}" in sbatch
 

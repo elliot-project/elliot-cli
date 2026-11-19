@@ -687,6 +687,20 @@ class TestLimitedRuns:
         ]
         assert [r["limit"] for r in env["runs"]] == [None]  # only runs with rows
 
+    def test_evalchemy_run_scheduled_with_limit_is_not_a_test_run(self, tmp_path):
+        evalchemy = {
+            "results": {"AIME24": {"num_total": 30, "accuracy_avg": 0.13}},
+            "config": {"model_args": "pretrained=/m", "limit": 2, "annotator_model": "auto"},
+            "model_name": "/m",
+        }
+        _make_run(tmp_path / "runs", "smoke", 2, [evalchemy])
+
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        env = _envelope(tmp_path)
+        assert [r["limit"] for r in env["results"]] == [None]
+        assert [r["limit"] for r in env["runs"]] == [None]
+
     def test_limited_only_result_is_kept_and_marked(self, tmp_path):
         _make_run(tmp_path / "runs", "smoke", 4, [_lm_eval_result("copa", 0.5)])
 
@@ -791,3 +805,21 @@ class TestCounters:
         counters = {"sample_len": 10, "samples": 499, "gpt_eval_score,none": None}
         data = {"model_name": "m", "results": {"x": counters}, "n-shot": {"x": 0}}
         assert run_collect(tmp_path, data).empty
+
+
+def test_evalchemy_output_metric_nshot_and_limit(tmp_path):
+    """evalchemy: accuracy_avg not num_total, zero-shot, and --limit is ignored by the engine."""
+    df = run_collect(tmp_path, {
+        "results": {
+            "AIME24": {"num_total": 30, "solved_avg": 4.0, "accuracy_avg": 0.1333, "num_repeat": 10},
+            "MATH500": {"num_total": 500, "num_solved": 329, "accuracy": 0.658},
+        },
+        "config": {"model": "vllm", "model_args": "pretrained=/m", "limit": 2, "annotator_model": "auto"},
+        "model_name": "/m",
+    })
+    rows = df.set_index("task")
+    assert rows.loc["AIME24", "performance"] == pytest.approx(0.1333)
+    assert rows.loc["AIME24", "performance_normalized"] == pytest.approx(13.33)
+    assert rows.loc["MATH500", "performance"] == pytest.approx(0.658)
+    assert set(rows["n_shot"].astype(str)) == {"0"}
+    assert rows["limit"].isna().all()

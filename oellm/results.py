@@ -25,6 +25,10 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "acc": 1.0,
     "acc_norm": 1.0,
     "accuracy": 1.0,
+    "accuracy_avg": 1.0,  # evalchemy n_repeat tasks (AIME, AMC23, GPQADiamond, LiveCodeBench)
+    "python_pass@1": 1.0,  # evalchemy HumanEval
+    "pass_at_1": 1.0,  # lm_eval mbpp
+    "prompt_level_strict_acc": 1.0,  # lm_eval ifeval
     "mmmu_acc": 1.0,
     "relaxed_overall": 1.0,
     "relaxed_human_split": 1.0,
@@ -344,8 +348,17 @@ def _run_of(
     return None, None
 
 
+def _is_evalchemy(data: dict) -> bool:
+    """evalchemy output: its config carries ``annotator_model``, lm-eval's doesn't."""
+    config = data.get("config")
+    return isinstance(config, dict) and "annotator_model" in config
+
+
 def _sample_limit(data: dict, provenance: dict | None) -> int | float | None:
     """The --limit behind a result, None for a full evaluation."""
+    if _is_evalchemy(data):
+        # evalchemy's chat benchmarks ignore --limit and always run in full.
+        return None
     config = data.get("config")
     config_general = data.get("config_general")
     for value in (
@@ -617,6 +630,8 @@ def collect_results(
                         n_shot_data[_task] = shot
 
         global_n_shot = _infer_global_n_shot(n_shot_data)
+        if global_n_shot is None and _is_evalchemy(data):
+            global_n_shot = 0  # evalchemy chat benchmarks are zero-shot
 
         # Aggregate groups (lm-eval harness). Collect every TOP-LEVEL group —
         # one that is not itself a subtask of another group — since a file can
@@ -830,10 +845,14 @@ def collect_results(
                 f"runs, not full evaluations (marked in the outputs)"
             )
 
-        run_provenance = [
-            {**provenance_cache[_dir], "_path": str(_dir / "provenance.json")}
-            for _dir in sorted({row_run[id(r)] for r in rows if id(r) in row_run})
-        ]
+        run_provenance = []
+        for _dir in sorted({row_run[id(r)] for r in rows if id(r) in row_run}):
+            _prov = {**provenance_cache[_dir], "_path": str(_dir / "provenance.json")}
+            # A run whose rows all ran in full (evalchemy ignores --limit) is
+            # not a test run, whatever --limit it was scheduled with.
+            if all(r.get("limit") is None for r in rows if row_run.get(id(r)) == _dir):
+                _prov["limit"] = None
+            run_provenance.append(_prov)
 
         df = pd.DataFrame(rows)
         df.to_csv(output_csv, index=False)

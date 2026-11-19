@@ -1,0 +1,116 @@
+"""Multi-node vLLM (srun + torch.distributed.run across nodes in template.sbatch), gated by NODES>1 on vllm-routed runs."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from oellm.main import schedule_evals
+
+
+def _schedule_vllm(tmp_path, *, nodes=None, tp=None, gpus_per_node=None):
+    env = {k: v for k, v in os.environ.items() if k not in ("NODES", "NODELIST")}
+    env["EVAL_OUTPUT_DIR"] = str(tmp_path)
+    if nodes is not None:
+        env["NODES"] = str(nodes)
+    if tp is not None:
+        env["VLLM_TENSOR_PARALLEL_SIZE"] = str(tp)
+    if gpus_per_node is not None:
+        env["GPUS_PER_NODE"] = str(gpus_per_node)
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        schedule_evals(
+            models="cvc-qwen3_5-2b",
+            task_groups="image-realworldqa",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    script_path = next(tmp_path.glob("**/submit_evals.sbatch"))
+    return script_path.read_text(), script_path
+
+
+def test_single_node_vllm_renders_multinode_disabled(tmp_path):
+    """VLLM_MULTINODE="" at runtime means the accelerate-launch branch (present
+    in the script as a runtime conditional, not templated away) never executes."""
+    sbatch, script_path = _schedule_vllm(tmp_path, tp=1)
+    assert 'VLLM_MULTINODE=""' in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_multinode_vllm_uses_torchrun_across_nodes(tmp_path):
+    sbatch, script_path = _schedule_vllm(tmp_path, nodes=2, tp=8, gpus_per_node=4)
+    assert 'VLLM_MULTINODE="1"' in sbatch
+    assert "#SBATCH --nodes=2" in sbatch
+    assert "#SBATCH --ntasks-per-node=1" in sbatch
+    assert "MASTER_ADDR=" in sbatch
+    assert "python -m torch.distributed.run" in sbatch
+    assert "--rdzv_backend=c10d" in sbatch
+    assert "NCCL_BLOCKING_WAIT" in sbatch
+    assert "ray start" not in sbatch
+    assert "distributed_executor_backend=ray" not in sbatch
+    assert "accelerate launch --multi-gpu" not in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_multinode_vllm_requires_venv_path_at_run_time(tmp_path):
+    """Container mode isn't wired for the multinode launch; the job script
+    itself refuses at run time rather than silently running single-process."""
+    sbatch, _ = _schedule_vllm(tmp_path, nodes=2, tp=8, gpus_per_node=4)
+    assert '[ "$VLLM_MULTINODE" = "1" ] && [ -z "$VENV_PATH" ]' in sbatch
+
+
+def test_mismatched_tensor_parallel_size_warns(tmp_path, capsys):
+    _schedule_vllm(tmp_path, nodes=2, tp=1, gpus_per_node=4)
+    assert "does not match" in capsys.readouterr().out
+
+
+def test_single_node_vllm_packs_rows_across_idle_gpus(tmp_path):
+    """TP=1 on a 4-GPU node: GPUS_PER_NODE/TP=4 rows should run concurrently,
+    each pinned to its own CUDA_VISIBLE_DEVICES slice, instead of one row at
+    a time with 3 GPUs idle (the exclusive-partition billing waste)."""
+    sbatch, script_path = _schedule_vllm(tmp_path, tp=1, gpus_per_node=4)
+    assert "VLLM_PACK_SIZE=$((4 / _vllm_tp))" in sbatch
+    assert "_VLLM_PIDS+=($!)" in sbatch
+    assert "_vllm_flush_batch" in sbatch
+    assert "CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices" in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_single_node_vllm_no_pack_when_tp_does_not_divide_evenly(tmp_path):
+    """TP=3 on a 4-GPU node doesn't divide evenly: falls back to the
+    sequential path (VLLM_PACK_SIZE stays 1) rather than mis-slicing GPUs."""
+    sbatch, script_path = _schedule_vllm(tmp_path, tp=3, gpus_per_node=4)
+    assert "tensor_parallel_size=3" in sbatch
+    out = subprocess.run(
+        ["bash", "-c", _pack_size_snippet(sbatch) + 'echo "$VLLM_PACK_SIZE"'],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert out == "1"
+
+
+def _pack_size_snippet(sbatch):
+    start = sbatch.index("_vllm_tp=$(")
+    end = sbatch.index("fi\n", start) + 3
+    return sbatch[start:end]
+
+
+def test_pack_size_evaluates_to_four_for_tp1_on_four_gpus(tmp_path):
+    sbatch, _ = _schedule_vllm(tmp_path, tp=1, gpus_per_node=4)
+    out = subprocess.run(
+        ["bash", "-c", _pack_size_snippet(sbatch) + 'echo "$VLLM_PACK_SIZE"'],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert out == "4"
+
+
+def test_multinode_vllm_does_not_pack(tmp_path):
+    """Packing is a single-node-only optimization; the multinode torchrun
+    branch already spans every GPU on every node via one srun call."""
+    sbatch, script_path = _schedule_vllm(tmp_path, nodes=2, tp=8, gpus_per_node=4)
+    assert '[[ "$_lmms_adapter" == "vllm" && "$VLLM_PACK_SIZE" -gt 1 ]]' in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)

@@ -289,7 +289,7 @@ export HF_HUB_OFFLINE=1
 oellm-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script.
+With `--local`, the `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script. SLURM jobs ignore the submitting shell's `HF_HUB_OFFLINE` (a login node often needs `0` to pre-download) and run offline; set `COMPUTE_HF_HUB_OFFLINE=0` (env or `clusters.yaml`) for clusters whose compute nodes do have internet.
 
 ## Publishing Results to the Dashboard
 
@@ -355,6 +355,15 @@ for example:
 MODEL_ARGS='batch_size=8' oellm-eval schedule \
   --models "model-name" --task-groups "belebele-eu-cf" --venv-path /path/to/.venv
 ```
+
+**Per-sample outputs.** Every engine saves each sample's prompt and model
+output next to its results by default (`--log_samples` for lm_eval /
+lmms-eval / evalchemy, `--save-details` for lighteval), so a surprising score
+can be traced to actual answers without rerunning. lm_eval writes
+`samples_<task>_<timestamp>.jsonl` beside the result JSON; lmms-eval writes
+`<timestamp>_samples_<task>.jsonl` inside its `<id>.json/<model>/` directory.
+Large 5-shot tasks (e.g. mmlu) produce ~100 MB; turn it off with
+`LOG_SAMPLES=0 oellm-eval schedule ...`.
 
 ## lm-eval Tasks per Call
 
