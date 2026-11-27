@@ -69,8 +69,11 @@ marenostrum5:
     - "alogin*"
     - "glogin*"
   PARTITION: "acc"
+  ACCOUNT: ""
   QOS: "acc_bsccs"
-  HF_HUB_OFFLINE: "0"
+  CPUS_PER_TASK: 20
+  SLURM_MEM: "none"
+  HF_HUB_OFFLINE: "1"
   SINGULARITY_ARGS: "--nv"
 
 ci: # lambda labs

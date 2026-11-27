@@ -7,6 +7,7 @@
 #SBATCH --partition=$PARTITION
 #SBATCH --account=$ACCOUNT
 #SBATCH --qos=$QOS
+#SBATCH --cpus-per-task=$CPUS_PER_TASK
 #SBATCH --error={log_dir}/%x-%A-%a.err
 #SBATCH --array=0-{array_limit}%{max_array_len}
 #SBATCH --nodes=$NODES
