@@ -69,6 +69,7 @@ marenostrum5:
     - "alogin*"
     - "glogin*"
   PARTITION: "acc"
+  QOS: "acc_bsccs"
   HF_HUB_OFFLINE: "0"
   SINGULARITY_ARGS: "--nv"
 

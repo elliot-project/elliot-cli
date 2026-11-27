@@ -902,6 +902,8 @@ def schedule_evals(
     # them).
     if not os.environ.get("ACCOUNT"):
         sbatch_script = sbatch_script.replace("#SBATCH --account=$ACCOUNT\n", "")
+    if not os.environ.get("QOS"):
+        sbatch_script = sbatch_script.replace("#SBATCH --qos=$QOS\n", "")
     if not os.environ.get("NODES"):
         sbatch_script = sbatch_script.replace("#SBATCH --nodes=$NODES\n", "")
     if not os.environ.get("NODELIST"):
