@@ -500,3 +500,68 @@ def test_schedule_rejects_task_override(schedule_env):
             venv_path=sys.prefix,
             dry_run=True,
         )
+
+
+@pytest.mark.parametrize(
+    "var,flag,value",
+    [
+        ("QOS", "qos", "acc_debug,acc_bsccs"),  # comma lists pass through (MN5 accepts them)
+        ("QOS", "qos", None),
+        ("CPUS_PER_TASK", "cpus-per-task", "20"),
+        ("CPUS_PER_TASK", "cpus-per-task", None),
+    ],
+)
+def test_schedule_evals_optional_directive(tmp_path, var, flag, value):
+    """Optional cluster settings render as #SBATCH directives when set; unset,
+    the directive is stripped instead of leaking a literal $VAR."""
+    env = {k: v for k, v in os.environ.items() if k != var}
+    if value:
+        env[var] = value
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, {**env, "EVAL_OUTPUT_DIR": str(tmp_path)}, clear=True),
+    ):
+        schedule_evals(
+            models="EleutherAI/pythia-70m",
+            tasks="hellaswag",
+            n_shot=0,
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+
+    (sbatch,) = tmp_path.glob("**/submit_evals.sbatch")
+    content = sbatch.read_text()
+    if value:
+        assert f"#SBATCH --{flag}={value}" in content
+    else:
+        assert f"--{flag}=" not in content
+        assert f"${var}" not in content
+
+
+@pytest.mark.parametrize("mem,expected", [("none", None), ("NONE", None), ("123G", "123G")])
+def test_schedule_evals_slurm_mem_none(tmp_path, mem, expected):
+    """SLURM_MEM="none" drops the --mem directive (MN5 refuses memory requests)."""
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(
+            os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "SLURM_MEM": mem}
+        ),
+    ):
+        schedule_evals(
+            models="EleutherAI/pythia-70m",
+            tasks="hellaswag",
+            n_shot=0,
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+
+    (sbatch,) = tmp_path.glob("**/submit_evals.sbatch")
+    content = sbatch.read_text()
+    if expected:
+        assert f"#SBATCH --mem={expected}" in content
+    else:
+        assert "--mem=" not in content
