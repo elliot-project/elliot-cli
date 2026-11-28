@@ -46,9 +46,13 @@ def release_path(data_dir: str | Path, task: str) -> Path:
 
 
 def load_problems(
-    data_dir: str | Path, task: str, limit: int | None = None
+    data_dir: str | Path,
+    task: str,
+    limit: int | None = None,
+    shuttles: set[str] | None = None,
 ) -> list[Problem]:
-    """Read a release's JSONL. ``limit`` keeps the first N problems."""
+    """Read a release's JSONL, keeping only ``shuttles`` (all when None);
+    ``limit`` then keeps the first N of those."""
     problems: list[Problem] = []
     with open(release_path(data_dir, task), encoding="utf-8") as f:
         for line in f:
@@ -57,11 +61,14 @@ def load_problems(
             if not line.strip():
                 continue
             row = json.loads(line)
+            # Task IDs start with the shuttle: "ttsky26b-<project>-task_<module>_<n>".
+            shuttle = row["id"].split("-", 1)[0]
+            if shuttles is not None and shuttle not in shuttles:
+                continue
             problems.append(
                 Problem(
                     id=row["id"],
-                    # Task IDs start with the shuttle: "ttsky26b-<project>-task_<module>_<n>".
-                    shuttle=row["id"].split("-", 1)[0],
+                    shuttle=shuttle,
                     prompt=row["input"]["prompt"],
                     harness_files=dict(row["harness"]["files"]),
                     categories=tuple(row.get("categories") or ()),

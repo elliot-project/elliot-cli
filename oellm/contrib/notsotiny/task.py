@@ -1,4 +1,21 @@
-"""NotSoTiny task definitions: one task per dataset release."""
+"""NotSoTiny task definitions: one task per dataset release.
+
+@inproceedings{10.1145/3770743.3804379,
+    author = {Ghorab, Razine Moundir and Parisi, Emanuele and Gutierrez, Cristian. and Alberti-Binimelis, Miquel and Moreto, Miquel and Garcia-Gasulla, Dario and Kestor, Gokcen},
+    title = {NotSoTiny: A Large, Living Benchmark for RTL Code Generation},
+    year = {2026},
+    isbn = {9798400722547},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    url = {https://doi.org/10.1145/3770743.3804379},
+    doi = {10.1145/3770743.3804379},
+    booktitle = {Proceedings of the 63rd ACM/IEEE Design Automation Conference},
+    articleno = {176},
+    numpages = {7},
+    location = {Long Beach, CA, USA},
+    series = {DAC '26}
+}
+"""
 
 from __future__ import annotations
 
