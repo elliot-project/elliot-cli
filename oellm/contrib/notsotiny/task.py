@@ -1,0 +1,61 @@
+"""NotSoTiny task definitions: one task per dataset release."""
+
+from __future__ import annotations
+
+from oellm.core.base_task import BaseTask
+from oellm.task_groups import DatasetSpec
+
+SUITE_NAME = "notsotiny"
+
+
+class _NotSoTinyTask(BaseTask):
+    """Shared definition; subclasses only name the release."""
+
+    release: str  # e.g. "25-12"
+
+    @property
+    def name(self) -> str:
+        return f"notsotiny_{self.release.replace('-', '_')}"
+
+    @property
+    def suite(self) -> str:
+        return SUITE_NAME
+
+    @property
+    def n_shots(self) -> list[int]:
+        return [0]
+
+    @property
+    def primary_metric(self) -> str:
+        return "equiv_pass@1"
+
+    @property
+    def description(self) -> str:
+        return (
+            f"NotSoTiny {self.release}: complete a missing Verilog module inside a "
+            "full Tiny Tapeout project; scored by Icarus Verilog syntax check and "
+            "Yosys formal equivalence against the golden module. Inference goes "
+            "through an OpenAI-compatible endpoint. Reads the CVDP JSONL from "
+            "NOTSOTINY_DATA_DIR."
+        )
+
+    @property
+    def dataset_specs(self) -> list[DatasetSpec]:
+        # Read from a local clone (NOTSOTINY_DATA_DIR), never the HF cache: the
+        # 25-12 release does not even load through `datasets` (empty `context`
+        # struct). The directory is checked before submission via
+        # CLUSTER_ENV_VARS.
+        return []
+
+
+class NotSoTiny2512Task(_NotSoTinyTask):
+    release = "25-12"
+
+
+class NotSoTiny2607Task(_NotSoTinyTask):
+    release = "26-07"
+
+
+TASKS: dict[str, _NotSoTinyTask] = {
+    t.name: t for t in (NotSoTiny2512Task(), NotSoTiny2607Task())
+}
