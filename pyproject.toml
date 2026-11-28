@@ -98,6 +98,8 @@ spurious-robustness = [
     # CelebA and ImageNet are read as HF parquet; UrbanCars is a local image tree.
     "datasets<4.0.0",
 ]
+# NotSoTiny contrib plugin: inference through any OpenAI-compatible endpoint.
+notsotiny = ["openai>=1.0"]
 # Evalchemy reasoning suite — uses a forked lm-eval that cannot coexist
 # with mainline lm-eval (different fork at the same import path).  Install
 # in its own venv: ``uv pip install '.[evalchemy]'``.  Pinned versions are
