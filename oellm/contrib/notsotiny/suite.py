@@ -70,12 +70,17 @@ def run(
     """
     import json
     import os
+    import threading
     from collections import defaultdict
     from concurrent.futures import ThreadPoolExecutor
 
     from openai import BadRequestError, OpenAI
 
-    from oellm.contrib.notsotiny.data import dataset_revision, load_problems
+    from oellm.contrib.notsotiny.data import (
+        RELEASE_FILES,
+        dataset_revision,
+        load_problems,
+    )
     from oellm.contrib.notsotiny.scoring import extract_code, pass_at_k, score
 
     if task not in TASKS:
@@ -125,6 +130,41 @@ def run(
         model_path,
     )
 
+    # Generations are stored as they arrive, under
+    # <root>/<dataset>/<model>/<shuttle>/, so a job that is killed (e.g. by its
+    # time limit) loses no answer already received: a relaunch skips stored
+    # problems.
+    root = Path(
+        env.get("NOTSOTINY_GENERATIONS_DIR")
+        or Path(env.get("EVAL_OUTPUT_DIR") or output_path.parent) / "notsotiny"
+    )
+    model_dir = (
+        Path(model_path).name
+        if os.path.isabs(model_path)
+        else model_path.replace("/", "__")
+    )
+    base = root / RELEASE_FILES[task].split("/")[0] / model_dir
+    lock = threading.Lock()
+
+    def store(shuttle: str, record: dict) -> None:
+        path = base / shuttle / "generations.jsonl"
+        with lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a") as f:
+                f.write(json.dumps(record) + "\n")
+
+    def stored() -> list[dict]:
+        records = []
+        for shuttle in {p.shuttle for p in problems}:
+            path = base / shuttle / "generations.jsonl"
+            if path.exists():
+                for line in path.read_text().splitlines():
+                    try:
+                        records.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        pass  # last line cut off by a killed job
+        return records
+
     # 1. Generation: one chat request per problem, N_SAMPLES choices each.
     # max_tokens is not sent; a prompt longer than the context is rejected by
     # the server (400) and counts as failed samples.
@@ -135,38 +175,51 @@ def run(
                 messages=[{"role": "user", "content": problem.prompt}],
                 n=N_SAMPLES,
             )
+            gen = {
+                "error": None,
+                "completions": [c.message.content or "" for c in resp.choices],
+                "finish_reasons": [c.finish_reason for c in resp.choices],
+            }
         except BadRequestError as e:
             logger.warning("%s: request rejected: %s", problem.id, e)
-            return {"error": str(e), "completions": [], "finish_reasons": []}
-        return {
-            "error": None,
-            "completions": [c.message.content or "" for c in resp.choices],
-            "finish_reasons": [c.finish_reason for c in resp.choices],
-        }
+            gen = {"error": str(e), "completions": [], "finish_reasons": []}
+        record = {"id": problem.id, **gen}
+        store(problem.shuttle, record)
+        return record
 
+    generations = {r["id"]: r for r in stored()}
+    todo = [p for p in problems if p.id not in generations]
+    logger.info(
+        "Generations in %s: %d stored, %d to generate",
+        base,
+        len(problems) - len(todo),
+        len(todo),
+    )
     concurrency = int(env.get("NOTSOTINY_CONCURRENCY") or 32)
     with ThreadPoolExecutor(concurrency) as pool:
-        generations = list(pool.map(generate, problems))
+        for record in pool.map(generate, todo):
+            generations[record["id"]] = record
     logger.info("Generation done; scoring %d problems", len(problems))
 
-    # 2. Scoring: every sample through the record's own harness.
+    # 2. Scoring: every sample through the record's own harness. Not stored:
+    # it is cheap next to generation, and the result file holds the scores.
     jobs = [
-        (i, problem, extract_code(text))
-        for i, (problem, gen) in enumerate(zip(problems, generations, strict=True))
-        for text in gen["completions"]
+        (problem, extract_code(text))
+        for problem in problems
+        for text in generations[problem.id]["completions"]
     ]
     workers = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 8
     with ThreadPoolExecutor(workers) as pool:
-        scores = list(pool.map(lambda j: score(j[1], j[2], sif), jobs))
-    per_problem: dict[int, list[dict]] = defaultdict(list)
-    for (i, _, code), s in zip(jobs, scores, strict=True):
-        per_problem[i].append({**s, "code": code})
+        results = list(pool.map(lambda j: score(j[0], j[1], sif), jobs))
+    per_problem: dict[str, list[dict]] = defaultdict(list)
+    for (problem, _), result in zip(jobs, results, strict=True):
+        per_problem[problem.id].append(result)
 
     # 3. Metrics, overall and per shuttle. Missing samples (rejected requests)
     # count as failures: every problem is scored over N_SAMPLES.
-    by_shuttle: dict[str, list[dict]] = defaultdict(list)
-    for i, problem in enumerate(problems):
-        by_shuttle[problem.shuttle].append(per_problem[i])
+    by_shuttle: dict[str, list[list[dict]]] = defaultdict(list)
+    for problem in problems:
+        by_shuttle[problem.shuttle].append(per_problem[problem.id])
 
     def rates(groups: list[list[dict]]) -> dict[str, float]:
         out = {}
@@ -179,29 +232,17 @@ def run(
                 out[f"{check}_pass@{k}"] = sum(vals) / len(vals)
         return out
 
-    metrics: dict[str, float] = rates([per_problem[i] for i in range(len(problems))])
+    selected = [generations[p.id] for p in problems]
+    metrics: dict[str, float] = rates([per_problem[p.id] for p in problems])
     for shuttle, groups in sorted(by_shuttle.items()):
         metrics.update({f"{m}_{shuttle}": v for m, v in rates(groups).items()})
     metrics["n_problems"] = len(problems)
-    metrics["n_rejected_requests"] = sum(g["error"] is not None for g in generations)
+    metrics["n_rejected_requests"] = sum(g["error"] is not None for g in selected)
     metrics["n_truncated_samples"] = sum(
-        r == "length" for g in generations for r in g["finish_reasons"]
+        r == "length" for g in selected for r in g["finish_reasons"]
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path.with_suffix(".samples.jsonl"), "w") as f:
-        for i, (problem, gen) in enumerate(zip(problems, generations, strict=True)):
-            f.write(
-                json.dumps(
-                    {
-                        "id": problem.id,
-                        "shuttle": problem.shuttle,
-                        **gen,
-                        "scores": per_problem[i],
-                    }
-                )
-                + "\n"
-            )
     with open(output_path, "w") as f:
         json.dump(
             {
@@ -213,6 +254,7 @@ def run(
                         "dataset_revision": revision,
                         "shuttles": sorted(by_shuttle),
                         "n_samples": N_SAMPLES,
+                        "generations_dir": str(base),
                     }
                 },
             },
