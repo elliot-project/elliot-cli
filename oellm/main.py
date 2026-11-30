@@ -6,7 +6,7 @@ from typer import rich_utils
 
 from oellm.config import EvalConfig
 from oellm.push import push_results
-from oellm.results import collect_results
+from oellm.results import collect_results, settings_text
 from oellm.utils import _filter_warnings, _setup_logging, version_info
 
 # Override Typer's default cyan colour scheme with colours that are readable
@@ -327,11 +327,13 @@ def compare(
     results_a = _load_results(result_a)
     results_b = _load_results(result_b)
 
-    # Index by (model, task, n_shot, metric) — model identity matters:
+    # Pair rows by (model, task, n_shot, metric) — model identity matters:
     # collected files routinely contain several models, and a model-less
-    # key would silently overwrite rows across models.
-    def _index(results: list[dict]) -> dict[tuple, float | None]:
-        idx = {}
+    # key would silently overwrite rows across models. Rows can also carry
+    # their run settings (envelope 1.4): rows with different settings are
+    # not compared, and a row without recorded settings matches any.
+    def _index(results: list[dict]) -> dict[tuple, list[dict]]:
+        idx: dict[tuple, list[dict]] = {}
         for r in results:
             key = (
                 r.get("model", ""),
@@ -339,8 +341,35 @@ def compare(
                 r.get("n_shot", 0),
                 r.get("metric", ""),
             )
-            idx[key] = r.get("performance")
+            idx.setdefault(key, []).append(r)
         return idx
+
+    def _settings(r: dict) -> tuple:
+        return tuple(
+            None if r.get(k) is None else json.dumps(r[k], sort_keys=True)
+            for k in ("generation", "chat_template_args")
+        )
+
+    def _pair(left: list[dict], right: list[dict]) -> list[tuple]:
+        left, right = list(left), list(right)
+        pairs = []
+        for ra in list(left):
+            rb = next((r for r in right if _settings(r) == _settings(ra)), None)
+            if rb is not None:
+                pairs.append((ra, rb))
+                left.remove(ra)
+                right.remove(rb)
+        if (
+            len(left) == 1
+            and len(right) == 1
+            and all(
+                x is None or y is None or x == y
+                for x, y in zip(_settings(left[0]), _settings(right[0]), strict=True)
+            )
+        ):
+            pairs.append((left[0], right[0]))
+            left, right = [], []
+        return pairs + [(ra, None) for ra in left] + [(None, rb) for rb in right]
 
     idx_a = _index(results_a)
     idx_b = _index(results_b)
@@ -350,6 +379,10 @@ def compare(
         set(idx_a.keys()) | set(idx_b.keys()),
         key=lambda k: tuple(str(x) for x in k),
     )
+    with_settings = any(
+        r.get("generation") is not None or r.get("chat_template_args") is not None
+        for r in (*results_a, *results_b)
+    )
 
     console = get_console()
     table = Table(title="Comparison")
@@ -357,21 +390,37 @@ def compare(
     table.add_column("Task", style="bold")
     table.add_column("N-shot", justify="right")
     table.add_column("Metric")
+    if with_settings:
+        table.add_column("Sampling settings")
     table.add_column("A", justify="right")
     table.add_column("B", justify="right")
-    table.add_column("\u0394", justify="right")  # Delta
+    table.add_column("Δ", justify="right")  # Delta
 
     for model, task, n_shot, metric in all_keys:
-        val_a = idx_a.get((model, task, n_shot, metric))
-        val_b = idx_b.get((model, task, n_shot, metric))
-        str_a = f"{val_a:.4f}" if val_a is not None else "\u2014"
-        str_b = f"{val_b:.4f}" if val_b is not None else "\u2014"
-        if val_a is not None and val_b is not None:
-            delta = val_b - val_a
-            str_delta = f"{delta:+.4f}"
-        else:
-            str_delta = "\u2014"
-        table.add_row(model, task, str(n_shot), metric, str_a, str_b, str_delta)
+        rows = []
+        for ra, rb in _pair(
+            idx_a.get((model, task, n_shot, metric), []),
+            idx_b.get((model, task, n_shot, metric), []),
+        ):
+            # Show the settings of the side that recorded them.
+            src = ra if ra is not None and ra.get("generation") is not None else None
+            src = src or rb or ra
+            settings = settings_text(src.get("generation"), src.get("chat_template_args"))
+            rows.append((settings, ra, rb))
+        for settings, ra, rb in sorted(rows, key=lambda row: row[0]):
+            val_a = ra.get("performance") if ra is not None else None
+            val_b = rb.get("performance") if rb is not None else None
+            str_a = f"{val_a:.4f}" if val_a is not None else "—"
+            str_b = f"{val_b:.4f}" if val_b is not None else "—"
+            if val_a is not None and val_b is not None:
+                delta = val_b - val_a
+                str_delta = f"{delta:+.4f}"
+            else:
+                str_delta = "—"
+            cells = [model, task, str(n_shot), metric]
+            if with_settings:
+                cells.append(settings)
+            table.add_row(*cells, str_a, str_b, str_delta)
 
     console.print(table)
 
