@@ -64,6 +64,18 @@ ufal:
   NODES: "1"
   NODELIST: "dll-8gpu[1-2],dll-3gpu[1-5],dll-4gpu[3-4],tdll-8gpu[1-2],tdll-3gpu[1-4],tdll-4gpu1"
 
+marenostrum5:
+  hostname_pattern:
+    - "alogin*"
+    - "glogin*"
+  PARTITION: "acc"
+  ACCOUNT: ""
+  QOS: "acc_bsccs"
+  CPUS_PER_TASK: 20
+  SLURM_MEM: "none"
+  HF_HUB_OFFLINE: "1"
+  SINGULARITY_ARGS: "--nv"
+
 ci: # lambda labs
   hostname_pattern:
     - "ip-*"

@@ -902,6 +902,14 @@ def schedule_evals(
     # them).
     if not os.environ.get("ACCOUNT"):
         sbatch_script = sbatch_script.replace("#SBATCH --account=$ACCOUNT\n", "")
+    if not os.environ.get("QOS"):
+        sbatch_script = sbatch_script.replace("#SBATCH --qos=$QOS\n", "")
+    if not os.environ.get("CPUS_PER_TASK"):
+        sbatch_script = sbatch_script.replace(
+            "#SBATCH --cpus-per-task=$CPUS_PER_TASK\n", ""
+        )
+    if slurm_mem.lower() == "none":
+        sbatch_script = sbatch_script.replace(f"#SBATCH --mem={slurm_mem}\n", "")
     if not os.environ.get("NODES"):
         sbatch_script = sbatch_script.replace("#SBATCH --nodes=$NODES\n", "")
     if not os.environ.get("NODELIST"):

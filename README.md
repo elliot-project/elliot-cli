@@ -9,7 +9,7 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 - **Results dashboard**: send results from any cluster to one shared web dashboard: `oellm-eval collect --push`
 - **Diagnose your environment** (cluster vars, HF cache, venv engines): `oellm-eval doctor`
 - **Task groups** for pre-defined evaluation suites with automatic dataset pre-downloading
-- **Multi-cluster support** with auto-detection (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL)
+- **Multi-cluster support** with auto-detection (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, MareNostrum 5)
 - **Image evaluation** via lmms-eval (VQAv2, MMBench, MMMU, ChartQA, DocVQA, TextVQA, OCRBench, OCRBench v2, MathVista, MathVision, MMStar, AI2D, RealWorldQA, MME, MME-RealWorld, SEED-Bench)
 - **Video evaluation** via lmms-eval (VideoMMMU, EgoSchema, VideoMME, ActivityNet-QA, LongVideoBench)
 - **Audio evaluation** via lmms-eval (LibriSpeech, FLEURS, GigaSpeech, TED-LIUM, WenetSpeech, CoVoST2, VocalSound, MuChoMusic)
@@ -67,7 +67,7 @@ oellm-eval schedule \
 ```
 
 This will automatically:
-- Detect your current HPC cluster (Leonardo, LUMI, JURECA, Jupiter, Snellius, or UFAL)
+- Detect your current HPC cluster (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, or MareNostrum 5)
 - Download and cache the specified models
 - Pre-download datasets for known tasks (see warning below)
 - Generate and submit a SLURM job array with appropriate cluster-specific resources and using containers built for this cluster
@@ -568,7 +568,7 @@ Later, we will add recommendation for a project-wide setting to share tools and 
 
 ## Supported Clusters
 
-Leonardo, LUMI, JURECA, Jupiter, Snellius, and UFAL — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
+Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
 
 ## Environment Diagnostics
 
