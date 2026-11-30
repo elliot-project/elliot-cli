@@ -74,6 +74,8 @@ def schedule_evals(
     load_in_8bit: bool | None = None,
     slurm_template_var: str | None = None,
     judgearena_kwargs: str | None = None,
+    chat_template_args: str | None = None,
+    gen_kwargs: str | None = None,
     allow_missing_judge: bool = False,
     nodelist: str | None = None,
 ) -> None:
@@ -159,6 +161,15 @@ def schedule_evals(
         judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object, with names
             such as `judge.model`, e.g. '{"judge.model":"VLLM/Qwen/Qwen3-4B"}'.
             oellm-eval sets the task, candidate model, result folder and sample limit.
+        chat_template_args: Settings passed to the model's chat template, under the
+            model's own names, as key=value pairs or a JSON object, e.g.
+            "enable_thinking=false" (Qwen3) or "reasoning_effort=high" (gpt-oss).
+            Turns the chat template on for lm-eval tasks and cuts the reasoning
+            text off before scoring. lmms-eval takes only enable_thinking
+            (Qwen3-VL models); lighteval and the other suites refuse it.
+        gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6". Thinking
+            needs a much larger max_gen_toks than most task defaults.
         allow_missing_judge: If True, allow scheduling tasks that need an LLM judge
             (e.g. activitynetqa, AudioBench chat-style tasks) when ``OPENAI_API_KEY``
             is not set. Those tasks will emit null performance values. Default False —
@@ -231,6 +242,8 @@ def schedule_evals(
         judgearena_kwargs=cfg.judgearena_kwargs,
         allow_missing_judge=allow_missing_judge,
         nodelist=nodelist,
+        chat_template_args=chat_template_args,
+        gen_kwargs=gen_kwargs,
         load_in_4bit=cfg.load_in_4bit,
         load_in_8bit=cfg.load_in_8bit,
     )
@@ -500,6 +513,8 @@ def eval_command(
     load_in_8bit: bool | None = None,
     slurm_template_var: str | None = None,
     judgearena_kwargs: str | None = None,
+    chat_template_args: str | None = None,
+    gen_kwargs: str | None = None,
     allow_missing_judge: bool = False,
     nodelist: str | None = None,
 ) -> None:
@@ -528,6 +543,8 @@ def eval_command(
         local: Run evaluations locally instead of submitting to SLURM.
         slurm_template_var: JSON object of SLURM overrides.
         judgearena_kwargs: JSON object of extra JudgeArena CLI arguments.
+        chat_template_args: Settings passed to the model's chat template (see schedule).
+        gen_kwargs: Generation settings for lm-eval and lmms-eval (see schedule).
         nodelist: Optional SLURM nodelist to constrain the job to specific node(s).
         verbose: Enable verbose logging.
     """
@@ -557,6 +574,8 @@ def eval_command(
         judgearena_kwargs=judgearena_kwargs,
         allow_missing_judge=allow_missing_judge,
         nodelist=nodelist,
+        chat_template_args=chat_template_args,
+        gen_kwargs=gen_kwargs,
     )
 
 

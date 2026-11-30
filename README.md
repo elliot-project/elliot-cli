@@ -426,6 +426,20 @@ Qwen2.5-7B-Instruct took 1.5 h for English and 2.8 h for Finnish.
 
 Within one array job, lm-eval tasks that share a model and shot count are run by a single `lm_eval` call, so the model is loaded once instead of once per task. A call holds at most 8 tasks; if one of them fails, the whole call fails and all its tasks are reported as failed (`collect --check` lists them). Change the cap with `--tasks-per-job` (or `tasks_per_job:` in a `--config` file); `--tasks-per-job 1` runs one call per task. Other suites always run one task per call.
 
+## Thinking Mode and Chat Template Settings
+
+`--chat-template-args` passes settings to the model's chat template, under the model's own names, and turns the chat template on for lm-eval tasks. `--gen-kwargs` passes generation settings to lm-eval and lmms-eval.
+
+```bash
+oellm-eval schedule --models "Qwen/Qwen3-8B" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "enable_thinking=true" \
+  --gen-kwargs '{"until": ["<|im_end|>"], "max_gen_toks": 8192}'
+oellm-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "reasoning_effort=high"
+```
+
+The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at its `<|message|>` token. Thinking needs a much larger output limit than most task defaults, and a task's stop sequences (often a blank line) also stop generation inside the reasoning, so set `until` and `max_gen_toks` with `--gen-kwargs`. With thinking on, lm-eval stops with an error on multiple-choice tasks, so schedule those without it. lmms-eval takes only `enable_thinking` (Qwen3-VL models); lighteval and the other suites refuse these options. Collect records the settings for each result, and the dashboard shows each setting as its own variant of the model.
+
 ## Quantized Evaluation & Per-Row Timeouts
 
 ```bash
