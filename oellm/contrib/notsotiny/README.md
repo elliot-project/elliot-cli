@@ -52,7 +52,11 @@ Values for `NOTSOTINY_SHUTTLES`.
 > `vllm serve`) or a hosted API.
 
 ```bash
-uv pip install 'oellm-eval[notsotiny] @ git+https://github.com/elliot-project/elliot-cli.git'
+uv pip install '.[notsotiny]'
+```
+
+```bash
+singularity pull ./eval.sif docker://ggcr0/turtle-eval:2.3.4
 
 # Optional: example vLLM server (any OpenAI-compatible endpoint works)
 vllm serve Qwen/Qwen3.8-27B \
@@ -66,12 +70,13 @@ vllm serve Qwen/Qwen3.8-27B \
 export OPENAI_BASE_URL=http://localhost:8000/v1
 export OPENAI_API_KEY=DUMMY                       # vLLM accepts any key; a hosted API needs a real one
 
-export NOTSOTINY_EVAL_SIF=/path/to/eval.sif       # image with iverilog + yosys
+export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
 export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
 
 oellm-eval schedule \
     --models <model> \
-    --task-groups notsotiny-26-07
+    --task-groups notsotiny-26-07 \
+    --venv-path /path/to/.venv
 ```
 
 Optional:
@@ -111,3 +116,4 @@ re-running the same command resumes where it stopped.
 ## Contact
 
 cristian.gutierrez@bsc.es
+
