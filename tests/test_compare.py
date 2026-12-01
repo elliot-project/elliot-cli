@@ -204,3 +204,43 @@ def test_compare_empty_results(tmp_path: Path) -> None:
     b = _make_results_json(tmp_path / "b.json", [])
     # Should not raise, just print an empty table
     _capture_compare(str(a), str(b))
+
+
+def _capture_wide(result_a: str, result_b: str) -> str:
+    buf = io.StringIO()
+    console = Console(file=buf, highlight=False, markup=False, width=200)
+    with patch("oellm.utils._RICH_CONSOLE", console):
+        compare(result_a, result_b)
+    return buf.getvalue()
+
+
+def _gsm8k(performance: float, generation: dict | None = None) -> dict:
+    return {
+        "model": "m",
+        "task": "gsm8k",
+        "n_shot": 0,
+        "metric": "exact_match",
+        "performance": performance,
+        "generation": generation,
+    }
+
+
+def test_compare_keeps_runs_with_other_settings_apart(tmp_path: Path) -> None:
+    a = _make_results_json(
+        tmp_path / "a.json",
+        [_gsm8k(0.50, {"temperature": 0.0}), _gsm8k(0.30, {"temperature": 0.8})],
+    )
+    b = _make_results_json(tmp_path / "b.json", [_gsm8k(0.52, {"temperature": 0.0})])
+    lines = _capture_wide(str(a), str(b)).splitlines()
+    greedy = next(line for line in lines if "temperature=0 " in line)
+    sampled = next(line for line in lines if "temperature=0.8" in line)
+    assert "0.5000" in greedy and "0.5200" in greedy and "+0.0200" in greedy
+    assert "0.3000" in sampled and "0.5200" not in sampled
+
+
+def test_compare_matches_a_row_without_recorded_settings(tmp_path: Path) -> None:
+    a = _make_results_json(tmp_path / "a.json", [_gsm8k(0.50)])
+    b = _make_results_json(tmp_path / "b.json", [_gsm8k(0.52, {"temperature": 0.0})])
+    output = _capture_wide(str(a), str(b))
+    (line,) = [line for line in output.splitlines() if "gsm8k" in line]
+    assert "temperature=0" in line and "+0.0200" in line

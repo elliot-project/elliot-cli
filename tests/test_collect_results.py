@@ -421,6 +421,192 @@ class TestCollectResultsLmmsEvalAudioFormat:
         }
 
 
+# ── Sampling settings (envelope 1.4) ─────────────────────────────────────────
+
+
+def collect_envelope(tmp_path: Path, *json_payloads: dict) -> list[dict]:
+    """Run collect_results and return the result rows of the JSON envelope."""
+    run_collect(tmp_path, *json_payloads)
+    return json.loads((tmp_path / "out.json").read_text())["results"]
+
+
+def generating_run(settings: dict, score: float, task: str = "gen_task") -> dict:
+    return {
+        "model_name": "/path/to/model",
+        "results": {task: {"exact_match,none": score}},
+        "configs": {
+            task: {"output_type": "generate_until", "generation_kwargs": settings}
+        },
+    }
+
+
+class TestCollectResultsSamplingSettings:
+    def test_lm_eval_settings_recorded_without_stop_sequences(self, tmp_path):
+        settings = {
+            "until": ["\n\n"],
+            "do_sample": False,
+            "temperature": 0.0,
+            "max_gen_toks": 256,
+        }
+        rows = collect_envelope(tmp_path, generating_run(settings, 0.5))
+        assert rows[0]["generation"] == {
+            "do_sample": False,
+            "temperature": 0.0,
+            "max_gen_toks": 256,
+        }
+        assert rows[0]["chat_template_args"] is None
+        csv_settings = pd.read_csv(tmp_path / "out.csv")["generation"][0]
+        assert json.loads(csv_settings) == rows[0]["generation"]
+
+    def test_multiple_choice_task_has_settings_not_used(self, tmp_path):
+        data = {
+            "model_name": "/path/to/model",
+            "results": {"copa": {"acc,none": 0.8}},
+            "configs": {
+                "copa": {"output_type": "multiple_choice", "generation_kwargs": None}
+            },
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert rows[0]["generation"] == {}
+        assert pd.read_csv(tmp_path / "out.csv")["generation"][0] == "{}"
+
+    def test_lmms_eval_settings_recorded(self, tmp_path):
+        data = {
+            "model_name_or_path": "llava-hf/llava-interleave-qwen-0.5b-hf",
+            "model_name": "llava_hf",
+            "results": {"image_gen_task": {"exact_match,none": 0.25}},
+            "configs": {
+                "image_gen_task": {
+                    "output_type": "generate_until",
+                    "num_fewshot": 0,
+                    "generation_kwargs": {
+                        "max_new_tokens": 16,
+                        "temperature": 0.0,
+                        "top_p": 1.0,
+                        "num_beams": 1,
+                        "do_sample": False,
+                        "until": ["\n\n"],
+                    },
+                }
+            },
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert rows[0]["generation"] == {
+            "max_new_tokens": 16,
+            "temperature": 0.0,
+            "top_p": 1.0,
+            "num_beams": 1,
+            "do_sample": False,
+        }
+
+    def test_lighteval_generative_and_logprob_tasks(self, tmp_path):
+        data = {
+            "config_general": {
+                "model_name": "HuggingFaceTB/SmolLM2-135M",
+                "model_config": {
+                    "generation_parameters": {
+                        "max_new_tokens": 256,
+                        "temperature": 0,
+                        "top_k": None,
+                        "seed": None,
+                    }
+                },
+            },
+            "results": {
+                "gen_lt|0": {"pass@k,k=1": 0.1},
+                "mc_lt|0": {"acc_norm": 0.3},
+                "all": {"acc_norm": 0.3},
+            },
+            "config_tasks": {
+                "gen_lt|0": {
+                    "generation_size": 32768,
+                    "stop_sequence": [],
+                    "metrics": [{"metric_name": "pass@k", "category": "GENERATIVE"}],
+                },
+                "mc_lt|0": {
+                    "generation_size": None,
+                    "stop_sequence": [],
+                    "metrics": [{"metric_name": "acc_norm", "category": "LOGPROBS"}],
+                },
+            },
+        }
+        rows = {row["task"]: row for row in collect_envelope(tmp_path, data)}
+        assert rows["gen_lt"]["generation"] == {
+            "max_new_tokens": 256,
+            "temperature": 0,
+            "generation_size": 32768,
+        }
+        assert rows["mc_lt"]["generation"] == {}
+
+    def test_group_row_takes_settings_shared_by_subtasks(self, tmp_path):
+        settings = {"until": ["Q:"], "do_sample": False, "max_gen_toks": 512}
+        data = {
+            "model_name": "/path/to/model",
+            "results": {
+                "grp": {"exact_match,none": 0.4},
+                "sub_a": {"exact_match,none": 0.3},
+                "sub_b": {"exact_match,none": 0.5},
+            },
+            "groups": {"grp": {"exact_match,none": 0.4}},
+            "group_subtasks": {"grp": ["sub_a", "sub_b"]},
+            "configs": {
+                "sub_a": {"output_type": "generate_until", "generation_kwargs": settings},
+                "sub_b": {"output_type": "generate_until", "generation_kwargs": settings},
+            },
+            "n-shot": {"sub_a": 0, "sub_b": 0},
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert [row["task"] for row in rows] == ["grp"]
+        assert rows[0]["generation"] == {"do_sample": False, "max_gen_toks": 512}
+
+    def test_runs_with_different_settings_are_kept_apart(self, tmp_path):
+        rows = collect_envelope(
+            tmp_path,
+            generating_run({"temperature": 0.0}, 0.5),
+            generating_run({"temperature": 0.6}, 0.4),
+            generating_run({"temperature": 0.6}, 0.45),
+        )
+        kept = sorted(
+            (row["generation"]["temperature"], row["performance"]) for row in rows
+        )
+        assert kept == [(0.0, 0.5), (0.6, 0.45)]
+
+    def test_group_of_tasks_that_dont_generate_has_settings_not_used(self, tmp_path):
+        data = {
+            "model_name": "/path/to/model",
+            "results": {
+                "grp": {"acc,none": 0.4},
+                "sub_a": {"acc,none": 0.3},
+                "sub_b": {"acc,none": 0.5},
+            },
+            "groups": {"grp": {"acc,none": 0.4}},
+            "group_subtasks": {"grp": ["sub_a", "sub_b"]},
+            "configs": {
+                "sub_a": {"output_type": "multiple_choice"},
+                "sub_b": {"output_type": "loglikelihood"},
+            },
+            "n-shot": {"sub_a": 0, "sub_b": 0},
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert [row["task"] for row in rows] == ["grp"]
+        assert rows[0]["generation"] == {}
+
+    def test_markdown_shows_settings_only_when_rows_need_them(self, tmp_path):
+        (tmp_path / "one").mkdir()
+        collect_envelope(tmp_path / "one", generating_run({"temperature": 0.0}, 0.5))
+        assert "Sampling settings" not in (tmp_path / "one" / "out.md").read_text()
+        (tmp_path / "two").mkdir()
+        collect_envelope(
+            tmp_path / "two",
+            generating_run({"temperature": 0.0}, 0.5),
+            generating_run({"temperature": 0.6, "do_sample": True}, 0.4),
+        )
+        report = (tmp_path / "two" / "out.md").read_text()
+        assert "| Sampling settings |" in report
+        assert "| 50.00 | temperature=0 |" in report
+        assert "| 40.00 | do_sample=true, temperature=0.6 |" in report
+
+
 # ── Structured output (JSON + Markdown alongside CSV) ──────────────────────
 
 
@@ -440,7 +626,7 @@ class TestCollectResultsStructuredOutput:
         json_path = tmp_path / "out.json"
         assert json_path.exists()
         envelope = json.loads(json_path.read_text())
-        assert envelope["version"] == "1.3"
+        assert envelope["version"] == "1.4"
         assert len(envelope["results"]) == 1
         record = envelope["results"][0]
         assert record["task"] == "copa"
