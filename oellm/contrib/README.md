@@ -13,6 +13,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | Spurious robustness | `spurious-robustness` (+ `-imagenet` / `-celeba`) | Zero-shot robustness to spurious correlations for OpenCLIP dual encoders: ImageNet (no spurious attribute, top-1) and CelebA (gender, 4 groups, worst-group). | [ACM MM 2026](https://github.com/gsarridis/vlm-spurious-robustness) | [gsarridis/vlm-spurious-robustness](https://github.com/gsarridis/vlm-spurious-robustness) |
 | UrbanCars | `spurious-urbancars` | Two-attribute spurious robustness (background + co-occurring object, 8 groups, worst-group). Separate suite so its required data directory is checked before submission. | [ACM MM 2026](https://github.com/gsarridis/vlm-spurious-robustness) | [gsarridis/vlm-spurious-robustness](https://github.com/gsarridis/vlm-spurious-robustness) |
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
+| NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
 
 ### RegionDial-Bench
 
@@ -88,3 +89,21 @@ Each question is asked against its whole document, about 36 pages. Models that
 cannot hold that need `DOCVQA2026_MAX_PAGES`, which records the truncation and
 makes scores non-comparable with the competition leaderboard. See the full
 [DocVQA 2026 README](docvqa2026/README.md).
+
+### NotSoTiny
+
+**Metrics:** `equiv_pass@1` (primary), `syntax_pass@1` (syntax check)
+
+```bash
+# Requires an OpenAI compatible endpoint for inference
+uv pip install 'oellm-eval[notsotiny] @ git+https://github.com/elliot-project/elliot-cli.git'
+
+OPENAI_BASE_URL=http://<host>:8000/v1 \
+NOTSOTINY_EVAL_SIF=/path/to/eval.sif \
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups notsotiny-26-07 \
+  --venv-path ~/notsotiny-venv
+```
+
+See the full [NotSoTiny README](notsotiny/README.md) and [HOW_TO_MN5.md](notsotiny/HOW_TO_MN5.md) for airgapped environments, e.g. MareNostrum 5.
