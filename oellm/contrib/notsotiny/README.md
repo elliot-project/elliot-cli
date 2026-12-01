@@ -3,6 +3,93 @@
 Verilog module completion on real Tiny Tapeout projects, from our DAC 2026 paper
 [*NotSoTiny: A Large, Living Benchmark for RTL Code Generation*](https://doi.org/10.1145/3770743.3804379).
 
+## Tasks
+
+| Task group | Dataset | Tasks |
+|---|---|---|
+| `notsotiny-26-07` | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) | 1,128 |
+| `notsotiny-25-12` | [HPAI-BSC/NotSoTiny-25-12-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-25-12-CVDP) | 1,114 |
+
+Metrics:
+
+- `syntax_pass@1`: Icarus Verilog syntax check.
+- `equiv_pass@1`: Yosys formal equivalence against the golden module (primary).
+
+### Shuttles
+
+Values for `NOTSOTINY_SHUTTLES`.
+
+**NotSoTiny-26-07**
+
+| Shuttle | Tasks | Launched |
+|---|---|---|
+| `ttsky25b` | 140 | 2025-09-18 |
+| `ttgf0p2` | 46 | 2025-11-06 |
+| `ttihp26a` | 191 | 2025-11-25 |
+| `ttsky26a` | 233 | 2026-02-27 |
+| `ttihp0p4` | 12 | 2026-03-27 |
+| `ttgf26a` | 84 | 2026-04-17 |
+| `ttsky26b` | 328 | 2026-04-25 |
+| `ttgf0p3` | 3 | 2026-06-01 |
+| `ttgf26b` | 91 | 2026-06-05 |
+
+**NotSoTiny-25-12**
+
+| Shuttle | Tasks | Launched |
+|---|---|---|
+| `tt06` | 108 | 2024-01-30 |
+| `tt07` | 177 | 2024-04-22 |
+| `tt08` | 196 | 2024-06-10 |
+| `tt09` | 250 | 2024-09-07 |
+| `tt10_ihp_02` | 30 | 2025-03-12 |
+| `tt10_ihp_25a` | 184 | 2025-03-12 |
+| `ttsky25a` | 169 | 2025-06-27 |
+
+## Run
+
+> [!IMPORTANT]
+> Inference goes through an OpenAI-compatible endpoint: a vLLM server (e.g.
+> `vllm serve`) or a hosted API.
+
+```bash
+uv pip install 'oellm-eval[notsotiny] @ git+https://github.com/elliot-project/elliot-cli.git'
+
+# Optional: example vLLM server (any OpenAI-compatible endpoint works)
+vllm serve Qwen/Qwen3.8-27B \
+  --tensor-parallel-size 1 \
+  --enable-auto-tool-choice \
+  --tool-call-parser qwen3_coder \
+  --reasoning-parser qwen3 \
+  --speculative-config '{"method":"mtp","num_speculative_tokens":3}' \
+  --language-model-only
+
+export OPENAI_BASE_URL=http://localhost:8000/v1
+export OPENAI_API_KEY=DUMMY                       # vLLM accepts any key; a hosted API needs a real one
+
+export NOTSOTINY_EVAL_SIF=/path/to/eval.sif       # image with iverilog + yosys
+export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
+
+oellm-eval schedule \
+    --models <model> \
+    --task-groups notsotiny-26-07
+```
+
+Optional:
+
+- `NOTSOTINY_CONCURRENCY=32`: parallel requests.
+- `NOTSOTINY_GENERATIONS_DIR`: where answers are stored
+  (default `$EVAL_OUTPUT_DIR/notsotiny`).
+- `--limit N`: first N problems.
+
+## Output
+
+Scores go to the usual elliot-cli results (`oellm-eval collect`). Model answers
+are saved as they arrive to
+`$NOTSOTINY_GENERATIONS_DIR/<dataset>/<model>/<shuttle>/generations.jsonl`, so
+re-running the same command resumes where it stopped.
+
+## Citation
+
 ```bibtex
 @inproceedings{10.1145/3770743.3804379,
     author = {Ghorab, Razine Moundir and Parisi, Emanuele and Gutierrez, Cristian. and Alberti-Binimelis, Miquel and Moreto, Miquel and Garcia-Gasulla, Dario and Kestor, Gokcen},
@@ -20,52 +107,6 @@ Verilog module completion on real Tiny Tapeout projects, from our DAC 2026 paper
     series = {DAC '26}
 }
 ```
-
-## Tasks
-
-| Task group | Dataset |
-|---|---|
-| `notsotiny-25-12` | [HPAI-BSC/NotSoTiny-25-12-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-25-12-CVDP) |
-| `notsotiny-26-07` | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
-| `notsotiny` | both |
-
-Metrics: `syntax_pass@1` (Icarus Verilog) and `equiv_pass@1` (Yosys formal
-equivalence, primary), overall and per shuttle (e.g. `equiv_pass@1_tt07`).
-
-## Run
-
-> [!IMPORTANT]
-> Inference goes through an OpenAI-compatible endpoint: a vLLM server (started
-> by you, e.g. `vllm serve`) or a hosted API. `--models` must be the name the
-> endpoint serves.
-
-```bash
-uv pip install 'oellm-eval[notsotiny] @ git+https://github.com/elliot-project/elliot-cli.git'
-
-git lfs install
-git clone https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-25-12-CVDP data/NotSoTiny-25-12-CVDP
-
-export OPENAI_BASE_URL=http://localhost:8000/v1   # OPENAI_API_KEY too, for a hosted API
-export NOTSOTINY_DATA_DIR=$PWD/data
-export NOTSOTINY_EVAL_SIF=/path/to/eval.sif       # image with iverilog + yosys
-
-oellm-eval schedule --models <served-model-name> --task-groups notsotiny-25-12 --venv-path $VIRTUAL_ENV
-```
-
-Optional:
-
-- `NOTSOTINY_SHUTTLES=tt07,tt08`: only these shuttles (default: all).
-- `NOTSOTINY_CONCURRENCY=32`: parallel requests.
-- `NOTSOTINY_GENERATIONS_DIR`: where answers are stored
-  (default `$EVAL_OUTPUT_DIR/notsotiny`).
-- `--limit N`: first N problems.
-
-## Output
-
-Answers are saved as they arrive in
-`<generations dir>/<dataset>/<model>/<shuttle>/generations.jsonl`.
-A relaunch only generates the missing ones, then scores everything. Scores go
-to the usual elliot-cli result file (read with `oellm-eval collect`).
 
 ## Contact
 

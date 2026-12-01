@@ -1,16 +1,11 @@
-"""Loading NotSoTiny problems from a local clone of the CVDP dataset repos.
+"""Loading NotSoTiny problems from the CVDP dataset JSONL in the HF cache.
 
-Expected layout of ``NOTSOTINY_DATA_DIR`` (plain ``git clone`` of each repo)::
-
-    $NOTSOTINY_DATA_DIR/
-    ├── NotSoTiny-25-12-CVDP/NotSoTiny-25-12-cvdp.jsonl
-    └── NotSoTiny-26-07-CVDP/NotSoTiny-26-07-cvdp.jsonl
+The login node downloads it before submission (the task's ``hf_dataset_files``).
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,30 +26,25 @@ class Problem:
     categories: tuple[str, ...] = ()
 
 
-def release_path(data_dir: str | Path, task: str) -> Path:
-    if task not in RELEASE_FILES:
-        raise ValueError(
-            f"Unknown NotSoTiny task {task!r}; expected one of {sorted(RELEASE_FILES)}"
+def release_path(task: str) -> Path:
+    """The release JSONL in the HF cache (``.../snapshots/<commit>/<file>``)."""
+    from huggingface_hub import hf_hub_download
+
+    repo, filename = RELEASE_FILES[task].split("/")
+    return Path(
+        hf_hub_download(
+            f"HPAI-BSC/{repo}", filename, repo_type="dataset", local_files_only=True
         )
-    path = Path(data_dir) / RELEASE_FILES[task]
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"{path} not found. NOTSOTINY_DATA_DIR must hold a clone of "
-            f"HPAI-BSC/{RELEASE_FILES[task].split('/')[0]} (git lfs pull included)."
-        )
-    return path
+    )
 
 
 def load_problems(
-    data_dir: str | Path,
-    task: str,
-    limit: int | None = None,
-    shuttles: set[str] | None = None,
+    task: str, limit: int | None = None, shuttles: set[str] | None = None
 ) -> list[Problem]:
     """Read a release's JSONL, keeping only ``shuttles`` (all when None);
     ``limit`` then keeps the first N of those."""
     problems: list[Problem] = []
-    with open(release_path(data_dir, task), encoding="utf-8") as f:
+    with open(release_path(task), encoding="utf-8") as f:
         for line in f:
             if limit is not None and len(problems) >= limit:
                 break
@@ -75,20 +65,3 @@ def load_problems(
                 )
             )
     return problems
-
-
-def dataset_revision(data_dir: str | Path, task: str) -> str | None:
-    """Git commit of the release's clone, recorded so scores stay traceable."""
-    repo = Path(data_dir) / RELEASE_FILES[task].split("/")[0]
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return None
-    if out.returncode != 0:
-        return None
-    return out.stdout.strip() or None

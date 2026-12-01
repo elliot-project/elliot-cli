@@ -26,7 +26,7 @@ from oellm.contrib.notsotiny.task import SUITE_NAME, TASKS
 
 logger = logging.getLogger(__name__)
 
-CLUSTER_ENV_VARS = ["NOTSOTINY_DATA_DIR", "NOTSOTINY_EVAL_SIF"]
+CLUSTER_ENV_VARS = ["NOTSOTINY_EVAL_SIF"]
 
 # One sample per problem. No sampling parameters are sent, so the server's
 # defaults apply (vLLM: the model's generation_config.json).
@@ -36,21 +36,13 @@ KS = (1,)
 TASK_GROUPS: dict = {
     "task_metrics": {t.engine_task_name: t.primary_metric for t in TASKS.values()},
     "task_groups": {
-        **{
-            t.task_group_name: {
-                "suite": SUITE_NAME,
-                "n_shots": t.n_shots,
-                "description": t.description,
-                "tasks": [{"task": t.engine_task_name}],
-            }
-            for t in TASKS.values()
-        },
-        "notsotiny": {
+        t.task_group_name: {
             "suite": SUITE_NAME,
-            "n_shots": [0],
-            "description": "Every NotSoTiny release (25-12 and 26-07).",
-            "tasks": [{"task": t.engine_task_name} for t in TASKS.values()],
-        },
+            "n_shots": t.n_shots,
+            "description": t.description,
+            "tasks": [{"task": t.engine_task_name}],
+        }
+        for t in TASKS.values()
     },
 }
 
@@ -76,22 +68,13 @@ def run(
 
     from openai import BadRequestError, OpenAI
 
-    from oellm.contrib.notsotiny.data import (
-        RELEASE_FILES,
-        dataset_revision,
-        load_problems,
-    )
+    from oellm.contrib.notsotiny.data import RELEASE_FILES, load_problems, release_path
     from oellm.contrib.notsotiny.scoring import extract_code, pass_at_k, score
 
     if task not in TASKS:
         raise ValueError(f"Unknown task {task!r}. Expected one of {sorted(TASKS)}.")
 
     # Fail on configuration before any request is sent.
-    data_dir = env.get("NOTSOTINY_DATA_DIR", "")
-    if not data_dir:
-        raise RuntimeError(
-            "NOTSOTINY_DATA_DIR must point at the cloned NotSoTiny-*-CVDP repos."
-        )
     sif = env.get("NOTSOTINY_EVAL_SIF", "")
     if not sif:
         raise RuntimeError(
@@ -114,12 +97,11 @@ def run(
     limit_raw = env.get("LIMIT", "").strip()
     shuttles_raw = env.get("NOTSOTINY_SHUTTLES", "").strip()
     shuttles = {s.strip() for s in shuttles_raw.split(",") if s.strip()} or None
-    problems = load_problems(
-        data_dir, task, int(limit_raw) if limit_raw else None, shuttles
-    )
+    problems = load_problems(task, int(limit_raw) if limit_raw else None, shuttles)
     if not problems:
         raise RuntimeError(f"No problems selected (NOTSOTINY_SHUTTLES={shuttles_raw!r}).")
-    revision = dataset_revision(data_dir, task)
+    # The HF cache path is .../snapshots/<commit>/<file>: record the commit.
+    revision = release_path(task).parent.name
     logger.info(
         "NotSoTiny %s: %d problems (shuttles %s, dataset revision %s), endpoint %s, model %s",
         task,
