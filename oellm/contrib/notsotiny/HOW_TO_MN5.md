@@ -38,8 +38,6 @@ module load singularity
 export OPENAI_BASE_URL="http://<host>:<port>/v1"
 export NOTSOTINY_EVAL_SIF="$HOME/elliot-mn5/eval.sif"
 export HF_HOME="$HOME/elliot-mn5/hf_home"
-export EVAL_OUTPUT_DIR="$HOME/elliot-mn5/oellm-output"
-export NOTSOTINY_GENERATIONS_DIR="$EVAL_OUTPUT_DIR/notsotiny"
 export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 
 "$HOME/elliot-mn5/venv/bin/oellm-eval" schedule \
@@ -53,5 +51,5 @@ export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 ## 3. Collect results
 
 ```bash
-"$HOME/elliot-mn5/venv/bin/oellm-eval" collect "$HOME/elliot-mn5/oellm-output"
+"$HOME/elliot-mn5/venv/bin/oellm-eval" collect ./oellm-output
 ```
