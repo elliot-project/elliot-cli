@@ -18,11 +18,11 @@ elliot-mn5/
 Download the dataset release(s) and pull the evaluation image:
 
 ```bash
-export HF_HOME=elliot-mn5/hf_home
+export HF_HOME=./elliot-mn5/hf_home
 hf download --repo-type dataset HPAI-BSC/NotSoTiny-26-07-CVDP NotSoTiny-26-07-cvdp.jsonl
 hf download --repo-type dataset HPAI-BSC/NotSoTiny-25-12-CVDP NotSoTiny-25-12-cvdp.jsonl
 
-singularity pull elliot-mn5/eval.sif docker://ggcr0/turtle-eval:2.3.4
+singularity pull ./elliot-mn5/eval.sif docker://ggcr0/turtle-eval:2.3.4
 ```
 
 Copy `elliot-mn5/` to MN5.
@@ -36,14 +36,14 @@ Copy `elliot-mn5/` to MN5.
 module load singularity
 
 export OPENAI_BASE_URL=http://<host>:<port>/v1
-export NOTSOTINY_EVAL_SIF=elliot-mn5/eval.sif
-export HF_HOME=elliot-mn5/hf_home
+export NOTSOTINY_EVAL_SIF=./elliot-mn5/eval.sif
+export HF_HOME=./elliot-mn5/hf_home
 export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 
-elliot-mn5/venv/bin/oellm-eval schedule \
+./elliot-mn5/venv/bin/oellm-eval schedule \
     --models <served-model-name> \
     --task-groups notsotiny-26-07 \
-    --venv-path elliot-mn5/venv \
+    --venv-path ./elliot-mn5/venv \
     --local \
     --skip-checks
 ```
@@ -51,5 +51,5 @@ elliot-mn5/venv/bin/oellm-eval schedule \
 ## 3. Collect results
 
 ```bash
-elliot-mn5/venv/bin/oellm-eval collect oellm-output
+./elliot-mn5/venv/bin/oellm-eval collect ./oellm-output
 ```
