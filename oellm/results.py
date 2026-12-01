@@ -72,6 +72,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "gIoU": 1.0,
     "meteor": 1.0,
     "string_match": 1.0,
+    "equiv_pass@1": 1.0, # NotSoTiny Yosys Formal Equivalence pass@1
+    "syntax_pass@1": 1.0, # NotSoTiny Icarus Verilog compile
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
