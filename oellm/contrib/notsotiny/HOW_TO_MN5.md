@@ -6,7 +6,7 @@ machine with internet before running.
 
 ## 1. Pre-requisites (machine with internet)
 
-Prepare a directory to copy to MN5 (for example `$HOME/elliot-mn5`):
+Prepare a directory `elliot-mn5/` to copy to MN5:
 
 ```
 elliot-mn5/
@@ -18,7 +18,7 @@ elliot-mn5/
 Download the dataset release(s) and pull the evaluation image:
 
 ```bash
-export HF_HOME="$PWD/elliot-mn5/hf_home"
+export HF_HOME=elliot-mn5/hf_home
 hf download --repo-type dataset HPAI-BSC/NotSoTiny-26-07-CVDP NotSoTiny-26-07-cvdp.jsonl
 hf download --repo-type dataset HPAI-BSC/NotSoTiny-25-12-CVDP NotSoTiny-25-12-cvdp.jsonl
 
@@ -35,15 +35,15 @@ Copy `elliot-mn5/` to MN5.
 ```bash
 module load singularity
 
-export OPENAI_BASE_URL="http://<host>:<port>/v1"
-export NOTSOTINY_EVAL_SIF="$HOME/elliot-mn5/eval.sif"
-export HF_HOME="$HOME/elliot-mn5/hf_home"
+export OPENAI_BASE_URL=http://<host>:<port>/v1
+export NOTSOTINY_EVAL_SIF=elliot-mn5/eval.sif
+export HF_HOME=elliot-mn5/hf_home
 export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 
-"$HOME/elliot-mn5/venv/bin/oellm-eval" schedule \
+elliot-mn5/venv/bin/oellm-eval schedule \
     --models <served-model-name> \
     --task-groups notsotiny-26-07 \
-    --venv-path "$HOME/elliot-mn5/venv" \
+    --venv-path elliot-mn5/venv \
     --local \
     --skip-checks
 ```
@@ -51,5 +51,5 @@ export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 ## 3. Collect results
 
 ```bash
-"$HOME/elliot-mn5/venv/bin/oellm-eval" collect ./oellm-output
+elliot-mn5/venv/bin/oellm-eval collect oellm-output
 ```
