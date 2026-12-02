@@ -50,9 +50,7 @@ Values for `NOTSOTINY_SHUTTLES`.
 > [!IMPORTANT]
 > Supports both offline vLLM inference (`vllm.LLM`, default) and OpenAI-compatible API inference, where you can serve a model externally (e.g. `vllm serve` or a hosted API) and have `elliot-cli` query it via `OPENAI_BASE_URL` / `OPENAI_API_KEY`.
 
-```bash
-uv pip install '.[notsotiny]'
-```
+Requires `vllm` in the eval venv (for offline inference):
 
 ```bash
 singularity pull ./eval.sif docker://ggcr0/turtle-eval:2.3.4
@@ -64,14 +62,19 @@ oellm-eval schedule \
     --models /path/to/model \
     --task-groups notsotiny-26-07 \
     --venv-path /path/to/.venv
+
+oellm-eval collect "$EVAL_OUTPUT_DIR"
 ```
 
 <details>
-<summary>Online inference (OpenAI-compatible API / multi-node setups)</summary>
+<summary><b>Online inference (OpenAI-compatible API / multi-node setups)</b></summary>
 
-Serve the model externally (e.g. `vllm serve` on a multi-node setup or a hosted API) and set `OPENAI_BASE_URL` / `OPENAI_API_KEY` before running `oellm-eval schedule`:
+Serve the model externally (e.g. `vllm serve` on a multi-node setup or a hosted API) and set `OPENAI_BASE_URL` / `OPENAI_API_KEY`:
 
 ```bash
+uv pip install '.[notsotiny]'
+singularity pull ./eval.sif docker://ggcr0/turtle-eval:2.3.4
+
 vllm serve Qwen/Qwen3.8-27B \
   --tensor-parallel-size 1 \
   --enable-auto-tool-choice \
@@ -82,6 +85,15 @@ vllm serve Qwen/Qwen3.8-27B \
 
 export OPENAI_BASE_URL=http://localhost:8000/v1
 export OPENAI_API_KEY=DUMMY                       # vLLM accepts any key; a hosted API needs a real one
+export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
+export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
+
+oellm-eval schedule \
+    --models Qwen/Qwen3.8-27B \
+    --task-groups notsotiny-26-07 \
+    --venv-path /path/to/.venv
+
+oellm-eval collect "$EVAL_OUTPUT_DIR"
 ```
 
 </details>
