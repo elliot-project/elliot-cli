@@ -48,8 +48,7 @@ Values for `NOTSOTINY_SHUTTLES`.
 ## Run
 
 > [!IMPORTANT]
-> Inference goes through an OpenAI-compatible endpoint: a vLLM server (e.g.
-> `vllm serve`) or a hosted API.
+> Supports both offline vLLM inference (`vllm.LLM`, default) and OpenAI-compatible API inference, where you can serve a model externally (e.g. `vllm serve` or a hosted API) and have `elliot-cli` query it via `OPENAI_BASE_URL` / `OPENAI_API_KEY`.
 
 ```bash
 uv pip install '.[notsotiny]'
@@ -81,7 +80,8 @@ oellm-eval schedule \
 
 Optional:
 
-- `NOTSOTINY_CONCURRENCY=32`: parallel requests.
+- `NOTSOTINY_CONCURRENCY=32`: parallel requests (OpenAI endpoint mode).
+- `NOTSOTINY_N_SAMPLES=5`, `NOTSOTINY_TEMPERATURE=0.2`, `NOTSOTINY_TOP_P=0.95`: sampling overrides.
 - `NOTSOTINY_GENERATIONS_DIR`: where answers are stored
   (default `$EVAL_OUTPUT_DIR/notsotiny`).
 - `--limit N`: first N problems.

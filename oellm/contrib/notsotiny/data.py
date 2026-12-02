@@ -33,13 +33,15 @@ def release_path(task: str) -> Path:
 
 def load_problems(
     path: Path, limit: int | None = None, shuttles: set[str] | None = None
-) -> list[Problem]:
+) -> tuple[list[Problem], int]:
     problems: list[Problem] = []
+    total = 0
     with open(path, encoding="utf-8") as f:
         for line in f:
-            if limit is not None and len(problems) >= limit:
-                break
             if not line.strip():
+                continue
+            total += 1
+            if limit is not None and len(problems) >= limit:
                 continue
             row = json.loads(line)
             shuttle = row["id"].split("-", 1)[0]
@@ -53,4 +55,4 @@ def load_problems(
                     harness_files=dict(row["harness"]["files"]),
                 )
             )
-    return problems
+    return problems, total
