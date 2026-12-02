@@ -57,7 +57,21 @@ uv pip install '.[notsotiny]'
 ```bash
 singularity pull ./eval.sif docker://ggcr0/turtle-eval:2.3.4
 
-# Optional: example vLLM server (any OpenAI-compatible endpoint works)
+export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
+export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
+
+oellm-eval schedule \
+    --models /path/to/model \
+    --task-groups notsotiny-26-07 \
+    --venv-path /path/to/.venv
+```
+
+<details>
+<summary>Online inference (OpenAI-compatible API / multi-node setups)</summary>
+
+Serve the model externally (e.g. `vllm serve` on a multi-node setup or a hosted API) and set `OPENAI_BASE_URL` / `OPENAI_API_KEY` before running `oellm-eval schedule`:
+
+```bash
 vllm serve Qwen/Qwen3.8-27B \
   --tensor-parallel-size 1 \
   --enable-auto-tool-choice \
@@ -68,15 +82,9 @@ vllm serve Qwen/Qwen3.8-27B \
 
 export OPENAI_BASE_URL=http://localhost:8000/v1
 export OPENAI_API_KEY=DUMMY                       # vLLM accepts any key; a hosted API needs a real one
-
-export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
-export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
-
-oellm-eval schedule \
-    --models <model> \
-    --task-groups notsotiny-26-07 \
-    --venv-path /path/to/.venv
 ```
+
+</details>
 
 Optional:
 
