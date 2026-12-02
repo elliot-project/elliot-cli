@@ -23,6 +23,12 @@ logger = logging.getLogger(__name__)
 
 CLUSTER_ENV_VARS = ["NOTSOTINY_EVAL_SIF"]
 
+# Sampling defaults from the NotSoTiny / TuRTLe papers (pass@1 over N=5 samples).
+DEFAULT_N_SAMPLES = 5
+DEFAULT_TEMPERATURE = 0.2
+DEFAULT_TOP_P = 0.95
+DEFAULT_MAX_TOKENS = 32768
+
 TASK_GROUPS: dict = {"task_metrics": {}, "task_groups": {}}
 for _task_cls in (NotSoTiny2512Task, NotSoTiny2607Task):
     _tg = _task_cls.to_task_groups_dict()
@@ -54,11 +60,13 @@ def _load_generations(base: Path, shuttles: set[str]) -> dict[str, dict]:
     return records
 
 
-def _pass_rates(scores: list[tuple[bool, bool]]) -> dict[str, float]:
-    n = len(scores)
+def _pass_rates(
+    groups: list[list[tuple[bool, bool]]], n_samples: int
+) -> dict[str, float]:
+    denom = len(groups) * n_samples
     return {
-        "syntax_pass@1": sum(s for s, _ in scores) / n,
-        "equiv_pass@1": sum(e for _, e in scores) / n,
+        "syntax_pass@1": sum(s for g in groups for s, _ in g) / denom,
+        "equiv_pass@1": sum(e for g in groups for _, e in g) / denom,
     }
 
 
@@ -99,6 +107,12 @@ def run(
     limit_raw = env.get("LIMIT", "").strip()
     shuttles_raw = env.get("NOTSOTINY_SHUTTLES", "").strip()
     shuttles = {s.strip() for s in shuttles_raw.split(",") if s.strip()} or None
+    n_samples = int(env.get("NOTSOTINY_N_SAMPLES", "").strip() or DEFAULT_N_SAMPLES)
+    temperature = float(
+        env.get("NOTSOTINY_TEMPERATURE", "").strip() or DEFAULT_TEMPERATURE
+    )
+    top_p = float(env.get("NOTSOTINY_TOP_P", "").strip() or DEFAULT_TOP_P)
+    max_tokens = int(env.get("NOTSOTINY_MAX_TOKENS", "").strip() or DEFAULT_MAX_TOKENS)
 
     data_path = release_path(task)
     problems = load_problems(data_path, int(limit_raw) if limit_raw else None, shuttles)
@@ -126,7 +140,15 @@ def run(
     )
     base = root / TASKS[task].repo_name / _model_dir(model_path)
     generations = _load_generations(base, {p.shuttle for p in problems})
-    todo = [p for p in problems if p.id not in generations]
+    todo = [
+        p
+        for p in problems
+        if p.id not in generations
+        or (
+            generations[p.id]["error"] is None
+            and len(generations[p.id]["completions"]) < n_samples
+        )
+    ]
     logger.info(
         "Generations in %s: %d stored, %d to generate",
         base,
@@ -141,7 +163,10 @@ def run(
             resp = client.chat.completions.create(
                 model=model_path,
                 messages=[{"role": "user", "content": problem.prompt}],
-                n=1,
+                n=n_samples,
+                temperature=temperature,
+                top_p=top_p,
+                max_tokens=max_tokens,
             )
             record = {
                 "id": problem.id,
@@ -170,24 +195,31 @@ def run(
             generations[record["id"]] = record
     logger.info("Generation done; scoring %d problems", len(problems))
 
-    def score_one(problem) -> tuple[bool, bool]:
-        completions = generations[problem.id]["completions"]
-        if not completions:
-            return False, False
-        return score(problem, extract_code(completions[0]), sif)
-
+    jobs = [
+        (problem, extract_code(text))
+        for problem in problems
+        for text in generations[problem.id]["completions"][:n_samples]
+    ]
     workers = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 8
     with ThreadPoolExecutor(workers) as pool:
-        all_scores = list(pool.map(score_one, problems))
+        job_scores = list(pool.map(lambda j: score(j[0], j[1], sif), jobs))
 
-    by_shuttle: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
-    for problem, sc in zip(problems, all_scores, strict=True):
-        by_shuttle[problem.shuttle].append(sc)
+    per_problem: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
+    for (problem, _), sc in zip(jobs, job_scores, strict=True):
+        per_problem[problem.id].append(sc)
+
+    by_shuttle: dict[str, list[list[tuple[bool, bool]]]] = defaultdict(list)
+    for problem in problems:
+        by_shuttle[problem.shuttle].append(per_problem[problem.id])
 
     selected = [generations[p.id] for p in problems]
-    metrics: dict[str, float] = _pass_rates(all_scores)
-    for shuttle, scores in sorted(by_shuttle.items()):
-        metrics.update({f"{m}_{shuttle}": v for m, v in _pass_rates(scores).items()})
+    metrics: dict[str, float] = _pass_rates(
+        [per_problem[p.id] for p in problems], n_samples
+    )
+    for shuttle, groups in sorted(by_shuttle.items()):
+        metrics.update(
+            {f"{m}_{shuttle}": v for m, v in _pass_rates(groups, n_samples).items()}
+        )
     metrics["n_problems"] = len(problems)
     metrics["n_rejected_requests"] = sum(g["error"] is not None for g in selected)
     metrics["n_truncated_samples"] = sum(
@@ -205,7 +237,10 @@ def run(
                         "num_fewshot": n_shot,
                         "dataset_revision": revision,
                         "shuttles": sorted(by_shuttle),
-                        "n_samples": 1,
+                        "n_samples": n_samples,
+                        "temperature": temperature,
+                        "top_p": top_p,
+                        "max_tokens": max_tokens,
                         "generations_dir": str(base),
                     }
                 },

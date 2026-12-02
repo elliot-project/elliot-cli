@@ -10,7 +10,7 @@ Verilog module completion on real Tiny Tapeout projects, from our DAC 2026 paper
 | `notsotiny-26-07` | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) | 1,128 |
 | `notsotiny-25-12` | [HPAI-BSC/NotSoTiny-25-12-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-25-12-CVDP) | 1,114 |
 
-Metrics:
+Metrics (unbiased `pass@1` over `n=5` samples at `temperature=0.2`, `top_p=0.95`):
 
 - `syntax_pass@1`: Icarus Verilog syntax check.
 - `equiv_pass@1`: Yosys formal equivalence against the golden module (primary).
