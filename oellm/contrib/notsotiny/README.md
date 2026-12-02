@@ -63,7 +63,7 @@ oellm-eval schedule \
     --task-groups notsotiny-26-07 \
     --venv-path /path/to/.venv
 
-oellm-eval collect "$EVAL_OUTPUT_DIR"
+oellm-eval collect /path/to/eval-output-dir
 ```
 
 <details>
@@ -93,7 +93,7 @@ oellm-eval schedule \
     --task-groups notsotiny-26-07 \
     --venv-path /path/to/.venv
 
-oellm-eval collect "$EVAL_OUTPUT_DIR"
+oellm-eval collect /path/to/eval-output-dir
 ```
 
 </details>
