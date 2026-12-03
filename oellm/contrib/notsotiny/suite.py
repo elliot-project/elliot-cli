@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,37 +33,6 @@ for _task_cls in (NotSoTiny2512Task, NotSoTiny2607Task):
     TASK_GROUPS["task_groups"].update(_tg.get("task_groups", {}))
 
 
-def _model_dir(model_path: str) -> str:
-    return (
-        Path(model_path).name
-        if os.path.isabs(model_path)
-        else model_path.replace("/", "__")
-    )
-
-
-def _load_generations(base: Path, shuttles: set[str]) -> dict[str, dict]:
-    records: dict[str, dict] = {}
-    for shuttle in shuttles:
-        path = base / shuttle / "generations.jsonl"
-        if not path.exists():
-            continue
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                try:
-                    rec = json.loads(line)
-                    records[rec["id"]] = rec
-                except json.JSONDecodeError:
-                    pass  # truncated trailing line from a killed job
-    return records
-
-
-def _append_generation(base: Path, shuttle: str, record: dict) -> None:
-    path = base / shuttle / "generations.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record) + "\n")
-
-
 def _pass_rates(
     groups: list[list[tuple[bool, bool]]], n_samples: int
 ) -> dict[str, float]:
@@ -91,10 +59,9 @@ def _prompt_ids(tokenizer, prompt: str) -> list[int]:
 
 
 def _generate_openai(
-    todo: list,
+    problems: list,
     *,
     model_path: str,
-    base: Path,
     n_samples: int,
     temperature: float,
     top_p: float,
@@ -115,7 +82,6 @@ def _generate_openai(
         )
 
     concurrency = int(env.get("NOTSOTINY_CONCURRENCY") or 32)
-    lock = threading.Lock()
 
     def generate(problem) -> dict:
         try:
@@ -126,7 +92,7 @@ def _generate_openai(
                 temperature=temperature,
                 top_p=top_p,
             )
-            record = {
+            return {
                 "id": problem.id,
                 "error": None,
                 "completions": [c.message.content or "" for c in resp.choices],
@@ -134,25 +100,21 @@ def _generate_openai(
             }
         except BadRequestError as e:
             logger.warning("%s: request rejected: %s", problem.id, e)
-            record = {
+            return {
                 "id": problem.id,
                 "error": str(e),
                 "completions": [],
                 "finish_reasons": [],
             }
-        with lock:
-            _append_generation(base, problem.shuttle, record)
-        return record
 
     with ThreadPoolExecutor(concurrency) as pool:
-        return {rec["id"]: rec for rec in pool.map(generate, todo)}
+        return {rec["id"]: rec for rec in pool.map(generate, problems)}
 
 
 def _generate_offline_vllm(
-    todo: list,
+    problems: list,
     *,
     model_path: str,
-    base: Path,
     n_samples: int,
     temperature: float,
     top_p: float,
@@ -175,20 +137,18 @@ def _generate_offline_vllm(
 
     out: dict[str, dict] = {}
     valid, prompts, params = [], [], []
-    for problem in todo:
+    for problem in problems:
         ids = _prompt_ids(tokenizer, problem.prompt)
         remaining = max_model_len - len(ids)
         if remaining <= 0:
             msg = f"prompt length {len(ids)} exceeds max_model_len {max_model_len}"
             logger.warning("%s: %s", problem.id, msg)
-            rec = {
+            out[problem.id] = {
                 "id": problem.id,
                 "error": msg,
                 "completions": [],
                 "finish_reasons": [],
             }
-            _append_generation(base, problem.shuttle, rec)
-            out[problem.id] = rec
             continue
         valid.append(problem)
         prompts.append({"prompt_token_ids": ids})
@@ -204,14 +164,12 @@ def _generate_offline_vllm(
     if valid:
         outputs = llm.generate(prompts=prompts, sampling_params=params)
         for problem, req_out in zip(valid, outputs, strict=True):
-            rec = {
+            out[problem.id] = {
                 "id": problem.id,
                 "error": None,
                 "completions": [o.text for o in req_out.outputs],
                 "finish_reasons": [o.finish_reason for o in req_out.outputs],
             }
-            _append_generation(base, problem.shuttle, rec)
-            out[problem.id] = rec
     return out
 
 
@@ -267,49 +225,27 @@ def run(
         if data_path.parent.parent.name == "snapshots"
         else "unknown"
     )
-    root = Path(
-        env.get("NOTSOTINY_GENERATIONS_DIR")
-        or Path(env.get("EVAL_OUTPUT_DIR") or output_path.parent) / "notsotiny"
-    )
-    base = root / TASKS[task].repo_name / _model_dir(model_path)
-    generations = _load_generations(base, {p.shuttle for p in problems})
-    todo = [
-        p
-        for p in problems
-        if p.id not in generations
-        or (
-            generations[p.id]["error"] is None
-            and len(generations[p.id]["completions"]) < n_samples
-        )
-    ]
     logger.info(
-        "NotSoTiny %s: %d/%d problems (shuttles=%s, revision=%s, %d stored, %d to generate)",
+        "NotSoTiny %s: %d/%d problems (shuttles=%s, revision=%s)",
         task,
         len(problems),
         total_problems,
         shuttles_raw or "all",
         revision,
-        len(problems) - len(todo),
-        len(todo),
     )
 
-    if todo:
-        use_api = bool(
-            env.get("OPENAI_BASE_URL", "").strip()
-            or env.get("OPENAI_API_KEY", "").strip()
-        )
-        generate_fn = _generate_openai if use_api else _generate_offline_vllm
-        generations.update(
-            generate_fn(
-                todo,
-                model_path=model_path,
-                base=base,
-                n_samples=n_samples,
-                temperature=temperature,
-                top_p=top_p,
-                env=env,
-            )
-        )
+    use_api = bool(
+        env.get("OPENAI_BASE_URL", "").strip() or env.get("OPENAI_API_KEY", "").strip()
+    )
+    generate_fn = _generate_openai if use_api else _generate_offline_vllm
+    generations = generate_fn(
+        problems,
+        model_path=model_path,
+        n_samples=n_samples,
+        temperature=temperature,
+        top_p=top_p,
+        env=env,
+    )
     logger.info("Generation done; scoring %d problems", len(problems))
 
     jobs = [
@@ -356,7 +292,6 @@ def run(
                 "n_samples": n_samples,
                 "temperature": temperature,
                 "top_p": top_p,
-                "generations_dir": str(base),
             }
         },
     }

@@ -102,16 +102,11 @@ Optional:
 
 - `NOTSOTINY_CONCURRENCY=32`: parallel requests (OpenAI endpoint mode).
 - `NOTSOTINY_N_SAMPLES=5`, `NOTSOTINY_TEMPERATURE=0.2`, `NOTSOTINY_TOP_P=0.95`: sampling overrides.
-- `NOTSOTINY_GENERATIONS_DIR`: where answers are stored
-  (default `$EVAL_OUTPUT_DIR/notsotiny`).
 - `--limit N`: first N problems.
 
 ## Output
 
-Scores go to the usual elliot-cli results (`oellm-eval collect`). Model answers
-are saved as they arrive to
-`$NOTSOTINY_GENERATIONS_DIR/<dataset>/<model>/<shuttle>/generations.jsonl`, so
-re-running the same command resumes where it stopped.
+Scores go to the usual elliot-cli results (`oellm-eval collect`).
 
 ## Citation
 
