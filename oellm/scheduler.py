@@ -222,6 +222,13 @@ _THINK_END = "</think>"
 _GPT_OSS_THINK_END = 200008
 _LM_EVAL_SUITES = {"lm_eval", "lm-eval", "lm-eval-harness"}
 _LMMS_EVAL_SUITES = {"lmms_eval", "lmms-eval"}
+# Names lm-eval accepts for the output limit in --gen_kwargs.
+_MAX_TOKEN_KEYS = (
+    "max_gen_toks",
+    "max_new_tokens",
+    "max_tokens",
+    "max_completion_tokens",
+)
 
 
 def _parse_settings(value: str | dict | None, option: str) -> dict | None:
@@ -346,10 +353,10 @@ def schedule_evals(
             candidate model, result folder, and optional sample limit.
         chat_template_args: Settings passed to the model's chat template
             (key=value pairs or a JSON object), e.g. "enable_thinking=false".
-            Turns the chat template on for lm-eval tasks; lm-eval and lmms-eval
-            tasks only.
+            Turns the chat template on; lm-eval tasks only.
         gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
-            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6".
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6". lmms-eval
+            reads key=value pairs only.
         max_array_len: The maximum number of jobs to schedule to run concurrently.
             Warning: this is not the number of jobs in the array job. This is determined by the environment variable `QUEUE_LIMIT`.
         tasks_per_job: The maximum number of lm-eval-harness tasks evaluated by a single
@@ -609,9 +616,11 @@ def schedule_evals(
     lighteval_trc = "trust_remote_code=True," if trust_remote_code else ""
 
     # Chat template settings (thinking mode) and generation settings. lm-eval
-    # takes them as JSON model args with --apply_chat_template; lmms-eval takes
-    # only enable_thinking (its Qwen3-VL models). lighteval at the pinned commit
-    # and the other suites can't take them, so such runs are refused.
+    # takes chat template settings as JSON model args with --apply_chat_template.
+    # The other suites can't take them here: lighteval at the pinned commit has
+    # no such option, and lmms-eval gets Qwen3-VL as its qwen_vl class, which
+    # refuses extra arguments. lmms-eval does take --gen-kwargs, as key=value
+    # pairs only. Runs these options can't reach are refused.
     chat_settings = _parse_settings(chat_template_args, "--chat-template-args")
     gen_settings = (gen_kwargs or "").strip()
     lm_eval_model_args_gpt_oss = lm_eval_model_args
@@ -620,18 +629,22 @@ def schedule_evals(
         _suites = {
             str(j.eval_suite).split(":", 1)[0].strip().lower() for j in expanded_eval_jobs
         }
-        _other = sorted(_suites - _LM_EVAL_SUITES - _LMMS_EVAL_SUITES)
-        if _other:
+        if chat_settings and _suites - _LM_EVAL_SUITES:
             raise ValueError(
-                "--chat-template-args and --gen-kwargs work for lm-eval and "
-                f"lmms-eval tasks only; this run also has {', '.join(_other)} "
-                "tasks. Schedule those separately."
+                "--chat-template-args works for lm-eval tasks only; this run also "
+                f"has {', '.join(sorted(_suites - _LM_EVAL_SUITES))} tasks. "
+                "Schedule those separately."
             )
-        _extra = sorted(set(chat_settings or {}) - {"enable_thinking"})
-        if _suites & _LMMS_EVAL_SUITES and _extra:
+        _other = sorted(_suites - _LM_EVAL_SUITES - _LMMS_EVAL_SUITES)
+        if gen_settings and _other:
             raise ValueError(
-                "lmms-eval models take only enable_thinking (Qwen3-VL models) "
-                f"from --chat-template-args, not {', '.join(_extra)}"
+                "--gen-kwargs works for lm-eval and lmms-eval tasks only; this run "
+                f"also has {', '.join(_other)} tasks. Schedule those separately."
+            )
+        if gen_settings.startswith("{") and _suites & _LMMS_EVAL_SUITES:
+            raise ValueError(
+                "lmms-eval reads --gen-kwargs only as key=value pairs, e.g. "
+                '"max_new_tokens=64,temperature=0"; this run has lmms-eval tasks.'
             )
     if chat_settings:
         thinking = chat_settings.get("enable_thinking")
@@ -649,8 +662,19 @@ def schedule_evals(
             trust_remote_code, quantization, chat_settings, _GPT_OSS_THINK_END
         )
         lm_eval_extra_flags = "--apply_chat_template"
-        if thinking is not None:
-            lmms_eval_model_args += f",enable_thinking={thinking}"
+        # A thinking model needs room to finish its reasoning. With the task's
+        # own output limit (256 tokens unless the task sets one) the reasoning
+        # is usually cut off before the answer and then scored as the answer.
+        _reasoning = bool(thinking) or any(
+            "gpt-oss" in str(j.model_path).lower() for j in expanded_eval_jobs
+        )
+        if _reasoning and not any(k in gen_settings for k in _MAX_TOKEN_KEYS):
+            logging.warning(
+                "Thinking is on, but --gen-kwargs sets no max_gen_toks. Tasks then "
+                "use their own output limit (256 tokens unless the task sets one), "
+                "which usually cuts the reasoning off before the answer, and the "
+                "reasoning is scored as the answer. Set max_gen_toks with --gen-kwargs."
+            )
     if gen_settings:
         _gen_flag = f"--gen_kwargs {_bash_double_quoted(gen_settings)}"
         lm_eval_extra_flags = f"{lm_eval_extra_flags} {_gen_flag}".strip()

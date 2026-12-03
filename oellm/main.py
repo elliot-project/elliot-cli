@@ -164,12 +164,12 @@ def schedule_evals(
         chat_template_args: Settings passed to the model's chat template, under the
             model's own names, as key=value pairs or a JSON object, e.g.
             "enable_thinking=false" (Qwen3) or "reasoning_effort=high" (gpt-oss).
-            Turns the chat template on for lm-eval tasks and cuts the reasoning
-            text off before scoring. lmms-eval takes only enable_thinking
-            (Qwen3-VL models); lighteval and the other suites refuse it.
+            Turns the chat template on and cuts the reasoning text off before
+            scoring. lm-eval tasks only; the other suites refuse it.
         gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
-            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6". Thinking
-            needs a much larger max_gen_toks than most task defaults.
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6" (lmms-eval
+            reads key=value pairs only). Thinking needs a much larger
+            max_gen_toks than most task defaults.
         allow_missing_judge: If True, allow scheduling tasks that need an LLM judge
             (e.g. activitynetqa, AudioBench chat-style tasks) when ``OPENAI_API_KEY``
             is not set. Those tasks will emit null performance values. Default False —
@@ -372,16 +372,13 @@ def compare(
                 pairs.append((ra, rb))
                 left.remove(ra)
                 right.remove(rb)
-        if (
-            len(left) == 1
-            and len(right) == 1
-            and all(
-                x is None or y is None or x == y
-                for x, y in zip(_settings(left[0]), _settings(right[0]), strict=True)
-            )
-        ):
-            pairs.append((left[0], right[0]))
-            left, right = [], []
+        if len(left) == 1 and len(right) == 1:
+            (gen_a, chat_a), (gen_b, chat_b) = _settings(left[0]), _settings(right[0])
+            # Sampling settings an older file didn't record match any; missing
+            # chat template settings mean the run had no chat template.
+            if (gen_a is None or gen_b is None or gen_a == gen_b) and chat_a == chat_b:
+                pairs.append((left[0], right[0]))
+                left, right = [], []
         return pairs + [(ra, None) for ra in left] + [(None, rb) for rb in right]
 
     idx_a = _index(results_a)

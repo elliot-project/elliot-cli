@@ -1,6 +1,7 @@
 """Tests for --chat-template-args and --gen-kwargs (thinking mode)."""
 
 import json
+import logging
 import subprocess
 from unittest.mock import patch
 
@@ -112,28 +113,40 @@ class TestChatTemplateScheduling:
         }
         assert "think_end_token" not in json.loads(_lm_eval_args(sbatch, "/models/m"))
 
-    def test_lmms_eval_takes_enable_thinking_only(self, tmp_path, monkeypatch):
+    def test_lmms_eval_refuses_chat_template_args(self, tmp_path, monkeypatch):
+        # The platform runs Qwen3-VL with lmms-eval's qwen_vl class, which
+        # refuses extra arguments such as enable_thinking.
+        with pytest.raises(ValueError, match="lm-eval tasks only.*lmms_eval"):
+            _schedule(
+                tmp_path,
+                monkeypatch,
+                models="Qwen/Qwen3-VL-2B-Instruct",
+                task_groups="image-vqa",
+                chat_template_args="enable_thinking=false",
+            )
+
+    def test_lmms_eval_takes_gen_kwargs_as_key_value_pairs(self, tmp_path, monkeypatch):
         sbatch, _ = _schedule(
             tmp_path,
             monkeypatch,
             models="Qwen/Qwen3-VL-2B-Instruct",
             task_groups="image-vqa",
-            chat_template_args="enable_thinking=false",
             gen_kwargs="max_new_tokens=64",
         )
-        assert ",enable_thinking=False" in sbatch
         assert '--gen_kwargs "max_new_tokens=64"' in sbatch
-        with pytest.raises(ValueError, match="only enable_thinking"):
+        assert "enable_thinking" not in sbatch
+        # lmms-eval would stop with "not enough values to unpack" on JSON.
+        with pytest.raises(ValueError, match="key=value pairs"):
             _schedule(
                 tmp_path / "again",
                 monkeypatch,
                 models="Qwen/Qwen3-VL-2B-Instruct",
                 task_groups="image-vqa",
-                chat_template_args="reasoning_effort=high",
+                gen_kwargs='{"max_new_tokens": 64}',
             )
 
     def test_lighteval_tasks_are_refused(self, tmp_path, monkeypatch):
-        with pytest.raises(ValueError, match="lm-eval and lmms-eval tasks only"):
+        with pytest.raises(ValueError, match="lm-eval tasks only"):
             _schedule(
                 tmp_path,
                 monkeypatch,
@@ -141,3 +154,35 @@ class TestChatTemplateScheduling:
                 task_groups="belebele-eu-cf",
                 chat_template_args="enable_thinking=false",
             )
+        with pytest.raises(ValueError, match="lm-eval and lmms-eval tasks only"):
+            _schedule(
+                tmp_path / "again",
+                monkeypatch,
+                models="Qwen/Qwen3-8B",
+                task_groups="belebele-eu-cf",
+                gen_kwargs="max_gen_toks=256",
+            )
+
+    @pytest.mark.parametrize(
+        ("models", "chat", "gen", "warned"),
+        [
+            ("Qwen/Qwen3-8B", "enable_thinking=true", None, True),
+            ("Qwen/Qwen3-8B", "enable_thinking=true", '{"max_gen_toks": 8192}', False),
+            ("Qwen/Qwen3-8B", "enable_thinking=false", None, False),
+            ("openai/gpt-oss-20b", "reasoning_effort=high", None, True),
+        ],
+    )
+    def test_warns_when_thinking_has_no_output_limit(
+        self, tmp_path, monkeypatch, caplog, models, chat, gen, warned
+    ):
+        with patch("oellm.scheduler._setup_logging"), caplog.at_level(logging.WARNING):
+            _schedule(
+                tmp_path,
+                monkeypatch,
+                models=models,
+                tasks="gsm8k",
+                n_shot=0,
+                chat_template_args=chat,
+                gen_kwargs=gen,
+            )
+        assert ("sets no max_gen_toks" in caplog.text) is warned
