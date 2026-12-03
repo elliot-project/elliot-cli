@@ -95,10 +95,6 @@ makes scores non-comparable with the competition leaderboard. See the full
 **Metrics:** `equiv_pass@1` (primary), `syntax_pass@1` (syntax check)
 
 ```bash
-# Requires an OpenAI compatible endpoint for inference
-uv pip install 'oellm-eval[notsotiny] @ git+https://github.com/elliot-project/elliot-cli.git'
-
-OPENAI_BASE_URL=http://<host>:8000/v1 \
 NOTSOTINY_EVAL_SIF=/path/to/eval.sif \
 oellm-eval schedule \
   --models /path/to/model \
@@ -106,4 +102,4 @@ oellm-eval schedule \
   --venv-path ~/notsotiny-venv
 ```
 
-See the full [NotSoTiny README](notsotiny/README.md) and [HOW_TO_MN5.md](notsotiny/HOW_TO_MN5.md) for airgapped environments, e.g. MareNostrum 5.
+Runs offline vLLM (`vllm.LLM`) by default, or queries an external OpenAI-compatible endpoint when `OPENAI_BASE_URL` / `OPENAI_API_KEY` is set. See the full [NotSoTiny README](notsotiny/README.md) and [HOW_TO_MN5.md](notsotiny/HOW_TO_MN5.md) for airgapped environments, e.g. MareNostrum 5.
