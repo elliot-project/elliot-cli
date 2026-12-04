@@ -244,3 +244,18 @@ def test_compare_matches_a_row_without_recorded_settings(tmp_path: Path) -> None
     output = _capture_wide(str(a), str(b))
     (line,) = [line for line in output.splitlines() if "gsm8k" in line]
     assert "temperature=0" in line and "+0.0200" in line
+
+
+def test_compare_keeps_a_run_without_chat_template_apart(tmp_path: Path) -> None:
+    # No chat_template_args means the run had no chat template, not that the
+    # setting went unrecorded, so it must not be paired with a thinking run.
+    thinking_off = _gsm8k(0.40, {"max_gen_toks": 256})
+    thinking_off["chat_template_args"] = {"enable_thinking": False}
+    a = _make_results_json(tmp_path / "a.json", [_gsm8k(0.50, {"max_gen_toks": 256})])
+    b = _make_results_json(tmp_path / "b.json", [thinking_off])
+    lines = [
+        line for line in _capture_wide(str(a), str(b)).splitlines() if "gsm8k" in line
+    ]
+    assert len(lines) == 2
+    assert not any("-0.1000" in line for line in lines)
+    assert any("chat template enable_thinking=false" in line for line in lines)

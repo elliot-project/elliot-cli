@@ -251,8 +251,14 @@ do
             RUN_ID=$(openssl rand -hex 5)
             EVAL_OUT_DIR="{evals_dir}"
             EVAL_OUT_PAT="$RUN_ID*.json"
+            # gpt-oss gets its own model args: lm-eval cuts its reasoning off at
+            # the <|message|> token id instead of </think> (see scheduler.py).
+            LM_EVAL_MODEL_ARGS={lm_eval_model_args}
+            case "$(printf '%s' "$model_path" | tr '[:upper:]' '[:lower:]')" in
+                *gpt-oss*) LM_EVAL_MODEL_ARGS={lm_eval_model_args_gpt_oss} ;;
+            esac
             run_python -m lm_eval --model hf \
-                --model_args {lm_eval_model_args} \
+                --model_args "$LM_EVAL_MODEL_ARGS" \
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
                 --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
@@ -263,7 +269,7 @@ do
                 --write_out \
                 ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
                 ${{LIMIT:+--limit $LIMIT}} \
-                ${{LOG_SAMPLES:+--log_samples}}
+                ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags}
             rc=$?
             echo "----------------------------------------------------"
             ;;
@@ -359,7 +365,7 @@ do
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
                 --output_path "$OUTPUT_JSON" \
-                ${{LIMIT:+--limit $LIMIT}}
+                ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags}
             rc=$?
             ;;
         evalchemy)

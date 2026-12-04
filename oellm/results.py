@@ -469,6 +469,41 @@ def _subtasks_generation(data: dict, group: str, group_subtasks: dict) -> dict |
     return None
 
 
+def _model_arg(value: object) -> object:
+    """A model argument as the engine passed it: "True" and "false" become booleans."""
+    if isinstance(value, str) and value.lower() in ("true", "false"):
+        return value.lower() == "true"
+    return value
+
+
+def _chat_template_args(data: dict) -> dict | None:
+    """Settings passed to the model's chat template, as the engine recorded them.
+
+    lm-eval records its model arguments as a dict; chat_template_args and
+    enable_thinking only count when it applied the chat template (top-level
+    chat_template). lmms-eval records a "key=value,..." string and applies the
+    chat template itself; its Qwen3-VL models take enable_thinking. None when
+    nothing was passed.
+    """
+    config = data.get("config")
+    model_args = config.get("model_args") if isinstance(config, dict) else None
+    if isinstance(model_args, dict):
+        if not data.get("chat_template"):
+            return None
+        passed = model_args.get("chat_template_args")
+        settings = dict(passed) if isinstance(passed, dict) else {}
+    elif isinstance(model_args, str):
+        model_args = dict(
+            part.split("=", 1) for part in model_args.split(",") if "=" in part
+        )
+        settings = {}
+    else:
+        return None
+    if model_args.get("enable_thinking") is not None:
+        settings["enable_thinking"] = _model_arg(model_args["enable_thinking"])
+    return settings or None
+
+
 def _setting_value(value: object) -> str:
     """A setting as the dashboard shows it: 0.0 reads 0, true stays lowercase."""
     if isinstance(value, str):
@@ -660,6 +695,7 @@ def collect_results(
                 "evaluated_at": file_ctx["evaluated_at"],
                 "run": file_ctx["run_dir"].name if file_ctx["run_dir"] else None,
                 "generation": generation,
+                "chat_template_args": file_ctx["chat_template_args"],
             }
             rows.append(row)
             if file_ctx["run_dir"] is not None:
@@ -696,6 +732,7 @@ def collect_results(
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
             evaluated_at=_evaluated_at(data, json_file),
+            chat_template_args=_chat_template_args(data),
         )
 
         # JudgeArena writes reports and annotations next to its metadata file;
@@ -954,6 +991,7 @@ def collect_results(
                 _row.get("n_shot"),
                 _row.get("metric_name"),
                 json.dumps(_row.get("generation"), sort_keys=True),
+                json.dumps(_row.get("chat_template_args"), sort_keys=True),
             )
             _rank = (_row.get("limit") is None, _row.get("evaluated_at") or "", _i)
             if _key not in _deduped:
@@ -1000,6 +1038,10 @@ def collect_results(
         df["generation"] = [
             json.dumps(settings, sort_keys=True) if settings is not None else None
             for settings in df["generation"]
+        ]
+        df["chat_template_args"] = [
+            json.dumps(settings, sort_keys=True) if settings is not None else None
+            for settings in df["chat_template_args"]
         ]
         df.to_csv(output_csv, index=False)
         logging.info(f"Results saved to {output_csv}")

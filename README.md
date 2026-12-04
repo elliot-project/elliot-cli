@@ -426,6 +426,21 @@ Qwen2.5-7B-Instruct took 1.5 h for English and 2.8 h for Finnish.
 
 Within one array job, lm-eval tasks that share a model and shot count are run by a single `lm_eval` call, so the model is loaded once instead of once per task. A call holds at most 8 tasks; if one of them fails, the whole call fails and all its tasks are reported as failed (`collect --check` lists them). Change the cap with `--tasks-per-job` (or `tasks_per_job:` in a `--config` file); `--tasks-per-job 1` runs one call per task. Other suites always run one task per call.
 
+## Thinking Mode and Chat Template Settings
+
+`--chat-template-args` passes settings to the model's chat template, under the model's own names, and turns the chat template on. It works for lm-eval tasks only. `--gen-kwargs` passes generation settings to lm-eval and lmms-eval.
+
+```bash
+oellm-eval schedule --models "Qwen/Qwen3-8B" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "enable_thinking=true" \
+  --gen-kwargs '{"until": ["<|im_end|>"], "max_gen_toks": 8192}'
+oellm-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "reasoning_effort=high" \
+  --gen-kwargs '{"until": ["<|return|>"], "max_gen_toks": 8192}'
+```
+
+The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at its `<|message|>` token. Thinking needs a much larger output limit than most task defaults, and a task's stop sequences (often a blank line) also stop generation inside the reasoning, so set `until` and `max_gen_toks` with `--gen-kwargs`. Without them the reasoning is usually cut off before the answer and then scored as the answer, so `schedule` warns when thinking is on and `max_gen_toks` isn't set. With thinking on, lm-eval stops with an error on multiple-choice tasks, so schedule those without it. lmms-eval reads `--gen-kwargs` only as key=value pairs, such as `max_new_tokens=64`. lmms-eval, lighteval and the other suites refuse `--chat-template-args`. Collect records the settings for each result, and the dashboard shows each setting as its own variant of the model.
+
 ## Quantized Evaluation & Per-Row Timeouts
 
 ```bash
@@ -496,7 +511,7 @@ oellm-eval collect /path/to/eval-output-dir --check --output-csv results.csv
 
 Three output files are written next to your `--output-csv` path: the CSV (raw metric per row), a versioned JSON envelope, and a Markdown table with metrics normalized to a 0–100 scale.
 
-Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any).
+Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any).
 
 All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. The merged jobs list is then compared against all `.json` result files found recursively.
 

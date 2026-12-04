@@ -60,8 +60,9 @@ class TestQuantizationScheduling:
             n_shot=0,
             load_in_4bit=True,
         )
-        # lm_eval + lmms_eval + evalchemy model_args each carry the flag
-        assert sbatch.count(",load_in_4bit=True") == 3
+        # lm_eval (default and gpt-oss branch) + lmms_eval + evalchemy model_args
+        # each carry the flag
+        assert sbatch.count(",load_in_4bit=True") == 4
         assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 

@@ -214,6 +214,87 @@ def _download_judgearena_tasks(
     subprocess.run(command, check=True, env=env)
 
 
+# Where the reasoning text ends, so lm-eval cuts it off before scoring.
+# Qwen3-style models close it with </think>, an ordinary token. gpt-oss opens
+# its final answer with <|message|>, a special token that decoding drops, so
+# lm-eval needs its token id (200008 in the gpt-oss tokenizer).
+_THINK_END = "</think>"
+_GPT_OSS_THINK_END = 200008
+_LM_EVAL_SUITES = {"lm_eval", "lm-eval", "lm-eval-harness"}
+_LMMS_EVAL_SUITES = {"lmms_eval", "lmms-eval"}
+# Names lm-eval accepts for the output limit in --gen_kwargs.
+_MAX_TOKEN_KEYS = (
+    "max_gen_toks",
+    "max_new_tokens",
+    "max_tokens",
+    "max_completion_tokens",
+)
+
+
+def _parse_settings(value: str | dict | None, option: str) -> dict | None:
+    """Settings given as a JSON object or key=value pairs; None when empty.
+
+    Values are read as JSON where they can be (false, 8192, 0.6) and kept as
+    text otherwise (high); True and False are accepted as Python writes them.
+    """
+    if isinstance(value, dict):
+        return dict(value) or None
+    text = (value or "").strip()
+    if not text:
+        return None
+    if text.startswith("{"):
+        try:
+            settings = json.loads(text)
+        except ValueError as e:
+            raise ValueError(f"{option}: not a valid JSON object ({e})") from None
+        if not isinstance(settings, dict):
+            raise ValueError(f"{option}: expected a JSON object")
+        return settings or None
+    settings = {}
+    for part in text.split(","):
+        key, sep, raw = (s.strip() for s in part.partition("="))
+        if not sep or not key:
+            raise ValueError(f"{option}: expected key=value pairs, got {part.strip()!r}")
+        if raw.lower() in ("true", "false"):
+            settings[key] = raw.lower() == "true"
+            continue
+        try:
+            settings[key] = json.loads(raw)
+        except ValueError:
+            settings[key] = raw
+    return settings
+
+
+def _bash_double_quoted(text: str) -> str:
+    """*text* as one double-quoted bash word, taken literally."""
+    for ch in ("\\", '"', "`", "$"):
+        text = text.replace(ch, "\\" + ch)
+    return f'"{text}"'
+
+
+def _lm_eval_chat_model_args(
+    trust_remote_code: bool,
+    quantization: str,
+    settings: dict,
+    think_end_token: str | int | None,
+) -> str:
+    """lm-eval --model_args as JSON, the only form that carries chat_template_args."""
+    args: dict = {"pretrained": "$model_path", "trust_remote_code": trust_remote_code}
+    if quantization:
+        args[f"load_in_{quantization}"] = True
+    # enable_thinking goes on its own: lm-eval checks think_end_token against
+    # it, and its vLLM backend drops it from chat_template_args.
+    chat = {k: v for k, v in settings.items() if k != "enable_thinking"}
+    if chat:
+        args["chat_template_args"] = chat
+    if "enable_thinking" in settings:
+        args["enable_thinking"] = settings["enable_thinking"]
+    if think_end_token is not None:
+        args["think_end_token"] = think_end_token
+    # "$model_path" stays a bash variable, expanded per CSV row.
+    return _bash_double_quoted(json.dumps(args)).replace("\\$model_path", "$model_path")
+
+
 @capture_third_party_output_from_kwarg("verbose")
 def schedule_evals(
     models: str | None = None,
@@ -241,6 +322,8 @@ def schedule_evals(
     nodelist: str | None = None,
     load_in_4bit: bool = False,
     load_in_8bit: bool = False,
+    chat_template_args: str | dict | None = None,
+    gen_kwargs: str | None = None,
 ) -> None:
     """
     Schedule evaluation jobs for a given set of models, tasks, and number of shots.
@@ -268,6 +351,12 @@ def schedule_evals(
         judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object.
             Use names such as `judge.model`. oellm-eval controls the task,
             candidate model, result folder, and optional sample limit.
+        chat_template_args: Settings passed to the model's chat template
+            (key=value pairs or a JSON object), e.g. "enable_thinking=false".
+            Turns the chat template on; lm-eval tasks only.
+        gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6". lmms-eval
+            reads key=value pairs only.
         max_array_len: The maximum number of jobs to schedule to run concurrently.
             Warning: this is not the number of jobs in the array job. This is determined by the environment variable `QUEUE_LIMIT`.
         tasks_per_job: The maximum number of lm-eval-harness tasks evaluated by a single
@@ -525,6 +614,71 @@ def schedule_evals(
     lmms_eval_model_args = _adapter.to_lmms_eval_args()
     evalchemy_model_args = _adapter.to_evalchemy_args()
     lighteval_trc = "trust_remote_code=True," if trust_remote_code else ""
+
+    # Chat template settings (thinking mode) and generation settings. lm-eval
+    # takes chat template settings as JSON model args with --apply_chat_template.
+    # The other suites can't take them here: lighteval at the pinned commit has
+    # no such option, and lmms-eval gets Qwen3-VL as its qwen_vl class, which
+    # refuses extra arguments. lmms-eval does take --gen-kwargs, as key=value
+    # pairs only. Runs these options can't reach are refused.
+    chat_settings = _parse_settings(chat_template_args, "--chat-template-args")
+    gen_settings = (gen_kwargs or "").strip()
+    lm_eval_model_args_gpt_oss = lm_eval_model_args
+    lm_eval_extra_flags = lmms_eval_extra_flags = ""
+    if chat_settings or gen_settings:
+        _suites = {
+            str(j.eval_suite).split(":", 1)[0].strip().lower() for j in expanded_eval_jobs
+        }
+        if chat_settings and _suites - _LM_EVAL_SUITES:
+            raise ValueError(
+                "--chat-template-args works for lm-eval tasks only; this run also "
+                f"has {', '.join(sorted(_suites - _LM_EVAL_SUITES))} tasks. "
+                "Schedule those separately."
+            )
+        _other = sorted(_suites - _LM_EVAL_SUITES - _LMMS_EVAL_SUITES)
+        if gen_settings and _other:
+            raise ValueError(
+                "--gen-kwargs works for lm-eval and lmms-eval tasks only; this run "
+                f"also has {', '.join(_other)} tasks. Schedule those separately."
+            )
+        if gen_settings.startswith("{") and _suites & _LMMS_EVAL_SUITES:
+            raise ValueError(
+                "lmms-eval reads --gen-kwargs only as key=value pairs, e.g. "
+                '"max_new_tokens=64,temperature=0"; this run has lmms-eval tasks.'
+            )
+    if chat_settings:
+        thinking = chat_settings.get("enable_thinking")
+        if thinking is not None and not isinstance(thinking, bool):
+            raise ValueError(
+                "--chat-template-args: enable_thinking must be true or false"
+            )
+        lm_eval_model_args = _lm_eval_chat_model_args(
+            trust_remote_code,
+            quantization,
+            chat_settings,
+            _THINK_END if thinking else None,
+        )
+        lm_eval_model_args_gpt_oss = _lm_eval_chat_model_args(
+            trust_remote_code, quantization, chat_settings, _GPT_OSS_THINK_END
+        )
+        lm_eval_extra_flags = "--apply_chat_template"
+        # A thinking model needs room to finish its reasoning. With the task's
+        # own output limit (256 tokens unless the task sets one) the reasoning
+        # is usually cut off before the answer and then scored as the answer.
+        _reasoning = bool(thinking) or any(
+            "gpt-oss" in str(j.model_path).lower() for j in expanded_eval_jobs
+        )
+        if _reasoning and not any(k in gen_settings for k in _MAX_TOKEN_KEYS):
+            logging.warning(
+                "Thinking is on, but --gen-kwargs sets no max_gen_toks. Tasks then "
+                "use their own output limit (256 tokens unless the task sets one), "
+                "which usually cuts the reasoning off before the answer, and the "
+                "reasoning is scored as the answer. Set max_gen_toks with --gen-kwargs."
+            )
+    if gen_settings:
+        _gen_flag = f"--gen_kwargs {_bash_double_quoted(gen_settings)}"
+        lm_eval_extra_flags = f"{lm_eval_extra_flags} {_gen_flag}".strip()
+        lmms_eval_extra_flags = _gen_flag
 
     if not skip_checks:
         # Verify the runtime can actually execute the scheduled suites before
@@ -844,6 +998,8 @@ def schedule_evals(
         "venv_path": venv_path,
         "hf_hub_offline": _resolve_hf_hub_offline(local),
         "quantization": quantization or None,
+        "chat_template_args": chat_settings,
+        "gen_kwargs": gen_settings or None,
         "row_timeout": os.environ.get("ROW_TIMEOUT"),
         "tasks_per_job": max(1, tasks_per_job),
         "trust_remote_code": trust_remote_code,
@@ -889,6 +1045,9 @@ def schedule_evals(
         quantization=quantization,
         lm_eval_model_args=lm_eval_model_args,
         lmms_eval_model_args=lmms_eval_model_args,
+        lm_eval_model_args_gpt_oss=lm_eval_model_args_gpt_oss,
+        lm_eval_extra_flags=lm_eval_extra_flags,
+        lmms_eval_extra_flags=lmms_eval_extra_flags,
         evalchemy_model_args=evalchemy_model_args,
         lighteval_trc=lighteval_trc,
         lm_eval_trc="1" if trust_remote_code else "",

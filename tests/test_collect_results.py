@@ -571,6 +571,53 @@ class TestCollectResultsSamplingSettings:
         )
         assert kept == [(0.0, 0.5), (0.6, 0.45)]
 
+    def test_lm_eval_chat_template_settings_recorded(self, tmp_path):
+        run = generating_run({"max_gen_toks": 4096}, 0.5)
+        run["chat_template"] = "{% for message in messages %}...{% endfor %}"
+        run["config"] = {
+            "model_args": {
+                "pretrained": "Qwen/Qwen3-8B",
+                "chat_template_args": {"reasoning_effort": "high"},
+                "enable_thinking": True,
+                "think_end_token": "</think>",
+            }
+        }
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] == {
+            "reasoning_effort": "high",
+            "enable_thinking": True,
+        }
+        csv_settings = pd.read_csv(tmp_path / "out.csv")["chat_template_args"][0]
+        assert json.loads(csv_settings) == rows[0]["chat_template_args"]
+
+    def test_lm_eval_settings_ignored_without_chat_template(self, tmp_path):
+        run = generating_run({"max_gen_toks": 256}, 0.5)
+        run["chat_template"] = None
+        run["config"] = {"model_args": {"pretrained": "m", "enable_thinking": False}}
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] is None
+
+    def test_lmms_eval_enable_thinking_recorded(self, tmp_path):
+        run = generating_run({"max_new_tokens": 16}, 0.5)
+        run["config"] = {
+            "model_args": "pretrained=Qwen/Qwen3-VL-2B,enable_thinking=False"
+        }
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] == {"enable_thinking": False}
+
+    def test_runs_with_other_chat_template_settings_are_kept_apart(self, tmp_path):
+        def run(thinking: str, score: float) -> dict:
+            data = generating_run({"max_new_tokens": 16}, score)
+            data["config"] = {"model_args": f"pretrained=m,enable_thinking={thinking}"}
+            return data
+
+        rows = collect_envelope(tmp_path, run("True", 0.6), run("False", 0.4))
+        kept = sorted(
+            (row["chat_template_args"]["enable_thinking"], row["performance"])
+            for row in rows
+        )
+        assert kept == [(False, 0.4), (True, 0.6)]
+
     def test_group_of_tasks_that_dont_generate_has_settings_not_used(self, tmp_path):
         data = {
             "model_name": "/path/to/model",
