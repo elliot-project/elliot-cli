@@ -73,6 +73,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "gIoU": 1.0,
     "meteor": 1.0,
     "string_match": 1.0,
+    "equiv_pass@1": 1.0,
+    "syntax_pass@1": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
