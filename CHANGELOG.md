@@ -24,6 +24,7 @@ it before comparing runs made with different versions.
 
 ### Added
 
+- `image-boundingdocs` task group: BoundingDocs v2.0 (ELLIOT), document question answering with the answer's bounding box, on a fixed 940-question test subset balanced over its 11 sources. Scored with ANLS* on the answer and IoU on its box (`boundingdocs` extra).
 - `bpb-corpus` task group: bits-per-byte on WikiText-2 for comparing small models.
 - `bpb-flores-eu` task group: bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages.
 - `bpb-mc-en` task group: gold-answer bits-per-byte on seven English multiple-choice tasks.
