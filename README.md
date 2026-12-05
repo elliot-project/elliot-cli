@@ -142,7 +142,7 @@ task group reaches them any more.
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 
-The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model name. Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
+The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
 
 ### Audio
 
@@ -439,7 +439,7 @@ oellm-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
   --gen-kwargs '{"until": ["<|return|>"], "max_gen_toks": 8192}'
 ```
 
-The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at its `<|message|>` token. Thinking needs a much larger output limit than most task defaults, and a task's stop sequences (often a blank line) also stop generation inside the reasoning, so set `until` and `max_gen_toks` with `--gen-kwargs`. Without them the reasoning is usually cut off before the answer and then scored as the answer, so `schedule` warns when thinking is on and `max_gen_toks` isn't set. With thinking on, lm-eval stops with an error on multiple-choice tasks, so schedule those without it. lmms-eval reads `--gen-kwargs` only as key=value pairs, such as `max_new_tokens=64`. lmms-eval, lighteval and the other suites refuse `--chat-template-args`. Collect records the settings for each result, and the dashboard shows each setting as its own variant of the model.
+The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at its `<|message|>` token. Thinking needs a much larger output limit than most task defaults, and a task's stop sequences (often a blank line) also stop generation inside the reasoning, so set `until` and `max_gen_toks` with `--gen-kwargs`. Without them the reasoning is usually cut off before the answer and then scored as the answer, so `schedule` warns when thinking is on and `max_gen_toks` isn't set. With thinking on, lm-eval stops with an error on multiple-choice tasks, so schedule those without it. lmms-eval reads `--gen-kwargs` only as key=value pairs, such as `max_new_tokens=64`. lmms-eval, lighteval and the other suites refuse `--chat-template-args`. lmms-eval runs Qwen3-VL and Qwen3.5-family models (Qwen3.5, Qwen3.6, Qwen3.8) without thinking, because its tasks allow only short answers and with thinking on most answers would be cut off mid-thought. To turn thinking on there, set `LMMS_MODEL_ARGS=enable_thinking=True` and raise `max_new_tokens` with `--gen-kwargs`. Qwen3-VL Thinking models always think, so they need the same two settings. Collect records the settings for each result, and the dashboard shows each setting as its own variant of the model.
 
 ## Quantized Evaluation & Per-Row Timeouts
 
@@ -523,7 +523,7 @@ oellm-eval schedule --eval-csv-path results_missing.csv
 
 ## CSV-Based Scheduling
 
-For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, `judgearena`, or a contrib suite name):
+For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, `judgearena`, or a contrib suite name). For `lmms_eval` rows you can name the lmms-eval class after a colon, such as `lmms_eval:qwen3_vl`; without one it is detected from the model:
 
 ```bash
 oellm-eval schedule --eval-csv-path custom_evals.csv

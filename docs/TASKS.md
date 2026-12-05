@@ -81,7 +81,8 @@ oellm-eval schedule --models "path/to/vlm" --task-groups "my-image-benchmark"
 ```
 
 The lmms-eval model adapter (e.g. `llava_hf`, `qwen2_vl`) is auto-detected
-from the model name. No manual override is needed.
+from the model: from the model type in its `config.json` for Qwen models, and
+from the name for others. No manual override is needed.
 
 ## Field Reference
 

@@ -96,6 +96,11 @@ pinned lmms-eval and `transformers<4.50`: no dedicated adapter exists and the
 generic `huggingface` adapter loads them without a language-model head. The
 scheduler refuses them at schedule time.
 
+Newer Qwen models don't run in the general venv either, because of its
+`transformers<4.50` pin: Qwen3-VL and Qwen3-Omni need transformers 4.57 or
+newer, and the Qwen3.5 family (Qwen3.5, Qwen3.6 and Qwen3.8-27B) needs
+transformers 5.2 or newer. Run them from a venv with a newer transformers.
+
 ## Why Multiple Install Steps?
 
 

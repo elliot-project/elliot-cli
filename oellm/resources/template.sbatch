@@ -328,6 +328,32 @@ do
             # lmms-eval is used for image/video/audio benchmarks.
             # Adapter class is encoded in eval_suite as "lmms_eval:<adapter>" by the oellm CLI.
             _lmms_adapter="${{eval_suite#*:}}"
+            # Qwen3-VL and Qwen3.5-family models answer without thinking, as in
+            # lm-eval runs: lmms-eval tasks allow short answers only, and with
+            # thinking on the answer is cut off mid-thought. Qwen3.6 and Qwen3.8
+            # think by default. To turn it on, set enable_thinking=True in
+            # LMMS_MODEL_ARGS and raise max_new_tokens with --gen-kwargs.
+            _lmms_row_args=""
+            case "$_lmms_adapter" in
+                qwen3_vl|qwen3_5)
+                    case ",${{LMMS_MODEL_ARGS:-}}," in
+                        *,enable_thinking=*) ;;
+                        *) _lmms_row_args=",enable_thinking=False" ;;
+                    esac
+                    ;;
+            esac
+            # In lmms-eval 0.7.2 these tasks set up an OpenAI judge client as
+            # they load and stop without a key, although their scores never
+            # call the judge. A placeholder lets them load; a real key is kept.
+            _lmms_placeholder_key=""
+            case "$task_path" in
+                mmmu_val|ami_test|mathvision_test|wenet_speech_test_meeting|wenet_speech_test_net)
+                    if [ -z "${{OPENAI_API_KEY:-}}" ]; then
+                        export OPENAI_API_KEY="unused-placeholder"
+                        _lmms_placeholder_key=1
+                    fi
+                    ;;
+            esac
             OUTPUT_JSON="{evals_dir}/$(openssl rand -hex 5).json"
             # lmms-eval turns this path into a directory: <id>.json/<model>/<ts>_results.json
             EVAL_OUT_DIR="$OUTPUT_JSON"
@@ -361,12 +387,16 @@ do
 
             run_python -m lmms_eval \
                 --model "$_lmms_adapter" \
-                --model_args "{lmms_eval_model_args}" \
+                --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
                 --output_path "$OUTPUT_JSON" \
                 ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags}
             rc=$?
+            # remove the placeholder before the next row
+            if [ -n "$_lmms_placeholder_key" ]; then
+                unset OPENAI_API_KEY
+            fi
             ;;
         evalchemy)
             EVALCHEMY_WORK_DIR="{evalchemy_dir}"
