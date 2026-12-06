@@ -42,6 +42,9 @@ text = [
 image = [
     # transformers 4.50+ fast llava_onevision processor crashes on images=[].
     "transformers>=4.45,<4.50",
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     # Phi-4-multimodal trust_remote_code modeling imports backoff.
     "backoff",
     # lmms-eval's qwen2_vl / qwen2_5_vl adapters do a top-level `import decord`
@@ -60,6 +63,9 @@ docvqa2026 = [
 ]
 video = [
     "transformers>=4.45,<4.50",
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     "backoff",
     # PyAV 14 renamed AVError to OSError; torchvision still uses the old name.
     "av<14",
@@ -69,6 +75,9 @@ video = [
 ]
 # HPC Singularity image must also include ffmpeg for non-WAV decode.
 audio = [
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     "soundfile",
     "librosa",
     "numba>=0.61",
