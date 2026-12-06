@@ -31,6 +31,9 @@ Use `oellm-eval list-tasks` to see which suite a given task group routes to,
 and `oellm-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
 venv against the groups you plan to run.
 
+Newer Qwen models (Qwen3-VL, Qwen3.5 and later) need a venv of their own
+whatever the task group: see [Newer Qwen models](#newer-qwen-models).
+
 ## Setup (general venv)
 
 ```bash
@@ -95,6 +98,38 @@ Idefics3-architecture models (SmolVLM, Idefics3) cannot be evaluated with the
 pinned lmms-eval and `transformers<4.50`: no dedicated adapter exists and the
 generic `huggingface` adapter loads them without a language-model head. The
 scheduler refuses them at schedule time.
+
+## Newer Qwen models
+
+Qwen3-VL, Qwen3-Omni and the Qwen3.5 family (Qwen3.5, Qwen3.6 and Qwen3.8-27B)
+don't run in the general venv, because of its `transformers<4.50` pin: Qwen3-VL
+and Qwen3-Omni need transformers 4.57 or newer, and the Qwen3.5 family needs
+5.2 or newer. Give them a venv of their own, with the same lmms-eval commit as
+the general venv and a newer transformers:
+
+```bash
+uv venv --python 3.12 /path/to/qwen-venv
+# /path/to/lmms-eval is the clone from the general setup, at the pinned commit
+uv pip install --python /path/to/qwen-venv/bin/python -e /path/to/lmms-eval \
+    "transformers==5.17.0" "datasets<4" "filelock<4.3"
+```
+
+Leave out the `image` extra here: it is what pins transformers below 4.50.
+`datasets<4` matches the general venv. `filelock<4.3` is needed because
+lmms-eval loads `filelock._api`, which filelock 4.3 removed. Keep lmms-eval at
+the pinned commit: lmms-eval 0.7.3 reads several of the image datasets from
+other repositories than the ones `schedule` pre-downloads, so those tasks fail
+on a node without internet.
+
+```bash
+oellm-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
+oellm-eval schedule \
+    --models Qwen/Qwen3.5-0.8B \
+    --task-groups image-realworldqa \
+    --venv-path /path/to/qwen-venv
+```
+
+This setup was tested with Qwen3.5-0.8B on `image-realworldqa`.
 
 ## Why Multiple Install Steps?
 

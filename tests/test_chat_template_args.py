@@ -114,8 +114,8 @@ class TestChatTemplateScheduling:
         assert "think_end_token" not in json.loads(_lm_eval_args(sbatch, "/models/m"))
 
     def test_lmms_eval_refuses_chat_template_args(self, tmp_path, monkeypatch):
-        # The platform runs Qwen3-VL with lmms-eval's qwen_vl class, which
-        # refuses extra arguments such as enable_thinking.
+        # The settings would reach every lmms-eval row, and most lmms-eval
+        # classes refuse arguments such as enable_thinking.
         with pytest.raises(ValueError, match="lm-eval tasks only.*lmms_eval"):
             _schedule(
                 tmp_path,
@@ -134,7 +134,11 @@ class TestChatTemplateScheduling:
             gen_kwargs="max_new_tokens=64",
         )
         assert '--gen_kwargs "max_new_tokens=64"' in sbatch
-        assert "enable_thinking" not in sbatch
+        # the job script names enable_thinking itself, for its Qwen3 rows only
+        lmms_call = sbatch.split("run_python -m lmms_eval")[1]
+        model_args = lmms_call.split('--model_args "')[1].split('"')[0]
+        assert model_args.startswith("pretrained=")
+        assert "enable_thinking" not in model_args
         # lmms-eval would stop with "not enough values to unpack" on JSON.
         with pytest.raises(ValueError, match="key=value pairs"):
             _schedule(
