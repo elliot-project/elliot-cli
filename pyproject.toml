@@ -100,6 +100,8 @@ spurious-robustness = [
 ]
 # NotSoTiny contrib plugin: inference through any OpenAI-compatible endpoint.
 notsotiny = ["openai>=1.0"]
+# Polarity Blindness contrib plugin: model and judge through OpenAI-compatible endpoints.
+polarity_blindness = ["openai>=1.0"]
 # Evalchemy reasoning suite — uses a forked lm-eval that cannot coexist
 # with mainline lm-eval (different fork at the same import path).  Install
 # in its own venv: ``uv pip install '.[evalchemy]'``.  Pinned versions are
