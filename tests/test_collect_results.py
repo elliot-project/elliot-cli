@@ -321,7 +321,7 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 0.053}
+                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 5.3}
             },
             "n-shot": {"librispeech_test_clean": 0},
         }
@@ -329,7 +329,7 @@ class TestCollectResultsLmmsEvalAudioFormat:
         assert len(df) == 1
         row = df.iloc[0]
         assert row["task"] == "librispeech_test_clean"
-        assert row["performance"] == pytest.approx(0.053)
+        assert row["performance"] == pytest.approx(5.3)
         assert row["metric_name"] == "wer,none"
         assert row["model_name"] == "/models/qwen2-audio"
 
@@ -339,13 +339,38 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 0.117}
+                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 11.7}
             },
             "n-shot": {"wenet_speech_test_meeting": 0},
         }
         df = run_collect(tmp_path, data)
-        assert df.iloc[0]["performance"] == pytest.approx(0.117)
+        assert df.iloc[0]["performance"] == pytest.approx(11.7)
         assert df.iloc[0]["metric_name"] == "mer,none"
+
+    def test_error_rates_are_scaled_to_percent_once(self, tmp_path):
+        """lmms-eval reports most speech-recognition error rates as percentages
+        already, and VoxPopuli and AMI as 0–1 rates. The 0–100 column must hold
+        a percentage for both, not a percentage times 100. 3.698 is a WER the
+        dashboard showed as 369.8."""
+        tasks = {
+            "librispeech_test_clean": ("wer", 3.698, 3.698),
+            "wenet_speech_test_meeting": ("mer", 11.7, 11.7),
+            "voxpopuli_en": ("wer", 0.081, 8.1),
+            "ami_test": ("wer", 0.254, 25.4),
+        }
+        data = {
+            "model_name": "qwen2_audio",
+            "model_name_or_path": "/models/qwen2-audio",
+            "results": {
+                task: {f"{task}/{metric},none": raw}
+                for task, (metric, raw, _) in tasks.items()
+            },
+            "n-shot": dict.fromkeys(tasks, 0),
+        }
+        df = run_collect(tmp_path, data).set_index("task")
+        for task, (_, raw, percent) in tasks.items():
+            assert df.loc[task, "performance"] == pytest.approx(raw)
+            assert df.loc[task, "performance_normalized"] == pytest.approx(percent)
 
     def test_covost2_bleu_resolved(self, tmp_path):
         """Speech-translation task uses BLEU."""
@@ -381,13 +406,11 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 0.053},
-                "fleurs_en": {"fleurs_en/wer,none": 0.061},
-                "gigaspeech_test": {"gigaspeech_test/wer,none": 0.094},
-                "tedlium_dev_test": {"tedlium_dev_test/wer,none": 0.072},
-                "wenet_speech_test_meeting": {
-                    "wenet_speech_test_meeting/mer,none": 0.117
-                },
+                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 5.3},
+                "fleurs_en": {"fleurs_en/wer,none": 6.1},
+                "gigaspeech_test": {"gigaspeech_test/wer,none": 9.4},
+                "tedlium_dev_test": {"tedlium_dev_test/wer,none": 7.2},
+                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 11.7},
                 "covost2_en_zh_test": {"covost2_en_zh_test/bleu,none": 24.8},
                 "vocalsound_test": {"vocalsound_test/accuracy,none": 0.81},
                 "muchomusic": {"muchomusic/accuracy,none": 0.41},
