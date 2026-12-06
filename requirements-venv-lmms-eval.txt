@@ -11,5 +11,9 @@ transformers==5.17.0
 accelerate==1.15.0
 datasets==5.0.1
 
+# filelock 4.3 removed filelock._api, which lmms-eval loads at the start of
+# every evaluation.
+filelock<4.3
+
 # seed2_omni's SEED-2 encoder dependency; lmms-eval itself already covers timm/einops/opencv/loguru.
 mediapy
