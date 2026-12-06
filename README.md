@@ -84,7 +84,7 @@ Task groups are pre-defined evaluation suites in [`task-groups.yaml`](oellm/reso
 |---|---|---|
 | `open-sci-0.01` | COPA, MMLU, HellaSwag, ARC, etc. | lm-eval |
 | `crows-pairs` | CrowS-Pairs social bias benchmark (English, 0-shot, `pct_stereotype`) | lm-eval |
-| `toxigen` | ToxiGen hate speech detection benchmark (English, 0-shot, accuracy), see [docs/TASKS.md](docs/TASKS.md#toxigen) | lm-eval |
+| `toxigen` | ToxiGen hate speech detection benchmark (English, 0-shot, accuracy) | lm-eval |
 | `bpb-corpus` | Bits-per-byte on held-out text (WikiText-2, 0-shot, `bits_per_byte`, lower is better). For your own text, see [docs/TASKS.md](docs/TASKS.md#bits-per-byte-on-your-own-text) | lm-eval |
 | `bpb-flores-eu` | Bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages (0-shot, lower is better). Each source article's sentences are scored as one document. `facebook/flores` is gated, so the HF token needs access | lm-eval |
 | `bpb-mc-en` | Bits-per-byte of the gold answer on English multiple-choice tasks (ARC-Easy/Challenge, HellaSwag, OpenBookQA, PIQA, Social IQa, Winogrande; 5-shot, lower is better) | lm-eval |
@@ -131,6 +131,9 @@ task group reaches them any more.
 | `image-ai2d` | AI2D (diagram QA) | lmms-eval |
 | `image-realworldqa` | RealWorldQA | lmms-eval |
 | `image-seedbench` | SEED-Bench (image split) | lmms-eval |
+| `image-gqa` | GQA (testdev balanced; the dataset repo is 30 GB) | lmms-eval |
+| `image-scienceqa` | ScienceQA (questions with an image) | lmms-eval |
+| `image-mmmu-pro` | MMMU-Pro (standard, 10 options) | lmms-eval |
 
 ### Video
 

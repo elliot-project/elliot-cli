@@ -15,7 +15,6 @@ suites have hard dependency conflicts and need their own venv:
 | `image-*`, `video-*`, `audio-*` (modality-prefixed) | `lmms-eval` | **general** | [Setup](#setup-general-venv) |
 | `dclm-core-22` | `lm-eval-harness` (pinned 0.4.9.2) | **dclm** | [DCLM-core-22](#dclm-core-22) |
 | `reasoning` (GPQA/MATH500/AIME/MBPP/etc.) | `evalchemy` + forked lm-eval | **evalchemy** | [Evalchemy](#evalchemy-reasoning) |
-| `img-understanding` | `lmms-eval` (0.7.3) | **lmms-eval 0.7.3** | [Image understanding](#image-understanding-img-understanding) |
 
 Custom contrib benchmarks bring their own dependency stacks and are
 documented in `oellm/contrib/<name>/README.md`:
@@ -184,48 +183,3 @@ We use [Ali's fork](https://github.com/Ali-Elganzory/evalchemy) which includes a
    ```
 
 > **Note:** `HF_ALLOW_CODE_EVAL=1` is required because MBPP (run via lm-eval-harness) uses HuggingFace's `code_eval` metric which executes model-generated code. The evalchemy benchmarks (GPQADiamond, MATH500, LiveCodeBench) do not require this variable as they handle code execution safely through internal guards.
-
-## Image understanding (img-understanding)
-
-The `img-understanding` task group (VQAv2, GQA, TextVQA, ScienceQA-img, MMMU, MMMU-Pro standard, all 0-shot) runs on lmms-eval and has its datasets pre-downloaded by `schedule`.
-
-It needs **lmms-eval 0.7.3 or newer**. The group pre-downloads the `lmms-lab-encoder/*` dataset repos that 0.7.3 loads. 0.7.2 loads `lmms-lab/*` instead, so a run in the general venv (0.7.2) would fail offline on a compute node. Give this group its own venv, installed from the requirements file:
-
-1. Create a venv and install dependencies:
-   ```bash
-   uv venv --python 3.12 lmms-eval-venv
-   uv pip install --python lmms-eval-venv/bin/python -r requirements-venv-lmms-eval.txt
-   ```
-
-2. On linux-aarch64 only: `decord` has no wheel there, but `llava_hf` and the Qwen VL model files import it unconditionally, even for image-only tasks. Stub it out; nothing in this task group calls it:
-   ```bash
-   lmms-eval-venv/bin/python - <<'PY'
-   import pathlib, sysconfig
-   site = pathlib.Path(sysconfig.get_paths()["purelib"]) / "decord"
-   site.mkdir(exist_ok=True)
-   (site / "__init__.py").write_text('''def cpu(*args, **kwargs):
-       raise NotImplementedError("decord is not available on this platform")
-
-
-   class VideoReader:
-       def __init__(self, *args, **kwargs):
-           raise NotImplementedError("decord is not available on this platform")
-   ''')
-   print("stubbed decord at:", site)
-   PY
-   ```
-
-3. VQAv2, GQA, and ScienceQA-img pass `token=True` in their dataset loading code, even though all three repos are public. Without a token this fails before the request ever reaches the network. Any token works, including an expired one, but it must be a real cached token: an empty `HF_TOKEN` is the same as unsetting it, so run `huggingface-cli login` first if you don't already have one, then:
-   ```bash
-   export HF_TOKEN=$(cat ~/.cache/huggingface/token)
-   ```
-
-```bash
-oellm-eval schedule \
-    --models llava-hf/llava-1.5-7b-hf \
-    --task-groups img-understanding \
-    --venv-path lmms-eval-venv \
-    --skip-checks
-```
-
-`--skip-checks` also skips the dataset pre-download. Run the command once with `--download-only` instead of `--skip-checks` on a node with internet access to fetch the datasets first.

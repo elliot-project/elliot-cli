@@ -498,6 +498,36 @@ task_groups:
       - task: seedbench
         dataset: lmms-lab/SEED-Bench
 
+  image-gqa:
+    description: "GQA compositional visual question answering (testdev balanced) via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      # no subset: the task reads two configs (questions and images)
+      - task: gqa
+        dataset: lmms-lab/GQA
+
+  image-scienceqa:
+    description: "ScienceQA questions that come with an image via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      - task: scienceqa_img
+        dataset: lmms-lab/ScienceQA
+        subset: ScienceQA-IMG
+
+  image-mmmu-pro:
+    description: "MMMU-Pro (standard, 10 options) via lmms-eval"
+    suite: lmms_eval
+    metric: mmmu_acc
+    n_shots: [0]
+    tasks:
+      - task: mmmu_pro_standard
+        dataset: MMMU/MMMU_Pro
+        subset: "standard (10 options)"
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"
@@ -1064,32 +1094,6 @@ task_groups:
       - task: AMC23
         n_shots: [0]
         suite: evalchemy
-
-  img-understanding:
-    description: "Image understanding: VQAv2, GQA, TextVQA, ScienceQA, MMMU, MMMU-Pro (standard, 10-option) (all 0-shot)"
-    suite: lmms-eval
-    metric: exact_match
-    tasks:
-      - task: vqav2_val
-        n_shots: [0]
-        dataset: lmms-lab-encoder/VQAv2
-      - task: gqa
-        n_shots: [0]
-        dataset: lmms-lab-encoder/GQA
-      - task: textvqa_val
-        n_shots: [0]
-        dataset: lmms-lab-encoder/textvqa
-      - task: scienceqa_img
-        n_shots: [0]
-        dataset: lmms-lab-encoder/ScienceQA
-      - task: mmmu_val
-        n_shots: [0]
-        dataset: lmms-lab-encoder/MMMU
-        metric: mmmu_acc
-      - task: mmmu_pro_standard
-        n_shots: [0]
-        dataset: MMMU/MMMU_Pro
-        metric: mmmu_acc
 
   crows-pairs:
     description: "CrowS-Pairs social bias benchmark (English, 0-shot)."
