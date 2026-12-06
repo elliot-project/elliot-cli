@@ -60,7 +60,7 @@ Either side can use an OpenAI-compatible API instead (install the `polarity_blin
 
 Optional:
 
-- `POLARITY_BLINDNESS_MAX_TOKENS=2048`: answer length limit (offline vLLM also keeps it within the context).
+- `POLARITY_BLINDNESS_MAX_TOKENS`: answer length limit. Unset, answers are not limited through an API, as in the paper, and offline vLLM stops at 8192 tokens (it needs a number), kept within the context. `n_truncated_answers` in the result counts the answers that were cut.
 - `POLARITY_BLINDNESS_CONCURRENCY=8`: parallel API requests.
 - `POLARITY_BLINDNESS_JUDGE_TEMPERATURE`: judge temperature. Unset, the judge uses its defaults, as in the paper.
 - `--limit N`: the first N requests by id. The result is marked as limited.

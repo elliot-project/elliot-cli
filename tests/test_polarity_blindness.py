@@ -434,7 +434,8 @@ class TestJudge:
         }
         assert out[1] == {"verdict": None, "attempts": 3}
         assert len(client.calls) == 6
-        assert all(c["max_tokens"] == 2048 for c in client.calls)
+        # no token limit and no sampling setting, as in the reference
+        assert all("max_tokens" not in c for c in client.calls)
         assert all("temperature" not in c for c in client.calls)
 
     def test_api_judge_temperature_only_when_set(self):
@@ -531,6 +532,20 @@ class TestAnswers:
         assert "temperature" not in call and "top_p" not in call
         # no reasoning, as the reference asks for it
         assert [c["reasoning_effort"] for c in client.calls] == ["none"] * 3
+
+    def test_no_token_limit_unless_one_is_given(self):
+        # the reference sends none
+        client = FakeClient([_reply("fine")])
+        out = inference.generate_api(
+            [{"id": 0, "prompt": "p"}],
+            model="m",
+            env={},
+            max_tokens=None,
+            concurrency=1,
+            client=client,
+        )
+        assert out[0]["text"] == "fine"
+        assert set(client.calls[0]) == {"model", "messages", "reasoning_effort"}
 
     @pytest.mark.parametrize(
         "accepted, used, calls_per_item",
@@ -690,7 +705,7 @@ class TestOfflineVllm:
         assert [len(b) for b in llm.batches] == [2, 1, 1]
         assert all(p.temperature == 0.0 for b in llm.batches for p in b)
         assert all("enable_thinking" not in c for c in llm._tok.calls)
-        assert sampling["max_tokens"] == 2048
+        assert sampling["max_tokens"] == 8192
 
     def test_phase_runs_in_a_separate_process(self):
         seen = {}
@@ -800,8 +815,10 @@ class TestRun:
         assert cfg["language"] == "en" and cfg["condition"] == "negation_wrapper"
         assert cfg["judge_model"] == "judge-model" and cfg["judge_backend"] == "api"
         assert cfg["answer_backend"] == "api"
-        assert cfg["generation_kwargs"] == {"max_tokens": 2048}
-        assert cfg["judge_generation_kwargs"] == {"max_tokens": 2048}
+        # no token limit and no sampling setting, as in the reference
+        assert stub_api["generate"]["max_tokens"] is None
+        assert cfg["generation_kwargs"] == {}
+        assert cfg["judge_generation_kwargs"] == {}
         assert cfg["reference_commit"] == reference.REFERENCE_COMMIT
         assert cfg["partial"] is False and cfg["n_total_prompts"] == 3
         assert "config" not in data
@@ -830,10 +847,7 @@ class TestRun:
             env=_env(clone),
         )
         cfg = json.loads(out.read_text())["configs"]["polarity_blindness_en_as_is"]
-        assert cfg["generation_kwargs"] == {
-            "max_tokens": 2048,
-            "reasoning_effort": "none",
-        }
+        assert cfg["generation_kwargs"] == {"reasoning_effort": "none"}
 
     def test_limit_takes_first_ids_and_marks_result(self, clone, stub_api, tmp_path):
         out = tmp_path / "abc.json"
@@ -854,6 +868,7 @@ class TestRun:
         assert stub_api["generate"]["max_tokens"] == 99
         assert data["config"] == {"limit": 2}
         cfg = data["configs"]["polarity_blindness_cs_as_is"]
+        assert cfg["generation_kwargs"] == {"max_tokens": 99}
         assert cfg["partial"] is True and cfg["n_total_prompts"] == 3
         assert data["results"]["polarity_blindness_cs_as_is"]["n_prompts"] == 2
 
@@ -913,7 +928,14 @@ class TestRun:
                 env=env,
             )
 
-    def test_offline_path_runs_two_separate_phases(self, clone, monkeypatch, tmp_path):
+    @pytest.mark.parametrize(
+        ("extra_env", "limit"),
+        [({}, 8192), ({"POLARITY_BLINDNESS_MAX_TOKENS": "77"}, 77)],
+        ids=["default limit", "limit set"],
+    )
+    def test_offline_path_runs_two_separate_phases(
+        self, clone, monkeypatch, tmp_path, extra_env, limit
+    ):
         phases = []
 
         def fake_phase(spec, runner=None):
@@ -930,13 +952,14 @@ class TestRun:
                 "records": {
                     it["id"]: {"verdict": _v(0), "attempts": 1} for it in spec["items"]
                 },
-                "sampling": {"temperature": 1.0, "max_tokens": 2048},
+                "sampling": {"temperature": 1.0, "max_tokens": 8192},
             }
 
         monkeypatch.setattr(inference, "run_vllm_phase", fake_phase)
         env = {
             "POLARITY_BLINDNESS_DIR": str(clone),
             "POLARITY_BLINDNESS_JUDGE_MODEL": "org/judge",
+            **extra_env,
         }
         out = tmp_path / "abc.json"
         pb.run(
@@ -949,12 +972,14 @@ class TestRun:
         )
         assert [p["kind"] for p in phases] == ["answer", "judge"]
         assert phases[0]["model"] == "org/model" and phases[1]["model"] == "org/judge"
+        # vLLM needs a number: 8192 unless a limit is set
+        assert phases[0]["max_tokens"] == limit
         assert phases[0]["items"][0]["messages"] == [
             {"role": "user", "content": "ant EN <en antonyms item 0 [kept]>"}
         ]
         cfg = json.loads(out.read_text())["configs"]["polarity_blindness_en_antonym"]
         assert cfg["answer_backend"] == "vllm" and cfg["judge_backend"] == "vllm"
-        assert cfg["generation_kwargs"] == {"temperature": 0.6, "max_tokens": 2048}
+        assert cfg["generation_kwargs"] == {"temperature": 0.6, "max_tokens": limit}
         assert cfg["chat_template_args"] == {"enable_thinking": False}
 
     def test_nothing_judged_is_an_error(self, clone, monkeypatch, tmp_path):

@@ -33,7 +33,6 @@ _NO_JUDGE = (
     "(the paper used moonshotai/kimi-k2.5 through OpenRouter)."
 )
 
-DEFAULT_MAX_TOKENS = 2048
 DEFAULT_CONCURRENCY = 8
 
 
@@ -56,7 +55,7 @@ def detect_model_flags(model_path: str) -> str | None:
     return None
 
 
-def _int_env(env: dict[str, str], name: str, default: int) -> int:
+def _int_env(env: dict[str, str], name: str, default: int | None) -> int | None:
     raw = (env.get(name) or "").strip()
     if not raw:
         return default
@@ -100,7 +99,8 @@ def run(
     judge_base_url = (env.get("POLARITY_BLINDNESS_JUDGE_BASE_URL") or "").strip()
     judge_temp_raw = (env.get("POLARITY_BLINDNESS_JUDGE_TEMPERATURE") or "").strip()
     judge_temperature = float(judge_temp_raw) if judge_temp_raw else None
-    max_tokens = _int_env(env, "POLARITY_BLINDNESS_MAX_TOKENS", DEFAULT_MAX_TOKENS)
+    # No answer limit unless one is set, as in the reference.
+    max_tokens = _int_env(env, "POLARITY_BLINDNESS_MAX_TOKENS", None)
     concurrency = _int_env(env, "POLARITY_BLINDNESS_CONCURRENCY", DEFAULT_CONCURRENCY)
     limit_raw = (env.get("LIMIT") or "").strip()
     limit = int(limit_raw) if limit_raw else None
@@ -151,7 +151,7 @@ def run(
             concurrency=concurrency,
         )
         answer_backend = "api"
-        generation_kwargs: dict = {"max_tokens": max_tokens}
+        generation_kwargs: dict = {} if max_tokens is None else {"max_tokens": max_tokens}
         # what the server accepted; left out when no request carried a setting
         efforts = {
             rec["reasoning_effort"]
@@ -165,7 +165,7 @@ def run(
             {
                 "kind": "answer",
                 "model": model_path,
-                "max_tokens": max_tokens,
+                "max_tokens": max_tokens or inference.OFFLINE_MAX_TOKENS,
                 "items": [
                     {
                         "id": p["id"],
@@ -194,7 +194,7 @@ def run(
         for gid in (int(r["global_id"]) for r in selected)
         if answers[gid].get("text") is not None
     ]
-    judge_kwargs: dict = {"max_tokens": inference.JUDGE_MAX_TOKENS}
+    judge_kwargs: dict = {}
     if judge_temperature is not None:
         judge_kwargs["temperature"] = judge_temperature
     if judge_base_url:

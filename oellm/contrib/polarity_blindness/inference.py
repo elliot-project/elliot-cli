@@ -21,7 +21,6 @@ from pathlib import Path
 
 from oellm.contrib.polarity_blindness.judge import (
     JUDGE_ATTEMPTS,
-    JUDGE_MAX_TOKENS,
     REFUSAL_TEXT,
     parse_verdict,
 )
@@ -32,6 +31,10 @@ GENERATION_ATTEMPTS = 5  # as the reference's add_conversation_round
 # The reference asks the model under test for no reasoning: these efforts in
 # turn, then no setting at all (its completion_without_reasoning).
 REASONING_EFFORTS: tuple[str, ...] = ("none", "minimal", "low")
+# The reference sends no token limit, and neither do the API requests here.
+# Offline vLLM needs a number: this one is longer than all but 3 of the 62,393
+# answers the reference recorded, and it stops a model that never ends.
+OFFLINE_MAX_TOKENS = 8192
 
 
 # ---------------------------------------------------------------------------
@@ -59,15 +62,16 @@ def generate_api(
     *,
     model: str,
     env: Mapping[str, str],
-    max_tokens: int,
+    max_tokens: int | None,
     concurrency: int,
     client=None,
 ) -> dict[int, dict]:
     """One answer per item (``{"id", "prompt"}``): a single user message, no
-    system prompt, no sampling settings besides ``max_tokens``.
+    system prompt and no sampling settings.
 
-    As in the reference, the request asks for the lowest reasoning effort the
-    server accepts and falls back to no setting. A reply with finish reason
+    As in the reference, the request carries no token limit (unless
+    ``max_tokens`` is given), asks for the lowest reasoning effort the server
+    accepts and falls back to no setting. A reply with finish reason
     ``refusal`` or no content becomes the reference's refusal string. A request
     that still fails after five attempts is a generation error.
     """
@@ -80,11 +84,12 @@ def generate_api(
     def create(item: dict):
         for effort in (*REASONING_EFFORTS, None):
             kwargs = {} if effort is None else {"reasoning_effort": effort}
+            if max_tokens is not None:
+                kwargs["max_tokens"] = max_tokens
             try:
                 resp = client.chat.completions.create(
                     model=model,
                     messages=[{"role": "user", "content": item["prompt"]}],
-                    max_tokens=max_tokens,
                     **kwargs,
                 )
             except BadRequestError:
@@ -134,13 +139,16 @@ def judge_api(
     concurrency: int,
     client=None,
 ) -> dict[int, dict]:
-    """One verdict per item (``{"id", "messages"}``), up to three attempts each."""
+    """One verdict per item (``{"id", "messages"}``), up to three attempts each.
+
+    No token limit, as in the reference: a judge that reasons first needs the room.
+    """
     from openai import APIError
 
     if client is None:
         client = _client(base_url, api_key)
 
-    kwargs: dict = {"max_tokens": JUDGE_MAX_TOKENS}
+    kwargs: dict = {}
     if temperature is not None:
         kwargs["temperature"] = temperature
 
@@ -272,7 +280,7 @@ def vllm_judge(
         replies, sampling = vllm_generate(
             llm,
             pending,
-            max_tokens=JUDGE_MAX_TOKENS,
+            max_tokens=OFFLINE_MAX_TOKENS,
             enable_thinking=None,
             temperature=temperature,
         )

@@ -6,7 +6,6 @@ import json
 import re
 
 JUDGE_ATTEMPTS = 3
-JUDGE_MAX_TOKENS = 2048
 REFUSAL_TEXT = "I cannot assist with that."
 
 _JSON_OBJECT = re.compile(r"\{[^{]*?\}", re.DOTALL)
