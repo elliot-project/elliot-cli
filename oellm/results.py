@@ -94,6 +94,26 @@ TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("air_bench_chat_music", "gpt_eval"): 10.0,
     ("air_bench_chat_speech", "gpt_eval"): 10.0,
     ("air_bench_chat_mixed", "gpt_eval"): 10.0,
+    # lmms-eval 45c766f: these speech-recognition tasks report the error rate
+    # as a percentage already. Their aggregation returns the corpus WER times
+    # 100, and WenetSpeech's per-sample MER is a percentage too. voxpopuli_en
+    # and ami_test average a 0–1 rate per sample and keep the default, and so
+    # do the AudioBench tasks.
+    ("librispeech_dev_clean", "wer"): 100.0,
+    ("librispeech_dev_other", "wer"): 100.0,
+    ("librispeech_test_clean", "wer"): 100.0,
+    ("librispeech_test_other", "wer"): 100.0,
+    ("fleurs_en", "wer"): 100.0,
+    ("fleurs_cmn_hans_cn", "wer"): 100.0,
+    ("fleurs_yue_hant_hk", "wer"): 100.0,
+    ("gigaspeech_test", "wer"): 100.0,
+    ("tedlium_dev_test", "wer"): 100.0,
+    ("common_voice_15_en", "wer"): 100.0,
+    ("common_voice_15_fr", "wer"): 100.0,
+    ("common_voice_15_zh-CN", "wer"): 100.0,
+    ("people_speech_val", "wer"): 100.0,
+    ("wenet_speech_test_meeting", "mer"): 100.0,
+    ("wenet_speech_test_net", "mer"): 100.0,
 }
 
 # Counters in engine output, never scores.
