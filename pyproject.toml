@@ -83,6 +83,9 @@ audio = [
     "numba>=0.61",
     "llvmlite>=0.44",
     "jiwer",
+    # lmms-eval's speech-recognition tasks import editdistance to compute the
+    # word error rate; lmms-eval lists it only under its own audio extra.
+    "editdistance",
 ]
 # AudioBench contrib plugin.  AudioBench itself is not pip-installable
 # (no build backend upstream, bare imports), so AUDIOBENCH_DIR in
