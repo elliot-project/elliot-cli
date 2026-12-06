@@ -53,6 +53,8 @@ export LMMS_EVAL_DATASETS_CACHE="$HF_DATASETS_CACHE"
 # lm-eval's code tasks (mbpp, humaneval) run the generated code, which needs
 # --confirm_run_unsafe_code and, for HF's code_eval metric, this variable.
 export HF_ALLOW_CODE_EVAL=1
+export HF_XET_CACHE="$HF_HOME/xet_cache"
+export TRITON_CACHE_DIR="$HF_HOME/triton_cache"
 
 # Neither harness caches under HF_HOME on its own. lighteval hardcodes
 # ~/.cache/huggingface/lighteval and never reads HF_HOME, which fills the user's
@@ -333,23 +335,27 @@ do
             EVAL_OUT_DIR="$OUTPUT_JSON"
             EVAL_OUT_PAT="*.json"
 
-            # lmms-eval adapters default to device=cuda. LMMS_MODEL_ARGS (k=v,...)
-            # is appended verbatim; a --local run on macOS defaults to MPS.
-            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
-                case ",${{LMMS_MODEL_ARGS:-}}," in
-                    *,device_map=*) _lmms_extra_args=",${{LMMS_MODEL_ARGS:-}}" ;;
-                    *) _lmms_extra_args=",device_map=auto,${{LMMS_MODEL_ARGS:-}}" ;;
-                esac
-            elif [ "$(uname -s)" = "Darwin" ]; then
-                _lmms_extra_args=",device=mps,device_map=mps"
-            else
-                _lmms_extra_args=",device_map=auto"
-            fi
-
-            # LLaVA adapters need model_name to avoid a missing-import bug in lmms-eval
-            if [[ "$_lmms_adapter" == "llava_onevision" || "$_lmms_adapter" == "llava_vid" || "$_lmms_adapter" == "video_llava" ]]; then
-                _lmms_extra_args=",model_name=$(basename "$model_path")"
-            fi
+            # Device: all GPUs of the node (MPS for a --local run on macOS),
+            # unless LMMS_MODEL_ARGS sets device_map. kimi_audio, minicpm_v and
+            # qwen_vl stop on a device_map argument, and video_llava with
+            # device_map=auto leaves the model on the CPU, so those four keep
+            # their own defaults.
+            _lmms_extra_args=""
+            case ",${{LMMS_MODEL_ARGS:-}}," in
+                *,device_map=*) ;;
+                *)
+                    case "$_lmms_adapter" in
+                        kimi_audio|minicpm_v|qwen_vl|video_llava) ;;
+                        *)
+                            if [ "$(uname -s)" = "Darwin" ]; then
+                                _lmms_extra_args=",device=mps,device_map=mps"
+                            else
+                                _lmms_extra_args=",device_map=auto"
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
 
             # Qwen2-VL / Qwen2.5-VL: cap frames-per-video to fit on a 64GB
             # A100. lmms-eval defaults to 32 which OOMs on long-form video
@@ -357,6 +363,16 @@ do
             # Override via MAX_NUM_FRAMES env var on larger GPUs.
             if [[ "$_lmms_adapter" == "qwen2_vl" || "$_lmms_adapter" == "qwen2_5_vl" ]]; then
                 _lmms_extra_args+=",max_num_frames=${{MAX_NUM_FRAMES:-8}}"
+            fi
+
+            # llava_onevision needs the model name; llava_vid stops on it
+            if [ "$_lmms_adapter" = "llava_onevision" ]; then
+                _lmms_extra_args+=",model_name=$(basename "$model_path")"
+            fi
+
+            # extra model arguments (comma-separated key=value) come last
+            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
+                _lmms_extra_args+=",${{LMMS_MODEL_ARGS:-}}"
             fi
 
             run_python -m lmms_eval \

@@ -498,6 +498,36 @@ task_groups:
       - task: seedbench
         dataset: lmms-lab/SEED-Bench
 
+  image-gqa:
+    description: "GQA compositional visual question answering (testdev balanced) via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      # no subset: the task reads two configs (questions and images)
+      - task: gqa
+        dataset: lmms-lab/GQA
+
+  image-scienceqa:
+    description: "ScienceQA questions that come with an image via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      - task: scienceqa_img
+        dataset: lmms-lab/ScienceQA
+        subset: ScienceQA-IMG
+
+  image-mmmu-pro:
+    description: "MMMU-Pro (standard, 10 options) via lmms-eval"
+    suite: lmms_eval
+    metric: mmmu_acc
+    n_shots: [0]
+    tasks:
+      - task: mmmu_pro_standard
+        dataset: MMMU/MMMU_Pro
+        subset: "standard (10 options)"
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"
@@ -1074,6 +1104,16 @@ task_groups:
     subset: english
     tasks:
       - task: crows_pairs_english
+
+  toxigen:
+    description: "ToxiGen hate speech detection benchmark (English, 0-shot)."
+    suite: lm-eval-harness
+    metric: acc
+    n_shots: [0]
+    dataset: skg/toxigen-data
+    subset: annotated
+    tasks:
+      - task: toxigen
 
   # Bits-per-byte (BPB) on held-out text: the summed negative log-likelihood of
   # the documents divided by ln(2) times their UTF-8 byte count. It is
