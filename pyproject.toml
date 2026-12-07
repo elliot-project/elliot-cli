@@ -112,6 +112,18 @@ spurious-robustness = [
 ]
 # NotSoTiny contrib plugin: inference through any OpenAI-compatible endpoint.
 notsotiny = ["openai>=1.0"]
+# CLIP_benchmark image contrib plugin (zero-shot classification & retrieval on
+# clip-benchmark/wds_* WebDataset repos). Audio (MAEB/MSEB/HEAR) requires
+# datasets>=5.0.1,<6, which conflicts with oellm-eval's base datasets<4.0.0 pin,
+# so it uses a dedicated venv documented in
+# oellm/contrib/clip_benchmark_audio/README.md.
+clip-benchmark-image = [
+    "clip_benchmark>=1.7.0",
+    "open_clip_torch>=2.24",
+    "webdataset>=0.2.31",
+    "torch",
+    "torchvision",
+]
 # Evalchemy reasoning suite — uses a forked lm-eval that cannot coexist
 # with mainline lm-eval (different fork at the same import path).  Install
 # in its own venv: ``uv pip install '.[evalchemy]'``.  Pinned versions are

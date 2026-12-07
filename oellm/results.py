@@ -75,6 +75,24 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "string_match": 1.0,
     "equiv_pass@1": 1.0,
     "syntax_pass@1": 1.0,
+    # CLIP_benchmark image suite (0–1)
+    "acc1": 1.0,
+    "acc5": 1.0,
+    "mean_per_class_recall": 1.0,
+    "mean_average_precision": 1.0,
+    "image_retrieval_recall@5": 1.0,
+    "text_retrieval_recall@5": 1.0,
+    # CLIP_benchmark audio suite: MAEB, MSEB (0–1 metrics), HEAR.
+    # MSEB's Corpus_Mean_CED is an unbounded distance (0..inf), so it is
+    # deliberately omitted and stays on its native scale.
+    "main_score": 1.0,
+    "test_score": 1.0,
+    "mAP": 1.0,
+    "MAP": 1.0,
+    "VMeasure": 1.0,
+    "MRR": 1.0,
+    "GmeanF1": 1.0,
+    "Accuracy": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
