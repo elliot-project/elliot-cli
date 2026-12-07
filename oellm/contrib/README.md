@@ -130,4 +130,4 @@ oellm-eval schedule \
   --venv-path ~/clip-audio-venv
 ```
 
-Evaluates CLAP and CLAP2 audio-text dual encoders on MAEB (30 tasks), MSEB (57 tasks), and HEAR (17 tasks), staging only the required splits from `laion/clap-benchmark`. Requires a dedicated venv with `clip_benchmark[audio]` (and optional MSEB/HEAR extras). See the full [CLIP_benchmark Audio README](clip_benchmark_audio/README.md).
+Evaluates CLAP and CLAP2 audio-text dual encoders on MAEB (30 tasks), MSEB (57 tasks), and HEAR (17 tasks), staging only the required splits from `laion/clap-benchmark`. Runs `clip_benchmark eval` via subprocess so it installs as an isolated `uv tool` alongside your general venv (matching `lighteval`). See the full [CLIP_benchmark Audio README](clip_benchmark_audio/README.md).
