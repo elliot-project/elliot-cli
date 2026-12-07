@@ -32,19 +32,23 @@ def finite_metrics(raw: dict) -> dict[str, float]:
 
 
 def write_result_json(
-    output_path: Path, model_path: str, task: str, n_shot: int, metrics: dict[str, float]
+    output_path: Path,
+    model_path: str,
+    task: str,
+    n_shot: int,
+    metrics: dict[str, float],
+    *,
+    limit: int | None = None,
 ) -> None:
+    payload: dict = {
+        "model_name_or_path": model_path,
+        "results": {task: metrics},
+        "configs": {task: {"num_fewshot": n_shot}},
+    }
+    if limit is not None:
+        payload["config"] = {"limit": limit}
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(
-        json.dumps(
-            {
-                "model_name_or_path": model_path,
-                "results": {task: metrics},
-                "configs": {task: {"num_fewshot": n_shot}},
-            },
-            indent=2,
-        )
-    )
+    output_path.write_text(json.dumps(payload, indent=2))
 
 
 def parse_prefixed_results(
@@ -204,6 +208,7 @@ def run(
         shuffle=False,
         num_workers=int(env.get("CLIP_BENCHMARK_NUM_WORKERS", "4")),
     )
+    limit: int | None = None
     if raw_limit := env.get("LIMIT", "").strip():
         limit = int(raw_limit)
         logger.warning(
@@ -237,7 +242,7 @@ def run(
     assert spec.primary_metric in metrics, (
         f"Primary metric {spec.primary_metric!r} missing for {task!r}: {sorted(metrics)}"
     )
-    write_result_json(output_path, model_path, task, n_shot, metrics)
+    write_result_json(output_path, model_path, task, n_shot, metrics, limit=limit)
 
 
 def parse_results(data: dict) -> tuple[str, str, int, dict[str, float]] | None:
