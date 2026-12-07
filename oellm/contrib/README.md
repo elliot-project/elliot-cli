@@ -14,6 +14,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | UrbanCars | `spurious-urbancars` | Two-attribute spurious robustness (background + co-occurring object, 8 groups, worst-group). Separate suite so its required data directory is checked before submission. | [ACM MM 2026](https://github.com/gsarridis/vlm-spurious-robustness) | [gsarridis/vlm-spurious-robustness](https://github.com/gsarridis/vlm-spurious-robustness) |
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
+| TerraScope-Bench | `terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks), run with TerraScope's own inference and scoring scripts. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
 
@@ -103,3 +104,30 @@ oellm-eval schedule \
 ```
 
 Runs offline vLLM (`vllm.LLM`) by default, or queries an external OpenAI-compatible endpoint when `OPENAI_BASE_URL` / `OPENAI_API_KEY` is set. See the full [NotSoTiny README](notsotiny/README.md) and [HOW_TO_MN5.md](notsotiny/HOW_TO_MN5.md) for airgapped environments, e.g. MareNostrum 5.
+
+### TerraScope-Bench
+
+**Metrics:** `avg_accuracy` (primary: mean over task types, the paper's "Avg."), `accuracy` (over all questions), `acc_CA` / `acc_AQ` / `acc_CR` / `acc_BRD` / `acc_DM`
+
+```bash
+oellm-eval schedule \
+  --models sy1998/TerraScope \
+  --task-groups terrascope-bench \
+  --venv-path ~/terrascope-venv
+```
+
+Requires cluster-specific setup: `TERRASCOPE_DIR` pointing at the `TerraScope/`
+folder of an Earth-Observation-VLMs clone, a dedicated venv, and about 31 GB
+of HF cache.
+
+Only TerraScope checkpoints can be evaluated. The benchmark's inference script
+calls TerraScope's grounding API, so the suite refuses other models instead of
+scoring them 0.
+
+Two differences from the paper's numbers:
+
+- Five of the paper's six sub-tasks are released, so `avg_accuracy` is not
+  comparable to the paper's six-task average.
+- Mask IoU is not reported, because no ground-truth masks are released.
+
+See the full [TerraScope-Bench README](terrascope_bench/README.md).
