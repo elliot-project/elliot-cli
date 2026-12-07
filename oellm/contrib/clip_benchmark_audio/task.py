@@ -8,7 +8,6 @@ from dataclasses import dataclass
 SUITE_NAME = "clip_benchmark_audio"
 TASK_NAME_PREFIX = "clip_benchmark_audio_"
 CLAP_BENCHMARK_REPO = "laion/clap-benchmark"
-CLAP_BENCHMARK_REVISION: str | None = None
 
 _MAEB_SPECS: tuple[tuple[str, str], ...] = (
     ("BeijingOpera", "beijing_opera"),
@@ -98,13 +97,12 @@ class AudioTaskSpec:
 
     @property
     def hf_dataset_files(self) -> list[dict]:
-        entry: dict = {
-            "repo_id": CLAP_BENCHMARK_REPO,
-            "patterns": [f"{self.subset}/{self.split}/*.tar"],
-        }
-        if CLAP_BENCHMARK_REVISION:
-            entry["revision"] = CLAP_BENCHMARK_REVISION
-        return [entry]
+        return [
+            {
+                "repo_id": CLAP_BENCHMARK_REPO,
+                "patterns": [f"{self.subset}/{self.split}/*.tar"],
+            }
+        ]
 
 
 def _canonical(subset: str, upstream: str) -> str:
