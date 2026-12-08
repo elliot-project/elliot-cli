@@ -325,3 +325,61 @@ class TestSpuriousRobustnessSuite:
             {"worst_group_accuracy": 0.25},
         )
         assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestClipBenchmarkSuites:
+    """Conformance for the CLIP_benchmark image and audio contrib suites."""
+
+    def test_groups_wired_and_metrics_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        metrics = _load_task_metrics()
+        assert metrics["clip_benchmark_image_vtab_cifar10"] == "acc1"
+        assert metrics["clip_benchmark_image_flickr8k"] == "image_retrieval_recall@5"
+        assert metrics["clip_benchmark_audio_maeb_beijingopera"] == "main_score"
+        assert metrics["clip_benchmark_audio_mseb_birdsetnbpclassification"] == "mAP"
+        assert (
+            metrics["clip_benchmark_audio_hear_beijing_opera_v1_0_hear2021_full"]
+            == "test_score"
+        )
+
+        for key in (
+            "acc1",
+            "image_retrieval_recall@5",
+            "mean_average_precision",
+            "main_score",
+            "test_score",
+            "mAP",
+            "VMeasure",
+            "MRR",
+            "MAP",
+            "GmeanF1",
+            "Accuracy",
+        ):
+            assert METRIC_NATIVE_SCALE[key] == 1.0
+        assert "Corpus_Mean_CED" not in METRIC_NATIVE_SCALE
+
+        assert len(_expand_task_groups(["clip-benchmark-image"])) == 41
+        assert len(_expand_task_groups(["clip-benchmark-audio"])) == 104
+
+    def test_parse_results_isolates_suites(self):
+        from oellm.contrib.clip_benchmark_audio import suite as audio_suite
+        from oellm.contrib.clip_benchmark_image import suite as img_suite
+
+        img = {
+            "model_name_or_path": "laion/CLIP-ViT-B-32-laion2B-s34B-b79K",
+            "results": {"clip_benchmark_image_vtab_cifar10": {"acc1": 0.93}},
+            "configs": {"clip_benchmark_image_vtab_cifar10": {"num_fewshot": 0}},
+        }
+        aud = {
+            "model_name_or_path": "laion/clap2-xxs-audioxl-s1B",
+            "results": {"clip_benchmark_audio_maeb_beijingopera": {"main_score": 0.88}},
+            "configs": {"clip_benchmark_audio_maeb_beijingopera": {"num_fewshot": 0}},
+        }
+        assert img_suite.parse_results(img)[1] == "clip_benchmark_image_vtab_cifar10"
+        assert (
+            audio_suite.parse_results(aud)[1] == "clip_benchmark_audio_maeb_beijingopera"
+        )
+        assert img_suite.parse_results(aud) is None
+        assert audio_suite.parse_results(img) is None
