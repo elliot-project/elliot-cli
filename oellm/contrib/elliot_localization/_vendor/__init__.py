@@ -3,9 +3,10 @@
 Source: https://github.com/oshapio/elliot-localization-eval at commit
 ``5ba66e30e1b217a90aa37513891ca87bcfa83d10``.
 
-Every file here is byte-identical to its source except for the import lines
-listed in ``SOURCES`` below, which only make the copies import each other
-instead of relying on ``sys.path``. ``tests/test_elliot_localization.py``
+Every file here is byte-identical to its source except for the substitutions
+listed in ``SOURCES`` below: import lines, which make the copies import each
+other instead of relying on ``sys.path``, and the Rex-Omni path of
+``baseline_vllm.py``, which no recipe uses. ``tests/test_elliot_localization.py``
 undoes exactly those substitutions and checks the SHA-256 of the source file,
 so any other change fails the tests. The directory is excluded from ruff in
 ``pyproject.toml`` for the same reason.
@@ -55,11 +56,76 @@ SOURCES = {
     "baseline_vllm.py": (
         "evaluator/adapters/baselines/baseline_vllm.py",
         "f04e75459d44c173538994e141dc860c98459d28fd48553aa06548979ba04179",
+        # Import lines, plus the Rex-Omni path (no recipe uses it yet): it put
+        # Rex's own code on sys.path and pinned Rex tokenizer ids.
         [
             (
-                "    sys.path.insert(0, str(root))\n"
-                "    from localization_parsing import _parse\n",
-                "    from .localization_parsing import _parse\n",
+                '"""Stock vLLM Qwen3.5 and Rex-Omni, using the existing benchmark parsers."""\n',
+                '"""Stock vLLM Qwen3.5, using the existing benchmark parsers."""\n',
+            ),
+            (
+                (
+                    'import sys\n'
+                    'from pathlib import Path\n'
+                    '\n'
+                    'from PIL import Image\n'
+                ),
+                'from PIL import Image\n',
+            ),
+            (
+                (
+                    '    root = Path(__file__).resolve().parents[3] / "evals_localization"\n'
+                    '    sys.path.insert(0, str(root))\n'
+                    '    from localization_parsing import _parse\n'
+                ),
+                '    from .localization_parsing import _parse\n',
+            ),
+            (
+                (
+                    '    if family not in ("qwen", "rex-omni"):\n'
+                    '        raise ValueError(f"Unsupported stock baseline: {family}")\n'
+                ),
+                (
+                    '    if family != "qwen":\n'
+                    '        raise ValueError(f"Unsupported stock baseline: {family}")\n'
+                ),
+            ),
+            (
+                (
+                    '    processor = AutoProcessor.from_pretrained(processor_path, **processor_kwargs)\n'
+                    '    if family == "rex-omni":\n'
+                    '        sys.path.insert(0, str(root / "vendor/rex_omni"))\n'
+                    '        from inference_text_prompt import DEFAULT_PROMPT, parse_prediction\n'
+                    "        # Fail before allocating GPUs if Transformers has shifted Rex's IDs.\n"
+                    '        for token, expected in (("<0>", 150643), ("<999>", 151642), ("<|im_end|>", 151645)):\n'
+                    '            actual = processor.tokenizer.convert_tokens_to_ids(token)\n'
+                    '            if actual != expected:\n'
+                    '                raise ValueError(f"Rex tokenizer: {token}={actual}, expected {expected}")\n'
+                ),
+                '    processor = AutoProcessor.from_pretrained(processor_path, **processor_kwargs)\n',
+            ),
+            (
+                (
+                    '                if family == "rex-omni":\n'
+                    '                    messages.insert(0, {"role": "system", "content": DEFAULT_PROMPT})\n'
+                    '                text = processor'
+                ),
+                '                text = processor',
+            ),
+            (
+                (
+                    '                if family == "rex-omni":\n'
+                    '                    predictions = parse_prediction(raw, image.width, image.height,\n'
+                    '                                                   image.height, image.width, "xyxy",\n'
+                    '                                                   record.get("task_name"))\n'
+                    '                else:\n'
+                    '                    predictions = _parse(raw.split("</think>")[-1], record, family,\n'
+                    '                                         image.width, image.height)\n'
+                ),
+                (
+                    '                predictions = _parse(raw.split("</think>")[-1], record, family,\n'
+                    '                                     image.width, image.height)\n'
+                ),
             ),
         ],
     ),

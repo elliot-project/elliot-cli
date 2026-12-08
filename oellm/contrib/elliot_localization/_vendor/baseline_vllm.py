@@ -1,7 +1,4 @@
-"""Stock vLLM Qwen3.5 and Rex-Omni, using the existing benchmark parsers."""
-
-import sys
-from pathlib import Path
+"""Stock vLLM Qwen3.5, using the existing benchmark parsers."""
 
 from PIL import Image
 
@@ -10,23 +7,14 @@ def create_adapter(config):
     from transformers import AutoProcessor
     from vllm import LLM, SamplingParams
 
-    root = Path(__file__).resolve().parents[3] / "evals_localization"
     from .localization_parsing import _parse
 
     family = config["family"]
-    if family not in ("qwen", "rex-omni"):
+    if family != "qwen":
         raise ValueError(f"Unsupported stock baseline: {family}")
     processor_path = config.get("tokenizer_path", config["model_path"])
     processor_kwargs = config.get("mm_processor_kwargs", {})
     processor = AutoProcessor.from_pretrained(processor_path, **processor_kwargs)
-    if family == "rex-omni":
-        sys.path.insert(0, str(root / "vendor/rex_omni"))
-        from inference_text_prompt import DEFAULT_PROMPT, parse_prediction
-        # Fail before allocating GPUs if Transformers has shifted Rex's IDs.
-        for token, expected in (("<0>", 150643), ("<999>", 151642), ("<|im_end|>", 151645)):
-            actual = processor.tokenizer.convert_tokens_to_ids(token)
-            if actual != expected:
-                raise ValueError(f"Rex tokenizer: {token}={actual}, expected {expected}")
 
     engine = LLM(
         model=config["model_path"], tokenizer=processor_path,
@@ -51,8 +39,6 @@ def create_adapter(config):
                 messages = [{"role": "user", "content": [
                     {"type": "image", "image": image}, {"type": "text", "text": prompt},
                 ]}]
-                if family == "rex-omni":
-                    messages.insert(0, {"role": "system", "content": DEFAULT_PROMPT})
                 text = processor.apply_chat_template(
                     messages, tokenize=False, add_generation_prompt=True, enable_thinking=False,
                 )
@@ -66,13 +52,8 @@ def create_adapter(config):
             for record, image, result in zip(records, images, generated):
                 output = result.outputs[0]
                 raw = output.text
-                if family == "rex-omni":
-                    predictions = parse_prediction(raw, image.width, image.height,
-                                                   image.height, image.width, "xyxy",
-                                                   record.get("task_name"))
-                else:
-                    predictions = _parse(raw.split("</think>")[-1], record, family,
-                                         image.width, image.height)
+                predictions = _parse(raw.split("</think>")[-1], record, family,
+                                     image.width, image.height)
                 results.append({"raw_response": raw, "predictions": predictions,
                                 "hit_token_cap": output.finish_reason == "length",
                                 "token_ids": list(output.token_ids),
