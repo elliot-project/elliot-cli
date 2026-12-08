@@ -1,0 +1,82 @@
+"""elliot-cli tasks and task groups, generated from the benchmark table."""
+
+from __future__ import annotations
+
+from oellm.contrib.elliot_localization.benchmarks import (
+    BENCHMARKS,
+    EVALDATA_REPO,
+    EVALDATA_REVISION,
+    Benchmark,
+)
+from oellm.core.base_task import BaseTask
+
+SUITE_NAME = "elliot_localization"
+
+
+class LocalizationTask(BaseTask):
+    """One benchmark from ``BENCHMARKS``."""
+
+    def __init__(self, benchmark: Benchmark) -> None:
+        self._b = benchmark
+
+    @property
+    def name(self) -> str:
+        return self._b.task
+
+    @property
+    def suite(self) -> str:
+        return SUITE_NAME
+
+    @property
+    def n_shots(self) -> list[int]:
+        return [0]
+
+    @property
+    def primary_metric(self) -> str:
+        return self._b.metric
+
+    @property
+    def description(self) -> str:
+        return self._b.description
+
+    @property
+    def hf_dataset_files(self) -> list[dict]:
+        return [
+            {
+                "repo_id": EVALDATA_REPO,
+                "patterns": [self._b.annotations, self._b.images],
+                "revision": EVALDATA_REVISION,
+            }
+        ]
+
+    def task_entry(self) -> dict:
+        return {"task": self.engine_task_name, "hf_dataset_files": self.hf_dataset_files}
+
+
+TASKS = [LocalizationTask(b) for b in BENCHMARKS.values()]
+
+_group = {"suite": SUITE_NAME, "n_shots": [0]}
+
+
+def _group_for(tasks: list[LocalizationTask], description: str) -> dict:
+    return {
+        **_group,
+        "description": description,
+        "tasks": [t.task_entry() for t in tasks],
+    }
+
+
+TASK_GROUPS: dict = {
+    "task_metrics": {t.engine_task_name: t.primary_metric for t in TASKS},
+    "task_groups": {
+        # One group per benchmark, named after the task (loc-box-refcocog-val).
+        **{t.task_group_name: _group_for([t], t.description) for t in TASKS},
+        "localization-refcocog": _group_for(
+            [t for t in TASKS if t.name.startswith("loc_box_refcocog_")],
+            "RefCOCOg val + test, box referring (Rex-Omni protocol, Acc@IoU0.5).",
+        ),
+        "localization": _group_for(
+            TASKS, "Every Elliot localization benchmark (Rex-Omni protocol)."
+        ),
+    },
+}

@@ -200,6 +200,8 @@ target-version = "py312"
 extend-exclude = [
     "oellm/resources/custom_lm_eval_tasks/polymath/polymath_eval.py",
     "oellm/contrib/docvqa2026/_vendor_eval_utils.py",
+    # Copied from the Elliot localization evaluator; tests pin each file's hash.
+    "oellm/contrib/elliot_localization/_vendor/",
 ]
 
 [tool.ruff.lint]

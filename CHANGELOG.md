@@ -25,6 +25,7 @@ it before comparing runs made with different versions.
 ### Added
 
 - `image-boundingdocs` task group: BoundingDocs v2.0 (ELLIOT), document question answering with the answer's bounding box, on a fixed 940-question test subset balanced over its 11 sources. Scored with ANLS* on the answer and IoU on its box (`boundingdocs` extra).
+- `elliot_localization` contrib suite: the Elliot localization evaluator (Rex-Omni protocol) inside elliot-cli, starting with RefCOCOg val and test box referring (`localization-refcocog`, Acc@IoU0.5) for Qwen3.5 models. Scores match the standalone evaluator.
 - `bpb-corpus` task group: bits-per-byte on WikiText-2 for comparing small models.
 - `bpb-flores-eu` task group: bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages.
 - `bpb-mc-en` task group: gold-answer bits-per-byte on seven English multiple-choice tasks.

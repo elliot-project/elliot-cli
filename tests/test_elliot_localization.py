@@ -1,0 +1,499 @@
+"""Tests for the Elliot localization contrib suite.
+
+Parity with the original evaluator is shown in two ways here: the copied files
+must hash to their source (``TestVendoredCode``), and the prompts, parsing and
+scoring are pinned to values computed by that code. A full comparison against
+a checkout of the original repository is described in the suite README.
+"""
+
+import hashlib
+import json
+import os
+import sys
+import types
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+TASK_VAL = "loc_box_refcocog_val"
+TASK_TEST = "loc_box_refcocog_test"
+
+
+def _referring_record(expression="the red car", **extra):
+    return {
+        "dataset_name": "RefCOCOg_val",
+        "task_name": "referring_object_detection",
+        "categories": [expression],
+        "benchmark_dataset": "RefCOCOg_val",
+        "benchmark_family": "referring",
+        "benchmark_protocol": "box",
+        **extra,
+    }
+
+
+class TestVendoredCode:
+    """Each copied file is its source byte-for-byte, except the listed import lines."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "tasks.py",
+            "localization_parsing.py",
+            "other_metric.py",
+            "run.py",
+            "baseline_vllm.py",
+        ],
+    )
+    def test_matches_source_hash(self, name):
+        from oellm.contrib.elliot_localization import _vendor
+
+        _source_path, sha256, substitutions = _vendor.SOURCES[name]
+        text = (Path(_vendor.__file__).parent / name).read_text(encoding="utf-8")
+        for original, replacement in substitutions:
+            assert text.count(replacement) == 1, replacement
+            text = text.replace(replacement, original)
+        assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha256
+
+    def test_every_vendored_file_is_listed(self):
+        from oellm.contrib.elliot_localization import _vendor
+
+        on_disk = {
+            p.name
+            for p in Path(_vendor.__file__).parent.glob("*.py")
+            if p.name != "__init__.py"
+        }
+        assert on_disk == set(_vendor.SOURCES)
+
+
+class TestSuiteWiring:
+    def test_registered_with_the_registry(self):
+        from oellm import registry
+
+        assert (
+            registry.get_suite("elliot_localization").SUITE_NAME == "elliot_localization"
+        )
+
+    def test_groups_expand_to_tasks(self):
+        from oellm.task_groups import _expand_task_groups
+
+        def expand(group):
+            return [(r.task, r.n_shot, r.suite) for r in _expand_task_groups([group])]
+
+        both = [
+            (TASK_VAL, 0, "elliot_localization"),
+            (TASK_TEST, 0, "elliot_localization"),
+        ]
+        assert expand("localization-refcocog") == both
+        assert expand("localization") == both
+        assert expand("loc-box-refcocog-val") == [both[0]]
+        assert expand("loc-box-refcocog-test") == [both[1]]
+
+    def test_headline_metric_and_its_scale(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+
+        metrics = _load_task_metrics()
+        assert metrics[TASK_VAL] == metrics[TASK_TEST] == "Acc@IoU0.5"
+        assert METRIC_NATIVE_SCALE["Acc@IoU0.5"] == 1.0
+
+    def test_login_node_downloads_only_what_the_tasks_read(self):
+        from oellm.task_groups import _collect_hf_dataset_files
+
+        assert _collect_hf_dataset_files(["loc-box-refcocog-val"]) == [
+            {
+                "repo_id": "Mountchicken/Rex-Omni-EvalData",
+                "patterns": ["_annotations/box_eval/RefCOCOg_val.jsonl", "coco.tar.gz"],
+                "revision": "daff862ba483f56ccaba9af5a12e118a9372ede8",
+            }
+        ]
+
+    def test_unknown_task_is_rejected(self, tmp_path):
+        from oellm.contrib.elliot_localization import suite
+
+        with pytest.raises(ValueError, match="Unknown task"):
+            suite.run(
+                model_path="Qwen/Qwen3.5-2B",
+                task="refcoco_bbox_rec_val",
+                n_shot=0,
+                output_path=tmp_path / "out.json",
+                model_flags=None,
+                env={},
+            )
+
+
+class TestRecipes:
+    def test_qwen35_is_detected(self):
+        from oellm.contrib.elliot_localization import suite
+
+        assert suite.detect_model_flags("Qwen/Qwen3.5-2B") == "qwen35"
+        assert suite.detect_model_flags("/models/Qwen3_5-9B-Instruct") == "qwen35"
+
+    def test_unknown_model_is_refused_not_guessed(self):
+        from oellm.contrib.elliot_localization import suite
+
+        with pytest.raises(ValueError, match="no recipe"):
+            suite.detect_model_flags("/hf-exports/58552791")
+
+    def test_recipe_matches_the_reviewed_baseline_config(self):
+        """evaluator/configs/baselines/qwen35_vllm.json without model_path and name."""
+        from oellm.contrib.elliot_localization.adapter import recipe_config
+
+        config = recipe_config("qwen35", "/models/Qwen3.5-2B")
+        assert config == {
+            "tensor_parallel_size": 1,
+            "gpu_memory_utilization": 0.85,
+            "max_num_seqs": 16,
+            "enforce_eager": False,
+            "repetition_penalty": 1.05,
+            "family": "qwen",
+            "max_model_len": 32768,
+            "name": "qwen35:Qwen3.5-2B",
+            "model_path": "/models/Qwen3.5-2B",
+        }
+
+
+class TestPromptsAndParsing:
+    """Pinned to the evaluator's output; a change here changes scores."""
+
+    @pytest.mark.parametrize(
+        ("family", "prompt"),
+        [
+            (
+                "qwen",
+                'Locate "the red car". Return only [x1, y1, x2, y2] with coordinates '
+                "in integers from 0 to 1000.",
+            ),
+            (
+                "elliot",
+                'Locate "the red car". Return only [x1, y1, x2, y2] with coordinates '
+                "in decimal values from 0 to 1.",
+            ),
+            (
+                "rex-omni",
+                "Detect the red car. Output the bounding box coordinates in "
+                "[x0, y0, x1, y1] format.",
+            ),
+            ("elliot-loc", "Locate every region matching the description: the red car."),
+        ],
+    )
+    def test_referring_prompt(self, family, prompt):
+        from oellm.contrib.elliot_localization._vendor import run
+
+        assert run.prompt_for(_referring_record(), family) == prompt
+
+    def test_prompt_never_sees_the_answer(self):
+        from oellm.contrib.elliot_localization._vendor import run
+
+        a = run.prompt_for(_referring_record(gt={"x": [[1, 2, 3, 4]]}), "qwen")
+        b = run.prompt_for(_referring_record(gt={"x": [[9, 9, 99, 99]]}), "qwen")
+        assert a == b
+
+    def test_qwen_box_is_scaled_to_pixels(self):
+        from oellm.contrib.elliot_localization._vendor.localization_parsing import _parse
+
+        assert _parse("[100, 200, 300, 400]", _referring_record(), "qwen", 640, 480) == {
+            "the red car": [[64.0, 96.0, 192.0, 192.0]]
+        }
+
+    def test_corners_are_sorted_and_clamped(self):
+        from oellm.contrib.elliot_localization._vendor.localization_parsing import _parse
+
+        assert _parse(
+            "(1200, 400, 300, -5)", _referring_record(), "qwen", 1000, 1000
+        ) == {"the red car": [[300.0, 0.0, 1000.0, 400.0]]}
+
+    def test_no_box_means_no_prediction(self):
+        from oellm.contrib.elliot_localization._vendor.localization_parsing import _parse
+
+        assert _parse("I cannot see it.", _referring_record(), "qwen", 640, 480) == {}
+
+
+class TestRecords:
+    def test_records_carry_the_manifest_fields(self, tmp_path):
+        from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
+        from oellm.contrib.elliot_localization.data import build_records
+
+        annotations = tmp_path / "RefCOCOg_val.jsonl"
+        row = {
+            "image_path": "coco/train2014/a.jpg",
+            "gt": {"the red car": [[1.0, 2.0, 3.0, 4.0]]},
+            "categories": ["the red car"],
+            "dataset_name": "RefCOCOg_val",
+            "task_name": "referring_object_detection",
+        }
+        annotations.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
+        records = build_records(BENCHMARKS[TASK_VAL], annotations, Path("/EvalData"))
+        assert records[1] == {
+            **row,
+            "source_row": 1,
+            "benchmark_dataset": "RefCOCOg_val",
+            "benchmark_family": "referring",
+            "benchmark_protocol": "box",
+            "sample_id": "box:RefCOCOg_val:000001",
+            "target_count": 1,
+            "image_file": "/EvalData/coco/train2014/a.jpg",
+        }
+
+    def test_wrong_dataset_in_the_file_is_refused(self, tmp_path):
+        from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
+        from oellm.contrib.elliot_localization.data import build_records
+
+        annotations = tmp_path / "x.jsonl"
+        annotations.write_text(
+            json.dumps({"dataset_name": "RefCOCOg_test", "gt": {}}) + "\n"
+        )
+        with pytest.raises(ValueError, match="expected 'RefCOCOg_val'"):
+            build_records(BENCHMARKS[TASK_VAL], annotations, Path("/EvalData"))
+
+    def test_extraction_happens_once(self, tmp_path):
+        import io
+        import tarfile
+
+        from oellm.contrib.elliot_localization.data import extract_once
+
+        tarball = tmp_path / "coco.tar.gz"
+        with tarfile.open(tarball, "w:gz") as archive:
+            payload = b"jpeg"
+            info = tarfile.TarInfo("coco/train2014/a.jpg")
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+        dest = tmp_path / "extracted"
+        extract_once(tarball, dest)
+        assert (dest / "coco/train2014/a.jpg").read_bytes() == b"jpeg"
+        (dest / "coco/train2014/a.jpg").unlink()
+        extract_once(tarball, dest)  # stamp present: not extracted again
+        assert not (dest / "coco/train2014/a.jpg").exists()
+
+
+def _row(sample, box, status="ok"):
+    return {
+        "sample_id": sample,
+        "dataset_name": "RefCOCOg_val",
+        "task_name": "referring_object_detection",
+        "benchmark_dataset": "RefCOCOg_val",
+        "benchmark_family": "referring",
+        "benchmark_protocol": "box",
+        "gt": {"car": [[0.0, 0.0, 10.0, 10.0]]},
+        "predictions": {"car": [box]} if box else {},
+        "extracted_predictions": {"car": [box]} if box else {},
+        "status": status,
+    }
+
+
+class TestScoring:
+    def test_referring_accuracy_uses_the_first_box_at_iou_half(self):
+        from oellm.contrib.elliot_localization.metrics import referring_accuracy
+
+        rows = [
+            _row("a", [0.0, 0.0, 10.0, 10.0]),  # IoU 1
+            _row("b", [0.0, 0.0, 10.0, 5.0]),  # IoU 0.5: counts
+            _row("c", [0.0, 0.0, 10.0, 4.9]),  # IoU 0.49
+            _row("d", None),  # nothing parsed
+            _row("e", [0.0, 0.0, 10.0, 10.0], status="error"),
+        ]
+        assert referring_accuracy(rows) == pytest.approx(2 / 5)
+
+    def test_diagnostics(self):
+        from oellm.contrib.elliot_localization.metrics import diagnostics
+
+        rows = [_row("a", [0.0, 0.0, 10.0, 10.0]), _row("d", None)]
+        assert diagnostics(rows) == {
+            "samples": 2,
+            "errors": 0,
+            "nonempty_predictions": 1,
+            "predicted_targets": 1,
+            "ground_truth_targets": 2,
+        }
+
+    def test_rex_scorer_on_ground_truth_is_perfect(self, tmp_path):
+        """The evaluator's own selftest: GT as prediction scores F1 = 1 at every IoU."""
+        pytest.importorskip("pycocotools")
+        pytest.importorskip("shapely")
+        from oellm.contrib.elliot_localization.metrics import IOU_SWEEP, score
+
+        rows = [_row(str(i), [0.0, 0.0, 10.0, 10.0]) for i in range(5)]
+        (group,) = score(rows, tmp_path)["datasets"].values()
+        assert group["metrics"]["Acc@IoU0.5"] == 1.0
+        assert group["metrics"]["F1@mean"] == pytest.approx(1.0)
+        assert {f"F1@{iou}" for iou in IOU_SWEEP} <= set(group["metrics"])
+        assert group["primary_metric"] == 1.0
+
+
+@pytest.fixture
+def fake_model(monkeypatch, tmp_path):
+    """A recipe whose adapter answers from fixed strings instead of running vLLM."""
+    from oellm.contrib.elliot_localization import adapter, metrics
+    from oellm.contrib.elliot_localization._vendor import localization_parsing, run
+
+    answers = {
+        0: "[0, 0, 100, 100]",  # exact
+        1: "[500, 500, 900, 900]",  # wrong place
+        2: "no idea",  # unparsed
+        3: "[0, 0, 100, 100]",  # exact
+    }
+
+    def create_adapter(config):
+        def predict_batch(records, prompts, max_new_tokens):
+            out = []
+            for record in records:
+                raw = answers[record["source_row"]]
+                predictions = localization_parsing._parse(
+                    raw, record, config["family"], 1000, 1000
+                )
+                out.append({"raw_response": raw, "predictions": predictions})
+            return out
+
+        return {"name": config["name"], "predict_batch": predict_batch}
+
+    module = types.ModuleType("_fake_localization_adapter")
+    module.create_adapter = create_adapter
+    monkeypatch.setitem(sys.modules, "_fake_localization_adapter", module)
+    monkeypatch.setitem(run.ADAPTER_MODULES, "fake", "_fake_localization_adapter")
+    monkeypatch.setitem(
+        adapter.RECIPES,
+        "fake",
+        {"adapter": "fake", "prompt_family": "qwen", "config": {"family": "qwen"}},
+    )
+    if not _have_rex_scorer_deps():
+        monkeypatch.setattr(metrics, "rex_score", lambda path: {"F1@mean": 0.5})
+
+    evaldata = tmp_path / "EvalData"
+    ann = evaldata / "_annotations/box_eval/RefCOCOg_val.jsonl"
+    ann.parent.mkdir(parents=True)
+    with ann.open("w") as handle:
+        for i in range(4):
+            handle.write(
+                json.dumps(
+                    {
+                        "image_path": f"coco/train2014/{i}.jpg",
+                        "gt": {f"object {i}": [[0.0, 0.0, 100.0, 100.0]]},
+                        "categories": [f"object {i}"],
+                        "dataset_name": "RefCOCOg_val",
+                        "task_name": "referring_object_detection",
+                    }
+                )
+                + "\n"
+            )
+    return {"ELLIOT_LOC_EVALDATA_DIR": str(evaldata)}
+
+
+def _have_rex_scorer_deps():
+    try:
+        import pycocotools  # noqa: F401
+        import shapely  # noqa: F401
+        import tqdm  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+class TestRunEndToEnd:
+    def _run(self, env, out):
+        from oellm.contrib.elliot_localization import suite
+
+        suite.run(
+            model_path="/models/stub",
+            task=TASK_VAL,
+            n_shot=0,
+            output_path=out,
+            model_flags="fake",
+            env=env,
+        )
+        return json.loads(out.read_text())
+
+    def test_writes_results_and_keeps_every_artifact(self, fake_model, tmp_path):
+        out = tmp_path / "run" / "abc.json"
+        data = self._run(fake_model, out)
+
+        metrics = data["results"][TASK_VAL]
+        assert metrics["Acc@IoU0.5"] == 0.5
+        assert metrics["parse_rate"] == 0.75
+        assert metrics["error_rate"] == 0.0
+        assert data["configs"][TASK_VAL] == {"num_fewshot": 0}
+        info = data["elliot_localization"]
+        assert info["recipe"] == "fake"
+        assert info["settings"] == {
+            "batch_size": 64,
+            "max_new_tokens": 4096,
+            "retry_max_new_tokens": 0,
+            "limit": 0,
+        }
+
+        artifacts = Path(info["artifacts"])
+        predictions = [
+            json.loads(line)
+            for line in (artifacts / "predictions.jsonl").read_text().splitlines()
+        ]
+        assert [p["raw_response"] for p in predictions][:3] == [
+            "[0, 0, 100, 100]",
+            "[500, 500, 900, 900]",
+            "no idea",
+        ]
+        assert predictions[0]["prompt"].startswith('Locate "object 0".')
+        scores = json.loads((artifacts / "scores.json").read_text())
+        assert scores["datasets"]["box/RefCOCOg_val"]["metrics"]["Acc@IoU0.5"] == 0.5
+
+    def test_limit_is_honoured_and_recorded(self, fake_model, tmp_path):
+        data = self._run({**fake_model, "LIMIT": "2"}, tmp_path / "abc.json")
+        assert data["elliot_localization"]["diagnostics"]["samples"] == 2
+        assert data["config"] == {"limit": 2}
+
+    def test_results_round_trip_through_the_collector(self, fake_model, tmp_path):
+        import csv
+
+        from oellm.results import collect_results
+
+        run_dir = tmp_path / "run"
+        self._run(fake_model, run_dir / "results" / "abc.json")
+        out_csv = run_dir / "eval.csv"
+        collect_results(str(run_dir), str(out_csv))
+        rows = list(csv.DictReader(open(out_csv)))
+        assert [(r["task"], r["metric_name"]) for r in rows] == [(TASK_VAL, "Acc@IoU0.5")]
+        assert float(rows[0]["performance"]) == pytest.approx(0.5)
+
+
+class TestParseResults:
+    def test_claims_own_and_rejects_foreign(self):
+        from oellm.contrib.elliot_localization import suite
+
+        mine = {
+            "model_name_or_path": "Qwen/Qwen3.5-2B",
+            "results": {TASK_VAL: {"Acc@IoU0.5": 0.7, "F1@mean": 0.4}},
+            "configs": {TASK_VAL: {"num_fewshot": 0}},
+            "elliot_localization": {"recipe": "qwen35"},
+        }
+        assert suite.parse_results(mine) == (
+            "Qwen/Qwen3.5-2B",
+            TASK_VAL,
+            0,
+            {"Acc@IoU0.5": 0.7, "F1@mean": 0.4},
+        )
+        lmms = {"results": {"refcoco_bbox_rec_val": {"refcoco_ACC@0.5": 0.3}}}
+        assert suite.parse_results(lmms) is None
+
+
+class TestSchedule:
+    def test_dry_run_routes_through_dispatch_with_the_recipe(self, tmp_path):
+        import pandas as pd
+
+        from oellm.main import schedule_evals
+
+        with (
+            patch("oellm.scheduler._load_cluster_env"),
+            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
+        ):
+            schedule_evals(
+                models="Qwen/Qwen3.5-2B",
+                task_groups="localization-refcocog",
+                skip_checks=True,
+                venv_path=str(Path(sys.prefix)),
+                dry_run=True,
+            )
+
+        (sbatch,) = tmp_path.glob("**/submit_evals.sbatch")
+        assert "oellm.contrib.dispatch" in sbatch.read_text()
+        (jobs,) = tmp_path.glob("**/jobs.csv")
+        df = pd.read_csv(jobs)
+        assert set(df["eval_suite"]) == {"elliot_localization:qwen35"}
+        assert set(df["task_path"]) == {TASK_VAL, TASK_TEST}
