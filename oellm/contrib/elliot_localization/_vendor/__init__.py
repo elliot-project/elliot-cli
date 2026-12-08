@@ -1,7 +1,7 @@
 """Code copied from the Elliot localization evaluator. Do not edit or reformat.
 
 Source: https://github.com/oshapio/elliot-localization-eval at commit
-``656a60eb120647741ba7be8752b5f57bdd4fd638``.
+``5ba66e30e1b217a90aa37513891ca87bcfa83d10``.
 
 Every file here is byte-identical to its source except for the import lines
 listed in ``SOURCES`` below, which only make the copies import each other
@@ -16,13 +16,13 @@ so any other change fails the tests. The directory is excluded from ruff in
 """
 
 SOURCE_REPO = "https://github.com/oshapio/elliot-localization-eval"
-SOURCE_COMMIT = "656a60eb120647741ba7be8752b5f57bdd4fd638"
+SOURCE_COMMIT = "5ba66e30e1b217a90aa37513891ca87bcfa83d10"
 
 # vendored file -> (path in the source repo, source SHA-256, [(original, replacement)])
 SOURCES = {
     "tasks.py": (
         "evals_localization/tasks.py",
-        "ff22c747479ed47e16626d829147d749b0e5d1dc778f80227f2fa1e63725d2b2",
+        "e73582f53f31bd628209d7b2c853a190167bb215b17fee8579b7a9bcae039450",
         [],
     ),
     "localization_parsing.py": (

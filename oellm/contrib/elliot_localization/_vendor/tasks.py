@@ -187,6 +187,7 @@ def build_prompt(task, model, categories=None, expression=None, keypoints=None,
 
 
 MIXED_SPECIAL_XYXY_GROUPED = "mixed_special_xyxy_grouped_all_instances_v2"
+NATIVE_XYXY_GROUPED = "native_xyxy_grouped_all_instances_v1"
 LOCALIZATION_PROTOCOL_ID = "localization-v5-cardinality-neutral-trained-contract"
 
 
@@ -216,6 +217,18 @@ def _base_prompt_for_entry(entry, model):
             return (question + '\nOutput the point coordinates in JSON format, with '
                     '"point_2d" and "label". Use integers from 0 to 1000.')
         return question
+
+    # HumanRef is multi-person referring, unlike single-target RefCOCO/GUI.
+    # Preserve the prompts used by the completed Rex/Qwen baseline evaluations.
+    if entry.get("dataset_name") == "HumanRef" and entry.get("benchmark_protocol") != "point":
+        expression = categories[0]
+        if model == "rex-omni":
+            return (f'Detect all people matching "{expression}". Output a separate '
+                    'bounding box in [x0, y0, x1, y1] format for each person.')
+        if model == "qwen":
+            return (f'Locate all people matching "{expression}". Return a JSON list '
+                    'with bbox_2d and label for every matching person. Use coordinates '
+                    'from 0 to 1000 and the description as label.')
 
     family = entry.get("benchmark_family")
 
@@ -281,4 +294,11 @@ def build_prompt_for_entry(entry, model, output_format=None):
         if model != "elliot-loc":
             raise ValueError(f"{output_format} is only defined for elliot-loc")
         return _mixed_special_prompt(entry, prompt)
+    if output_format == NATIVE_XYXY_GROUPED:
+        if model != "elliot-loc":
+            raise ValueError(f"{output_format} is only defined for elliot-loc")
+        grouped = _mixed_special_prompt(entry, prompt)
+        grouped = grouped.replace("requested JSON-like structure", "requested valid JSON object")
+        return (grouped + "\nUse ordinary integer coordinates from 0 to 1000. "
+                "Each JSON key is a label and its value is a list of coordinate arrays.")
     raise ValueError(f"Unknown output format: {output_format}")

@@ -444,6 +444,7 @@ class TestScoring:
         rows = [_row("a", [0.0, 0.0, 10.0, 10.0]), _row("d", None)]
         assert diagnostics(rows) == {
             "samples": 2,
+            "invalid_target_dimensions": 0,
             "errors": 0,
             "nonempty_predictions": 1,
             "predicted_targets": 1,
