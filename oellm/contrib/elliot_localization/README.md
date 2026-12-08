@@ -37,8 +37,24 @@ oellm-eval schedule \
   --venv-path /path/to/venv
 ```
 
-Add `--limit 20` for a smoke run. The model runs on one GPU (`GPUS_PER_NODE`
-is not used yet).
+Add `--limit 20` for a smoke run.
+
+### Several GPUs
+
+With `GPUS_PER_NODE` above 1 (or several devices in `CUDA_VISIBLE_DEVICES`)
+the queries are split as the evaluator's `run_shard.sh` splits them: shard
+*i* answers every *N*-th query on its own GPU, in its own process, and the
+shards are merged with exact coverage. Each shard needs its own CPU cores for
+vLLM's start-up; give a 4-GPU job about 32 (`CPUS_PER_TASK=32`) and 400 GB.
+
+### Resuming
+
+The working folder is keyed by everything that determines the predictions
+(task, model, recipe, settings, number of GPU groups, data revision,
+evaluator commit) under `$EVAL_OUTPUT_DIR/elliot_localization_work/` (or
+`$ELLIOT_LOC_WORK_ROOT`). Scheduling the same evaluation again, for example
+after a job hit its time limit, continues from the predictions already
+written; a lock refuses a second job on the same evaluation while one runs.
 
 ### On Leonardo
 
@@ -52,7 +68,7 @@ variables take precedence:
 export PYTHONPATH=/path/to/elliot-cli
 export ACCOUNT=<your account> PARTITION=boost_usr_prod QOS=boost_qos_dbg
 export HF_HOME=<scratch dir with space> EVAL_BASE_DIR=<runs dir> EVAL_OUTPUT_DIR=<runs dir>
-export GPUS_PER_NODE=1 CPUS_PER_TASK=8 SLURM_MEM=120G
+export GPUS_PER_NODE=4 CPUS_PER_TASK=32 SLURM_MEM=400G
 # boost_qos_dbg accepts 4 queued jobs per user; elliot-cli sizes its job array
 # from QUEUE_LIMIT minus your queued jobs.
 export QUEUE_LIMIT=4
@@ -61,9 +77,9 @@ export QUEUE_LIMIT=4
   --venv-path /path/to/venv --slurm-template-var '{"TIME":"00:30:00"}'
 ```
 
-`boost_qos_dbg` stops jobs after 30 minutes, and every `schedule` writes to a
-new run folder, so a benchmark that does not finish in time starts over when
-rescheduled. Use a longer QOS for the large benchmarks.
+`boost_qos_dbg` stops jobs after 30 minutes. With 4 GPUs RefCOCOg val,
+VisDrone, Dense200 and HumanRef finish in one job; M6Doc took two and
+DocLayNet three, each continuing where the previous one stopped.
 
 ## What a run writes
 
@@ -73,12 +89,13 @@ rescheduled. Use a longer QOS for the large benchmarks.
 recipe, prompt family and protocol, evaluator commit, data revision,
 generation settings and diagnostics.
 
-Next to the results, `<result stem>.elliot_localization/` keeps what the
-standalone evaluator writes:
+The working folder (see *Resuming*; its path is in the results JSON) keeps
+what the standalone evaluator writes:
 
 - `manifest.jsonl`, `adapter_config.json`: the frozen inputs
-- `predictions.jsonl` (+ `.meta.json`): one row per query with the prompt,
-  raw model response, parsed boxes and token counts
+- `predictions.jsonl`: one row per query with the prompt, raw model
+  response, parsed boxes and token counts (with several GPUs also
+  `shard_<i>.jsonl` and `shard_<i>.log`)
 - `scores.json`: the evaluator's score layout, for re-scoring and comparison
 
 ## Models: recipes

@@ -53,6 +53,55 @@ def artifacts_dir(output_path: Path) -> Path:
     return output_path.parent / f"{output_path.stem}.elliot_localization"
 
 
+def work_dir(output_path: Path, env: dict[str, str], identity: dict) -> Path:
+    """Where inference writes, chosen so that a rescheduled job resumes.
+
+    Every ``oellm-eval schedule`` writes results to a new run folder. The
+    evaluation's working folder is instead keyed by everything that determines
+    its predictions (*identity*: task, model, recipe config, settings, GPU
+    groups, data revision, evaluator commit) under
+    ``$ELLIOT_LOC_WORK_ROOT`` or ``$EVAL_OUTPUT_DIR/elliot_localization_work``,
+    so scheduling the same evaluation again continues from the predictions
+    already written. Without either variable, it sits next to the results.
+    """
+    import hashlib
+
+    root = env.get("ELLIOT_LOC_WORK_ROOT", "").strip()
+    if not root and env.get("EVAL_OUTPUT_DIR", "").strip():
+        root = str(Path(env["EVAL_OUTPUT_DIR"]) / "elliot_localization_work")
+    if not root:
+        return artifacts_dir(output_path)
+    key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+    name = (
+        f"{identity['task']}__{Path(identity['model_path']).name}__{identity['recipe']}"
+    )
+    return Path(root) / f"{name}__{key}"
+
+
+class _WorkdirLock:
+    """Refuse to let two jobs write the same working folder at once."""
+
+    def __init__(self, workdir: Path) -> None:
+        self.path = workdir / ".lock"
+
+    def __enter__(self):
+        import fcntl
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.handle = open(self.path, "w")  # noqa: SIM115 - held for the run
+        try:
+            fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self.handle.close()
+            raise RuntimeError(
+                f"Another job is already running this evaluation in {self.path.parent}"
+            ) from None
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.handle.close()
+
+
 def run(
     *,
     model_path: str,
@@ -70,7 +119,11 @@ def run(
     from oellm.contrib.elliot_localization import metrics
     from oellm.contrib.elliot_localization.adapter import RECIPES, recipe_config
     from oellm.contrib.elliot_localization.data import build_records, resolve_evaldata
-    from oellm.contrib.elliot_localization.runner import read_settings, run_inference
+    from oellm.contrib.elliot_localization.runner import (
+        read_settings,
+        run_inference,
+        shard_plan,
+    )
 
     recipe = model_flags or detect_model_flags(model_path)
     if recipe not in RECIPES:
@@ -81,20 +134,39 @@ def run(
     records = build_records(benchmark, annotations, image_root)
     logger.info("%s: %d queries from %s", task, len(records), annotations)
 
-    workdir = artifacts_dir(output_path)
-    rows = run_inference(
-        records=records,
-        adapter=RECIPES[recipe]["adapter"],
-        adapter_config=recipe_config(recipe, model_path),
-        prompt_family=RECIPES[recipe]["prompt_family"],
-        settings=settings,
-        workdir=workdir,
-    )
+    from oellm.contrib.elliot_localization._vendor import SOURCE_COMMIT
 
-    scores = metrics.score(rows, workdir)
-    (workdir / "scores.json").write_text(
-        json.dumps(scores, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    adapter_config = recipe_config(recipe, model_path)
+    groups = shard_plan(env, adapter_config)
+    workdir = work_dir(
+        output_path,
+        env,
+        {
+            "task": task,
+            "model_path": model_path,
+            "recipe": recipe,
+            "adapter_config": adapter_config,
+            "settings": settings,
+            "gpu_groups": len(groups),
+            "evaldata_revision": EVALDATA_REVISION,
+            "evaluator_commit": SOURCE_COMMIT,
+        },
     )
+    logger.info("%s: working folder %s", task, workdir)
+    with _WorkdirLock(workdir):
+        rows = run_inference(
+            records=records,
+            adapter=RECIPES[recipe]["adapter"],
+            adapter_config=adapter_config,
+            prompt_family=RECIPES[recipe]["prompt_family"],
+            settings=settings,
+            workdir=workdir,
+            env=env,
+        )
+        scores = metrics.score(rows, workdir)
+        (workdir / "scores.json").write_text(
+            json.dumps(scores, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     (group,) = scores["datasets"].values()
 
     task_results = dict(group["metrics"])
@@ -108,7 +180,7 @@ def run(
             diag["samples"],
         )
 
-    from oellm.contrib.elliot_localization._vendor import SOURCE_COMMIT, tasks
+    from oellm.contrib.elliot_localization._vendor import tasks
 
     result = {
         "model_name_or_path": model_path,
@@ -121,6 +193,7 @@ def run(
             "evaluator_commit": SOURCE_COMMIT,
             "evaldata_revision": EVALDATA_REVISION,
             "settings": settings,
+            "gpu_groups": groups,
             "diagnostics": diag,
             "artifacts": str(workdir),
         },

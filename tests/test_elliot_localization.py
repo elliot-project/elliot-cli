@@ -482,6 +482,188 @@ class TestRunEndToEnd:
         assert float(rows[0]["performance"]) == pytest.approx(0.5)
 
 
+class TestSharding:
+    @pytest.mark.parametrize(
+        ("env", "tp", "groups"),
+        [
+            ({}, 1, [["0"]]),
+            ({"GPUS_PER_NODE": "4"}, 1, [["0"], ["1"], ["2"], ["3"]]),
+            ({"CUDA_VISIBLE_DEVICES": "2,3", "GPUS_PER_NODE": "4"}, 1, [["2"], ["3"]]),
+            ({"GPUS_PER_NODE": "4"}, 2, [["0", "1"], ["2", "3"]]),
+            ({"GPUS_PER_NODE": "3"}, 2, [["0", "1"]]),
+        ],
+    )
+    def test_one_engine_per_gpu_group(self, env, tp, groups):
+        from oellm.contrib.elliot_localization.runner import shard_plan
+
+        assert shard_plan(env, {"tensor_parallel_size": tp}) == groups
+
+    def test_too_few_gpus_for_the_model_is_refused(self):
+        from oellm.contrib.elliot_localization.runner import shard_plan
+
+        with pytest.raises(ValueError, match="tensor_parallel_size=2"):
+            shard_plan({"GPUS_PER_NODE": "1"}, {"tensor_parallel_size": 2})
+
+    @pytest.fixture
+    def in_process_workers(self, monkeypatch):
+        """Run each shard synchronously in this process instead of a subprocess."""
+        from oellm.contrib.elliot_localization import runner, shard_worker
+
+        started = []
+
+        class Done:
+            def __init__(self, code):
+                self.code = code
+
+            def wait(self):
+                return self.code
+
+        def start(args_path, gpu_ids, log, env):
+            started.append(gpu_ids)
+            try:
+                shard_worker.main([str(args_path)])
+            except Exception as error:  # noqa: BLE001
+                log.write_text(f"{type(error).__name__}: {error}\n")
+                return Done(1)
+            return Done(0)
+
+        monkeypatch.setattr(runner, "start_worker", start)
+        return started
+
+    def test_four_shards_give_the_same_predictions_as_one(
+        self, fake_model, in_process_workers, tmp_path
+    ):
+        from oellm.contrib.elliot_localization import suite
+
+        def run(env, name):
+            out = tmp_path / name / "r.json"
+            suite.run(
+                model_path="/m",
+                task=TASK_VAL,
+                n_shot=0,
+                output_path=out,
+                model_flags="fake",
+                env=env,
+            )
+            data = json.loads(out.read_text())
+            rows = (
+                (suite.artifacts_dir(out) / "predictions.jsonl").read_text().splitlines()
+            )
+            return data, [json.loads(r) for r in rows]
+
+        one, one_rows = run(fake_model, "one")
+        four, four_rows = run({**fake_model, "GPUS_PER_NODE": "4"}, "four")
+
+        assert in_process_workers == [["0"], ["1"], ["2"], ["3"]]
+        assert four["results"] == one["results"]
+        assert four["elliot_localization"]["gpu_groups"] == [["0"], ["1"], ["2"], ["3"]]
+        strip = ("adapter_config_sha256",)
+        assert [{k: v for k, v in r.items() if k not in strip} for r in four_rows] == [
+            {k: v for k, v in r.items() if k not in strip} for r in one_rows
+        ]
+        art = suite.artifacts_dir(tmp_path / "four" / "r.json")
+        assert sorted(p.name for p in art.glob("shard_*.jsonl")) == [
+            f"shard_{i}.jsonl" for i in range(4)
+        ]
+
+    def test_a_failed_shard_fails_the_run(self, fake_model, in_process_workers, tmp_path):
+        from oellm.contrib.elliot_localization import shard_worker, suite
+
+        real = shard_worker.run_shard
+
+        def flaky(args):
+            if args["shard_index"] == 2:
+                raise RuntimeError("CUDA out of memory")
+            return real(args)
+
+        with patch.object(shard_worker, "run_shard", flaky):
+            with pytest.raises(RuntimeError, match="1 of 4 shards failed") as info:
+                suite.run(
+                    model_path="/m",
+                    task=TASK_VAL,
+                    n_shot=0,
+                    output_path=tmp_path / "r.json",
+                    model_flags="fake",
+                    env={**fake_model, "GPUS_PER_NODE": "4"},
+                )
+        assert "CUDA out of memory" in str(info.value)
+        assert not (tmp_path / "r.json").exists()
+
+
+class TestResumeAcrossSchedules:
+    """Each schedule writes to a new run folder; the work folder is shared."""
+
+    def _run(self, env, out):
+        from oellm.contrib.elliot_localization import suite
+
+        suite.run(
+            model_path="/m",
+            task=TASK_VAL,
+            n_shot=0,
+            output_path=out,
+            model_flags="fake",
+            env=env,
+        )
+        return json.loads(out.read_text())
+
+    def test_interrupted_job_resumes_in_the_next_schedule(self, fake_model, tmp_path):
+        from oellm.contrib.elliot_localization._vendor import run
+
+        env = {
+            **fake_model,
+            "EVAL_OUTPUT_DIR": str(tmp_path),
+            "ELLIOT_LOC_BATCH_SIZE": "2",
+        }
+        calls = []
+        real_run_batch = run.run_batch
+
+        def counting(adapter, records, *args, **kwargs):
+            calls.append([r["source_row"] for r in records])
+            if len(calls) == 2 and kill["on"]:
+                raise KeyboardInterrupt("job hit its time limit")
+            return real_run_batch(adapter, records, *args, **kwargs)
+
+        kill = {"on": True}
+        with patch.object(run, "run_batch", counting):
+            with pytest.raises(KeyboardInterrupt):
+                self._run(env, tmp_path / "run1" / "r.json")
+            assert calls == [[0, 1], [2, 3]]
+
+            kill["on"] = False
+            calls.clear()
+            data = self._run(env, tmp_path / "run2" / "r.json")
+
+        assert calls == [[2, 3]]  # rows 0-1 came from the first job
+        assert data["results"][TASK_VAL]["Acc@IoU0.5"] == 0.5
+        workdir = Path(data["elliot_localization"]["artifacts"])
+        assert workdir.parent == tmp_path / "elliot_localization_work"
+        assert workdir.name.startswith(f"{TASK_VAL}__m__fake__")
+
+    def test_different_settings_get_a_different_work_folder(self, fake_model, tmp_path):
+        env = {**fake_model, "EVAL_OUTPUT_DIR": str(tmp_path)}
+        a = self._run(env, tmp_path / "a" / "r.json")
+        b = self._run({**env, "LIMIT": "2"}, tmp_path / "b" / "r.json")
+        assert (
+            a["elliot_localization"]["artifacts"] != b["elliot_localization"]["artifacts"]
+        )
+
+    def test_second_job_on_the_same_evaluation_is_refused(self, fake_model, tmp_path):
+        from oellm.contrib.elliot_localization import suite
+        from oellm.contrib.elliot_localization._vendor import run
+
+        env = {**fake_model, "EVAL_OUTPUT_DIR": str(tmp_path)}
+        real = run.run
+
+        def run_while_another_job_starts(args):
+            with pytest.raises(RuntimeError, match="already running this evaluation"):
+                self._run(env, tmp_path / "second" / "r.json")
+            return real(args)
+
+        with patch.object(run, "run", run_while_another_job_starts):
+            self._run(env, tmp_path / "first" / "r.json")
+        assert suite  # first job completed despite the refused second one
+
+
 class TestParseResults:
     def test_claims_own_and_rejects_foreign(self):
         from oellm.contrib.elliot_localization import suite
