@@ -6,13 +6,20 @@ Rex-Omni protocol) as an elliot-cli suite. It scores exactly what the
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** RefCOCOg val and test, box referring, for Qwen3.5 models.
+**Wired so far:** seven box-protocol benchmarks, for Qwen3.5 models.
 
-| Task group | Tasks | Queries | Headline metric |
+| Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
-| `localization-refcocog` | `loc_box_refcocog_val`, `loc_box_refcocog_test` | 4,889 + 9,577 | `Acc@IoU0.5` |
-| `loc-box-refcocog-val` / `loc-box-refcocog-test` | one each | | |
-| `localization` | every task of the suite | | |
+| `loc_box_refcocog_val` | RefCOCOg val, referring | 4,889 | `Acc@IoU0.5` |
+| `loc_box_refcocog_test` | RefCOCOg test, referring | 9,577 | `Acc@IoU0.5` |
+| `loc_box_humanref` | HumanRef, referring (several people per query) | 5,000 | `F1@mean` |
+| `loc_box_visdrone` | VisDrone, dense detection | 1,610 | `F1@mean` |
+| `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
+| `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
+| `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+
+Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
+(val + test) and `localization` (every task).
 
 ## Running
 
@@ -20,8 +27,6 @@ The venv needs vLLM and the scorer's dependencies. The suite does not install
 them, as with the other contrib suites:
 
 ```bash
-uv venv --python 3.12 loc-venv && source loc-venv/bin/activate
-uv pip install -e /path/to/elliot-cli
 uv pip install "vllm>=0.24,<0.25" transformers pillow numpy pycocotools shapely tqdm
 ```
 
@@ -29,11 +34,36 @@ uv pip install "vllm>=0.24,<0.25" transformers pillow numpy pycocotools shapely 
 oellm-eval schedule \
   --models Qwen/Qwen3.5-2B \
   --task-groups localization-refcocog \
-  --venv-path loc-venv
+  --venv-path /path/to/venv
 ```
 
 Add `--limit 20` for a smoke run. The model runs on one GPU (`GPUS_PER_NODE`
 is not used yet).
+
+### On Leonardo
+
+Tested with an existing vLLM 0.24 venv (Python 3.11) and this checkout on
+`PYTHONPATH`; elliot-cli's own `requires-python` is 3.12, so it is not
+pip-installed into that venv. elliot-cli's Leonardo entry in `clusters.yaml`
+belongs to another project, so set your own account and folders; exported
+variables take precedence:
+
+```bash
+export PYTHONPATH=/path/to/elliot-cli
+export ACCOUNT=<your account> PARTITION=boost_usr_prod QOS=boost_qos_dbg
+export HF_HOME=<scratch dir with space> EVAL_BASE_DIR=<runs dir> EVAL_OUTPUT_DIR=<runs dir>
+export GPUS_PER_NODE=1 CPUS_PER_TASK=8 SLURM_MEM=120G
+# boost_qos_dbg accepts 4 queued jobs per user; elliot-cli sizes its job array
+# from QUEUE_LIMIT minus your queued jobs.
+export QUEUE_LIMIT=4
+/path/to/venv/bin/python -c "from oellm.main import main; main()" schedule \
+  --models /path/to/Qwen3.5-2B --task-groups localization-refcocog \
+  --venv-path /path/to/venv --slurm-template-var '{"TIME":"00:30:00"}'
+```
+
+`boost_qos_dbg` stops jobs after 30 minutes, and every `schedule` writes to a
+new run folder, so a benchmark that does not finish in time starts over when
+rescheduled. Use a longer QOS for the large benchmarks.
 
 ## What a run writes
 
@@ -106,15 +136,20 @@ lines: `tasks.py` (prompts), `localization_parsing.py` (parser), `run.py`
 command-line scripts.
 
 `scripts/elliot_localization_parity.py` compares the suite with a checkout of
-the evaluator on all 14,466 RefCOCOg val+test queries, without a GPU:
+the evaluator on every query of every benchmark (30,480), without a GPU:
 
 ```text
-PASS  A records == 850-manifest rows  100 manifest rows, 0 field differences
-PASS  B prompts identical  72330 prompts, 0 differ
-PASS  C parsing identical  43398 answers, 0 differ
-PASS  D inference-loop records identical  14466 records, 15 simulated per-sample errors on both sides
+PASS  A records == 850-manifest rows  350 manifest rows, 0 field differences
+PASS  B prompts identical  152400 prompts, 0 differ
+PASS  C parsing identical  91440 answers, 0 differ
+PASS  D inference-loop records identical  30480 records, 34 simulated per-sample errors on both sides
 PASS  E scores identical (RefCOCOg_val)  Acc@IoU0.5=0.377991  F1@mean=0.232215  n=4889
 PASS  E scores identical (RefCOCOg_test)  Acc@IoU0.5=0.383314  F1@mean=0.232286  n=9577
+PASS  E scores identical (HumanRef)  F1@mean=0.304776  F1@mean=0.304776  n=5000
+PASS  E scores identical (VisDrone)  F1@mean=0.009818  F1@mean=0.009818  n=1610
+PASS  E scores identical (Dense200)  F1@mean=0.020324  F1@mean=0.020324  n=200
+PASS  E scores identical (DocLayNet)  F1@mean=0.097924  F1@mean=0.097924  n=6480
+PASS  E scores identical (M6Doc)  F1@mean=0.094016  F1@mean=0.094016  n=2724
 ```
 
 (The scores above come from synthetic answers, not a model.)

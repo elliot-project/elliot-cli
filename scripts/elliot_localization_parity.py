@@ -1,11 +1,14 @@
 """Parity: elliot-cli plugin vs the original elliot-localization-eval code (CPU only).
 
 Run with the elliot-cli venv:
-    uv run python scripts/elliot_localization_parity.py <loc-eval checkout> <dir with RefCOCOg_{val,test}.jsonl>
+    uv run python scripts/elliot_localization_parity.py <loc-eval checkout> <dir with annotation files>
+
+The annotation directory holds ``<dataset>.jsonl`` for every benchmark in
+``benchmarks.py``, as downloaded from Rex-Omni-EvalData ``_annotations/box_eval/``.
 
 The venv also needs the scorer's dependencies (numpy, pycocotools, shapely, tqdm).
 
-Checks, on every RefCOCOg val+test query:
+Checks, on every query of every benchmark in ``benchmarks.py``:
   A. records the plugin builds == rows of the original 850 manifest (same source_row)
   B. prompts: plugin == original, for every prompt family
   C. parsing: plugin == original on synthetic model answers of many shapes
@@ -65,8 +68,7 @@ def check(name, ok, detail=""):
 
 # ---------------------------------------------------------------- A. records
 records = {}
-for task in ("loc_box_refcocog_val", "loc_box_refcocog_test"):
-    b = BENCHMARKS[task]
+for task, b in BENCHMARKS.items():
     records[task] = p_data.build_records(
         b, DATA / f"{b.dataset}.jsonl", Path("/EvalData")
     )
@@ -74,7 +76,8 @@ manifest = [json.loads(line) for line in open(LOC / "manifests/benchmark_850_v4.
 manifest = [
     r
     for r in manifest
-    if r["benchmark_protocol"] == "box" and r["dataset_name"].startswith("RefCOCOg")
+    if r["benchmark_protocol"] == "box"
+    and r["dataset_name"] in {b.dataset for b in BENCHMARKS.values()}
 ]
 by_id = {r["sample_id"]: r for recs in records.values() for r in recs}
 diffs = 0
@@ -93,8 +96,11 @@ check(
     diffs == 0,
     f"{len(manifest)} manifest rows, {diffs} field differences",
 )
-all_records = records["loc_box_refcocog_val"] + records["loc_box_refcocog_test"]
-print(f"      {len(all_records)} queries in RefCOCOg val+test")
+all_records = [r for recs in records.values() for r in recs]
+print(
+    f"      {len(all_records)} queries in {len(records)} benchmarks; manifest rows per "
+    f"dataset: { {d: sum(m['dataset_name'] == d for m in manifest) for d in sorted({m['dataset_name'] for m in manifest})} }"
+)
 
 # ---------------------------------------------------------------- B. prompts
 families = [
@@ -120,7 +126,10 @@ rng = random.Random(0)
 
 
 def synthetic_answer(rec):
-    (box,) = [b for bs in rec["gt"].values() for b in bs]
+    boxes = [(label, b) for label, bs in rec["gt"].items() for b in bs]
+    if len(boxes) != 1:
+        return synthetic_multi_answer(rec, boxes)
+    box = boxes[0][1]
     w = max(box[2], 1) * rng.uniform(1.0, 1.8)
     h = max(box[3], 1) * rng.uniform(1.0, 1.8)
     q = [
@@ -136,6 +145,32 @@ def synthetic_answer(rec):
         f"[{q[0]}, {q[1]}, {q[2] + 900}, {q[3] + 900}] and [1, 2, 3, 4]",
         "I cannot find it.",
         f"{q[0]} {q[1]} {q[2]} {q[3]}",
+        "",
+    ]
+    return rng.choice(shapes), w, h
+
+
+def synthetic_multi_answer(rec, boxes):
+    """Detection-style answers: several boxes, labelled or not, in several formats."""
+    w = max([b[2] for _, b in boxes] + [1]) * rng.uniform(1.0, 1.5)
+    h = max([b[3] for _, b in boxes] + [1]) * rng.uniform(1.0, 1.5)
+    kept = rng.sample(boxes, k=min(len(boxes), rng.randint(0, 12)))
+    q = [
+        (
+            label,
+            [
+                round(v / s * 1000 + rng.gauss(0, 20))
+                for v, s in zip(b, (w, h, w, h), strict=True)
+            ],
+        )
+        for label, b in kept
+    ]
+    shapes = [
+        "\n".join(f"{label}: [{c[0]}, {c[1]}, {c[2]}, {c[3]}]" for label, c in q),
+        json.dumps([{"bbox_2d": c, "label": label} for label, c in q]),
+        "[" + ", ".join(f"[{c[0]}, {c[1]}, {c[2]}, {c[3]}]" for _, c in q) + "]",
+        "<think>scanning</think>"
+        + "\n".join(f"- {label} ({c[2]}, {c[3]}, {c[0]}, {c[1]})" for label, c in q),
         "",
     ]
     return rng.choice(shapes), w, h
@@ -225,8 +260,8 @@ check(
 )
 
 # ---------------------------------------------------------------- E. scoring
-for task in ("loc_box_refcocog_val", "loc_box_refcocog_test"):
-    ds = BENCHMARKS[task].dataset
+for b in BENCHMARKS.values():
+    ds = b.dataset
     rows = [r for r in outputs["plugin"] if r["benchmark_dataset"] == ds]
     od = tmp / f"orig_scores_{ds}"
     od.mkdir()
@@ -249,7 +284,7 @@ for task in ("loc_box_refcocog_val", "loc_box_refcocog_test"):
     check(
         f"E scores identical ({ds})",
         o == p,
-        f"Acc@IoU0.5={p['metrics']['Acc@IoU0.5']:.6f}  F1@mean={p['metrics']['F1@mean']:.6f}  n={len(rows)}",
+        f"{b.metric}={p['metrics'][b.metric]:.6f}  F1@mean={p['metrics']['F1@mean']:.6f}  n={len(rows)}",
     )
 
 print("\nALL PARITY CHECKS PASSED" if not failures else f"\nFAILED: {failures}")

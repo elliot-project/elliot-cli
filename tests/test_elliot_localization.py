@@ -85,16 +85,46 @@ class TestSuiteWiring:
             (TASK_TEST, 0, "elliot_localization"),
         ]
         assert expand("localization-refcocog") == both
-        assert expand("localization") == both
         assert expand("loc-box-refcocog-val") == [both[0]]
         assert expand("loc-box-refcocog-test") == [both[1]]
+        assert expand("loc-box-humanref") == [
+            ("loc_box_humanref", 0, "elliot_localization")
+        ]
+        assert [t for t, _, _ in expand("localization")] == [
+            TASK_VAL,
+            TASK_TEST,
+            "loc_box_humanref",
+            "loc_box_visdrone",
+            "loc_box_dense200",
+            "loc_box_doclaynet",
+            "loc_box_m6doc",
+        ]
 
     def test_headline_metric_and_its_scale(self):
         from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
 
         metrics = _load_task_metrics()
         assert metrics[TASK_VAL] == metrics[TASK_TEST] == "Acc@IoU0.5"
-        assert METRIC_NATIVE_SCALE["Acc@IoU0.5"] == 1.0
+        for task in ("humanref", "visdrone", "dense200", "doclaynet", "m6doc"):
+            assert metrics[f"loc_box_{task}"] == "F1@mean"
+        assert METRIC_NATIVE_SCALE["Acc@IoU0.5"] == METRIC_NATIVE_SCALE["F1@mean"] == 1.0
+
+    @pytest.mark.parametrize(
+        ("task", "images"),
+        [
+            ("loc_box_humanref", "humanref.tar.gz"),
+            ("loc_box_visdrone", "visdrone.tar.gz"),
+            ("loc_box_dense200", "dense200.tar.gz"),
+            ("loc_box_doclaynet", "doclaynet.tar.gz"),
+            ("loc_box_m6doc", "m6doc.tar.gz"),
+        ],
+    )
+    def test_each_benchmark_downloads_its_own_files(self, task, images):
+        from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
+
+        b = BENCHMARKS[task]
+        assert b.annotations == f"_annotations/box_eval/{b.dataset}.jsonl"
+        assert b.images == images
 
     def test_login_node_downloads_only_what_the_tasks_read(self):
         from oellm.task_groups import _collect_hf_dataset_files
