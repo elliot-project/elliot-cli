@@ -134,6 +134,8 @@ task group reaches them any more.
 | `image-gqa` | GQA (testdev balanced; the dataset repo is 30 GB) | lmms-eval |
 | `image-scienceqa` | ScienceQA (questions with an image) | lmms-eval |
 | `image-mmmu-pro` | MMMU-Pro (standard, 10 options) | lmms-eval |
+| `image-infovqa` | InfographicVQA (validation) | lmms-eval |
+| `image-pope` | POPE (object hallucination, F1) | lmms-eval |
 
 ### Video
 
