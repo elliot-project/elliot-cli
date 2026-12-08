@@ -338,6 +338,9 @@ Interim channels (a formal ``eval_args`` parameter is planned for a future
 plugin-protocol revision):
 
 - ``LIMIT`` — sample cap requested via ``--limit`` (empty = no cap).
+- ``LOG_SAMPLES`` — set when the run was scheduled with ``--log-samples``
+  (empty otherwise). Plugins that can save per-sample records should do so
+  only then.
 - ``OELLM_QUANTIZATION`` — ``"4bit"`` / ``"8bit"`` / empty. Plugins that can
   honor quantized loading should read this; plugins that cannot should ignore
   it (the scheduler already warns the operator that contrib rows run at full
