@@ -3,7 +3,8 @@
 The function bodies are copied from the source repository (see
 ``_vendor/__init__.py`` for the commit) and must stay identical to it:
 
-- ``referring_accuracy``, ``diagnostics``, ``primary_metric``: ``evaluator/score.py``
+- ``gui_point``, ``gui_accuracy``, ``referring_accuracy``, ``diagnostics``,
+  ``primary_metric``: ``evaluator/score.py``
 - ``IOU_SWEEP``, ``om_summary`` (``_om_summary``) and the Rex-Omni branch of
   ``score``: ``evals_localization/eval.py``
 
@@ -17,10 +18,50 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from collections import defaultdict
 from pathlib import Path
 
 IOU_SWEEP = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
 FASTEVAL_DATASETS = {"COCO", "LVIS", "LVIS_fullval"}
+
+
+def gui_point(target):
+    """Convert a predicted point or box to one click point."""
+    if len(target) == 2:
+        return target
+    if len(target) == 4:
+        return [(target[0] + target[2]) / 2, (target[1] + target[3]) / 2]
+    raise ValueError(f"Unsupported GUI target with {len(target)} coordinates")
+
+
+def gui_accuracy(rows):
+    """Measure whether any predicted center falls inside the target UI box."""
+    correct = 0
+    by_type = defaultdict(lambda: [0, 0])
+    by_source = defaultdict(lambda: [0, 0])
+    for row in rows:
+        gt_box = next(iter(row["gt"].values()))[0]
+        x1, y1, x2, y2 = gt_box
+        targets = [target for values in row["predictions"].values() for target in values]
+        hit = any(
+            x1 <= gui_point(target)[0] <= x2 and y1 <= gui_point(target)[1] <= y2
+            for target in targets
+        )
+        correct += hit
+        data_type = row.get("data_type", "unknown") or "unknown"
+        data_source = row.get("data_source", "unknown") or "unknown"
+        by_type[data_type][0] += hit
+        by_type[data_type][1] += 1
+        by_source[data_source][0] += hit
+        by_source[data_source][1] += 1
+    return {
+        "accuracy": correct / len(rows),
+        "n": len(rows),
+        "by_type": {key: value[0] / value[1] for key, value in sorted(by_type.items())},
+        "by_source": {
+            key: value[0] / value[1] for key, value in sorted(by_source.items())
+        },
+    }
 
 
 def referring_accuracy(rows):
@@ -121,7 +162,11 @@ def score_group(rows, output_dir: Path):
     protocol = rows[0]["benchmark_protocol"]
     dataset = rows[0]["benchmark_dataset"]
     spec = rows[0].get("evaluation") or {}
-    if spec.get("metric") or protocol != "box":
+    if spec.get("metric"):
+        raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
+    if protocol == "gui":
+        return gui_accuracy(rows)
+    if protocol != "box":
         raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
     path = output_dir / f"{protocol}__{dataset}.answer.jsonl"
     _write_jsonl(path, rows)

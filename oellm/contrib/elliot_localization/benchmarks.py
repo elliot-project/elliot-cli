@@ -1,39 +1,61 @@
 """The benchmarks this suite runs: one table entry per elliot-cli task.
 
-Adding a benchmark that uses an existing protocol is one more entry here. The
-prompt is chosen by the vendored ``tasks.py`` from ``dataset`` and the model's
-prompt family, and the scorer by ``protocol`` in ``metrics.py``.
+Each benchmark names a pinned Hugging Face dataset (``repo`` at
+``revision``), the files to download from it, the archive holding its images
+(if any) and the ``builder`` in ``data.py`` that turns its annotations into
+the evaluator's records. The prompt is chosen by the vendored ``tasks.py``
+from ``dataset`` and the model's prompt family, and the scorer by
+``protocol`` in ``metrics.py``.
+
+Adding a benchmark with an existing source layout and protocol is one more
+entry here.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-# All annotations and images come from the Rex-Omni evaluation data, pinned to
-# one revision so every cluster scores the same samples.
+# Rex-Omni's evaluation data: annotations and image tarballs for the box sets.
 EVALDATA_REPO = "Mountchicken/Rex-Omni-EvalData"
 EVALDATA_REVISION = "daff862ba483f56ccaba9af5a12e118a9372ede8"
+
+SCREENSPOT_V2_REPO = "OS-Copilot/ScreenSpot-v2"
+SCREENSPOT_V2_REVISION = "5efbb1f1b5463a575f2eb7bc30fe29e49c15f93c"
+
+SCREENSPOT_PRO_REPO = "likaixin/ScreenSpot-Pro"
+SCREENSPOT_PRO_REVISION = "210e78d3844251110bff86c95835ebd37a6930fa"
 
 
 @dataclass(frozen=True)
 class Benchmark:
     task: str  # elliot-cli task name
-    dataset: str  # dataset_name inside the annotation file
-    annotations: str  # annotation JSONL, path inside EVALDATA_REPO
-    images: str  # image tarball, path inside EVALDATA_REPO
+    dataset: str  # dataset_name of its records
+    repo: str  # Hugging Face dataset holding annotations and images
+    revision: str  # pinned commit of that dataset
+    files: tuple[str, ...]  # download patterns inside the repo
+    images: str | None  # archive (.tar.gz or .zip) extracted once; None: images in repo
+    builder: str  # how data.py builds records from the annotations
     protocol: str  # benchmark_protocol: selects the scorer
     family: str  # benchmark_family, as recorded in the original manifests
     metric: str  # headline metric reported to elliot-cli
     description: str
 
+    @property
+    def annotations(self) -> str:
+        """The annotation file of a Rex-Omni box benchmark."""
+        return f"_annotations/box_eval/{self.dataset}.jsonl"
+
 
 def _box(task, dataset, images, family, metric, description) -> Benchmark:
-    """A box-protocol benchmark whose queries are the rows of its annotation file."""
+    """A Rex-Omni box benchmark: one query per row of its annotation file."""
     return Benchmark(
         task=task,
         dataset=dataset,
-        annotations=f"_annotations/box_eval/{dataset}.jsonl",
+        repo=EVALDATA_REPO,
+        revision=EVALDATA_REVISION,
+        files=(f"_annotations/box_eval/{dataset}.jsonl", images),
         images=images,
+        builder="rex_box_jsonl",
         protocol="box",
         family=family,
         metric=metric,
@@ -105,6 +127,43 @@ BENCHMARKS: dict[str, Benchmark] = {
             "document_layout",
             _F1,
             "M6Doc, document layout element detection (Rex-Omni protocol, F1@mean).",
+        ),
+        Benchmark(
+            task="loc_gui_screenspot_v2",
+            dataset="screenspot_v2",
+            repo=SCREENSPOT_V2_REPO,
+            revision=SCREENSPOT_V2_REVISION,
+            files=(
+                "screenspot_desktop_v2.json",
+                "screenspot_mobile_v2.json",
+                "screenspot_web_v2.json",
+                "screenspotv2_image.zip",
+            ),
+            images="screenspotv2_image.zip",
+            builder="screenspot_v2",
+            protocol="gui",
+            family="gui_grounding",
+            metric="accuracy",
+            description=(
+                "ScreenSpot-v2, GUI grounding on desktop, mobile and web screenshots "
+                "(click accuracy: predicted point or box centre inside the element)."
+            ),
+        ),
+        Benchmark(
+            task="loc_gui_screenspot_pro",
+            dataset="sspro",
+            repo=SCREENSPOT_PRO_REPO,
+            revision=SCREENSPOT_PRO_REVISION,
+            files=("annotations/*.json", "images/**"),
+            images=None,
+            builder="screenspot_pro",
+            protocol="gui",
+            family="gui_grounding",
+            metric="accuracy",
+            description=(
+                "ScreenSpot-Pro, GUI grounding on high-resolution professional "
+                "software (click accuracy: predicted point or box centre inside the element)."
+            ),
         ),
     )
 }

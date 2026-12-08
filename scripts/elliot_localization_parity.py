@@ -1,15 +1,20 @@
 """Parity: elliot-cli plugin vs the original elliot-localization-eval code (CPU only).
 
 Run with the elliot-cli venv:
-    uv run python scripts/elliot_localization_parity.py <loc-eval checkout> <dir with annotation files>
+    uv run python scripts/elliot_localization_parity.py <loc-eval checkout> <data dir> [reference.jsonl ...]
 
-The annotation directory holds ``<dataset>.jsonl`` for every benchmark in
-``benchmarks.py``, as downloaded from Rex-Omni-EvalData ``_annotations/box_eval/``.
+``<data dir>`` holds one folder per source dataset, named after the repo with
+``/`` replaced by ``__`` (``Mountchicken__Rex-Omni-EvalData``,
+``OS-Copilot__ScreenSpot-v2``, ...) and laid out as in the repo, with at least
+the annotation files of ``benchmarks.py`` (images are not needed). Optional
+reference files are manifests the evaluator was run with; every one of their
+rows for a benchmark in the table is compared with the rebuilt record.
 
 The venv also needs the scorer's dependencies (numpy, pycocotools, shapely, tqdm).
 
 Checks, on every query of every benchmark in ``benchmarks.py``:
-  A. records the plugin builds == rows of the original 850 manifest (same source_row)
+  A. records the plugin builds == rows of the original 850 manifest (same source_row),
+     and == every row of the optional reference manifests
   B. prompts: plugin == original, for every prompt family
   C. parsing: plugin == original on synthetic model answers of many shapes
   D. the inference loop (run.py): identical prediction records with the same fake model
@@ -70,32 +75,55 @@ def check(name, ok, detail=""):
 records = {}
 for task, b in BENCHMARKS.items():
     records[task] = p_data.build_records(
-        b, DATA / f"{b.dataset}.jsonl", Path("/EvalData")
+        b, DATA / b.repo.replace("/", "__"), Path("/root")
     )
-manifest = [json.loads(line) for line in open(LOC / "manifests/benchmark_850_v4.jsonl")]
-manifest = [
-    r
-    for r in manifest
-    if r["benchmark_protocol"] == "box"
-    and r["dataset_name"] in {b.dataset for b in BENCHMARKS.values()}
-]
-by_id = {r["sample_id"]: r for recs in records.values() for r in recs}
-diffs = 0
-for m in manifest:
-    mine = by_id[m["sample_id"]]
-    for k, v in m.items():
-        if k in ("selection_stratum", "image_file"):
-            continue
-        diffs += mine.get(k) != v
-    diffs += (
-        Path(mine["image_file"]).relative_to("/EvalData").as_posix()
-        != Path(m["image_file"]).as_posix().split("EvalData/", 1)[1]
-    )
+by_key = {
+    (r["benchmark_dataset"], r["benchmark_protocol"], r["source_row"]): r
+    for recs in records.values()
+    for r in recs
+}
+wired = {(b.dataset, b.protocol) for b in BENCHMARKS.values()}
+
+
+def compare_with(rows):
+    """Field differences between manifest rows and the rebuilt records."""
+    diffs = 0
+    for m in rows:
+        mine = by_key[(m["benchmark_dataset"], m["benchmark_protocol"], m["source_row"])]
+        for k, v in m.items():
+            if k in ("selection_stratum", "image_file", "source_annotation"):
+                continue
+            if k == "sample_id":  # full manifests add a ':q0000' query suffix
+                v = v.removesuffix(":q0000")
+            diffs += mine.get(k) != v
+        image = Path(mine["image_file"]).relative_to("/root").as_posix()
+        diffs += not Path(m["image_file"]).as_posix().endswith("/" + image)
+    return diffs
+
+
+def wired_rows(path):
+    return [
+        r
+        for r in map(json.loads, open(path))
+        if (r.get("benchmark_dataset"), r.get("benchmark_protocol")) in wired
+    ]
+
+
+manifest = wired_rows(LOC / "manifests/benchmark_850_v4.jsonl")
+diffs = compare_with(manifest)
 check(
     "A records == 850-manifest rows",
     diffs == 0,
     f"{len(manifest)} manifest rows, {diffs} field differences",
 )
+for reference in sys.argv[3:]:
+    rows = wired_rows(reference)
+    diffs = compare_with(rows)
+    check(
+        f"A records == {Path(reference).name}",
+        diffs == 0 and len(rows) > 0,
+        f"{len(rows)} rows, {diffs} field differences",
+    )
 all_records = [r for recs in records.values() for r in recs]
 print(
     f"      {len(all_records)} queries in {len(records)} benchmarks; manifest rows per "
@@ -262,14 +290,18 @@ check(
 # ---------------------------------------------------------------- E. scoring
 for b in BENCHMARKS.values():
     ds = b.dataset
-    rows = [r for r in outputs["plugin"] if r["benchmark_dataset"] == ds]
+    rows = [
+        r
+        for r in outputs["plugin"]
+        if r["benchmark_dataset"] == ds and r["benchmark_protocol"] == b.protocol
+    ]
     od = tmp / f"orig_scores_{ds}"
     od.mkdir()
     o_metrics = orig_score.score_group(
         [dict(r) for r in rows], Path(os.environ["EVAL_DATA"]), od, orig_scorer
     )
     o = {
-        "primary": orig_score.primary_metric("box", o_metrics),
+        "primary": orig_score.primary_metric(b.protocol, o_metrics),
         "metrics": o_metrics,
         "diagnostics": orig_score.diagnostics(rows),
     }
@@ -284,7 +316,7 @@ for b in BENCHMARKS.values():
     check(
         f"E scores identical ({ds})",
         o == p,
-        f"{b.metric}={p['metrics'][b.metric]:.6f}  F1@mean={p['metrics']['F1@mean']:.6f}  n={len(rows)}",
+        f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}",
     )
 
 print("\nALL PARITY CHECKS PASSED" if not failures else f"\nFAILED: {failures}")

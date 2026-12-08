@@ -98,6 +98,12 @@ class TestSuiteWiring:
             "loc_box_dense200",
             "loc_box_doclaynet",
             "loc_box_m6doc",
+            "loc_gui_screenspot_v2",
+            "loc_gui_screenspot_pro",
+        ]
+        assert [t for t, _, _ in expand("localization-gui")] == [
+            "loc_gui_screenspot_v2",
+            "loc_gui_screenspot_pro",
         ]
 
     def test_headline_metric_and_its_scale(self):
@@ -243,7 +249,8 @@ class TestRecords:
         from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
         from oellm.contrib.elliot_localization.data import build_records
 
-        annotations = tmp_path / "RefCOCOg_val.jsonl"
+        annotations = tmp_path / "_annotations/box_eval/RefCOCOg_val.jsonl"
+        annotations.parent.mkdir(parents=True)
         row = {
             "image_path": "coco/train2014/a.jpg",
             "gt": {"the red car": [[1.0, 2.0, 3.0, 4.0]]},
@@ -252,7 +259,7 @@ class TestRecords:
             "task_name": "referring_object_detection",
         }
         annotations.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n")
-        records = build_records(BENCHMARKS[TASK_VAL], annotations, Path("/EvalData"))
+        records = build_records(BENCHMARKS[TASK_VAL], tmp_path, Path("/EvalData"))
         assert records[1] == {
             **row,
             "source_row": 1,
@@ -268,12 +275,96 @@ class TestRecords:
         from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
         from oellm.contrib.elliot_localization.data import build_records
 
-        annotations = tmp_path / "x.jsonl"
+        annotations = tmp_path / "_annotations/box_eval/RefCOCOg_val.jsonl"
+        annotations.parent.mkdir(parents=True)
         annotations.write_text(
             json.dumps({"dataset_name": "RefCOCOg_test", "gt": {}}) + "\n"
         )
         with pytest.raises(ValueError, match="expected 'RefCOCOg_val'"):
-            build_records(BENCHMARKS[TASK_VAL], annotations, Path("/EvalData"))
+            build_records(BENCHMARKS[TASK_VAL], tmp_path, Path("/EvalData"))
+
+    def test_screenspot_v2_rows(self, tmp_path):
+        """Desktop, mobile, web order; [x, y, w, h] boxes become [x1, y1, x2, y2]."""
+        from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
+        from oellm.contrib.elliot_localization.data import build_records
+
+        for part, name in (
+            ("desktop", "pc_a.png"),
+            ("mobile", "m_b.png"),
+            ("web", "w_c.png"),
+        ):
+            (tmp_path / f"screenspot_{part}_v2.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "img_filename": name,
+                            "bbox": [10, 20, 30, 40],
+                            "instruction": f"open {part}",
+                            "data_type": "icon",
+                            "data_source": part,
+                        }
+                    ]
+                )
+            )
+        records = build_records(
+            BENCHMARKS["loc_gui_screenspot_v2"], tmp_path, Path("/img")
+        )
+        assert [r["data_source"] for r in records] == ["desktop", "mobile", "web"]
+        assert records[1] == {
+            "image_path": "screenspotv2_image/m_b.png",
+            "categories": ["open mobile"],
+            "gt": {"open mobile": [[10.0, 20.0, 40.0, 60.0]]},
+            "task_name": "gui_pointing",
+            "data_source": "mobile",
+            "data_type": "icon",
+            "dataset_name": "screenspot_v2",
+            "source_row": 1,
+            "benchmark_dataset": "screenspot_v2",
+            "benchmark_family": "gui_grounding",
+            "benchmark_protocol": "gui",
+            "sample_id": "gui:screenspot_v2:000001",
+            "target_count": 1,
+            "image_file": "/img/screenspotv2_image/m_b.png",
+        }
+
+    def test_screenspot_pro_rows_follow_annotation_file_order(self, tmp_path):
+        from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS
+        from oellm.contrib.elliot_localization.data import build_records
+
+        (tmp_path / "annotations").mkdir()
+        for app in ("zotero_win", "android_mac"):
+            (tmp_path / "annotations" / f"{app}.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "img_filename": f"{app}/s.png",
+                            "bbox": [1, 2, 3, 4],
+                            "instruction": f"click {app}",
+                            "ui_type": "text",
+                            "group": "Dev",
+                        }
+                    ]
+                )
+            )
+        records = build_records(BENCHMARKS["loc_gui_screenspot_pro"], tmp_path, tmp_path)
+        assert [r["image_path"] for r in records] == [
+            "images/android_mac/s.png",
+            "images/zotero_win/s.png",
+        ]
+        assert records[0]["gt"] == {"click android_mac": [[1.0, 2.0, 3.0, 4.0]]}
+        assert (records[0]["data_type"], records[0]["data_source"]) == ("text", "Dev")
+        assert records[0]["sample_id"] == "gui:sspro:000000"
+
+    def test_zip_archives_are_extracted(self, tmp_path):
+        import zipfile
+
+        from oellm.contrib.elliot_localization.data import extract_once
+
+        archive = tmp_path / "screenspotv2_image.zip"
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr("screenspotv2_image/a.png", b"png")
+        extract_once(archive, tmp_path / "out")
+        assert (tmp_path / "out/screenspotv2_image/a.png").read_bytes() == b"png"
 
     def test_extraction_happens_once(self, tmp_path):
         import io
@@ -322,6 +413,30 @@ class TestScoring:
             _row("e", [0.0, 0.0, 10.0, 10.0], status="error"),
         ]
         assert referring_accuracy(rows) == pytest.approx(2 / 5)
+
+    def test_gui_accuracy_takes_the_centre_of_a_box(self):
+        from oellm.contrib.elliot_localization.metrics import gui_accuracy
+
+        def row(pred, data_type="text", source="web"):
+            return {
+                "gt": {"x": [[0.0, 0.0, 10.0, 10.0]]},
+                "predictions": {"x": [pred]} if pred else {},
+                "data_type": data_type,
+                "data_source": source,
+            }
+
+        rows = [
+            row([5.0, 5.0]),  # point inside
+            row([0.0, 0.0, 10.0, 10.0]),  # box centre (5, 5) inside
+            row([8.0, 8.0, 30.0, 30.0], "icon"),  # centre (19, 19) outside
+            row(None, "icon", "mobile"),  # nothing parsed
+        ]
+        assert gui_accuracy(rows) == {
+            "accuracy": 0.5,
+            "n": 4,
+            "by_type": {"icon": 0.0, "text": 1.0},
+            "by_source": {"mobile": 0.0, "web": 2 / 3},
+        }
 
     def test_diagnostics(self):
         from oellm.contrib.elliot_localization.metrics import diagnostics

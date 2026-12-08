@@ -34,7 +34,6 @@ CLUSTER_ENV_VARS: list[str] = []
 
 from oellm.contrib.elliot_localization.benchmarks import (  # noqa: E402
     BENCHMARKS,
-    EVALDATA_REVISION,
     get_benchmark,
 )
 from oellm.contrib.elliot_localization.task import TASK_GROUPS  # noqa: E402, F401
@@ -130,9 +129,15 @@ def run(
         raise ValueError(f"Unknown recipe {recipe!r}. Known recipes: {sorted(RECIPES)}")
     settings = read_settings(env)
 
-    annotations, image_root = resolve_evaldata(benchmark, env)
-    records = build_records(benchmark, annotations, image_root)
-    logger.info("%s: %d queries from %s", task, len(records), annotations)
+    source_dir, image_root = resolve_evaldata(benchmark, env)
+    records = build_records(benchmark, source_dir, image_root)
+    logger.info(
+        "%s: %d queries from %s@%s",
+        task,
+        len(records),
+        benchmark.repo,
+        benchmark.revision[:8],
+    )
 
     from oellm.contrib.elliot_localization._vendor import SOURCE_COMMIT
 
@@ -148,7 +153,7 @@ def run(
             "adapter_config": adapter_config,
             "settings": settings,
             "gpu_groups": len(groups),
-            "evaldata_revision": EVALDATA_REVISION,
+            "evaldata_revision": benchmark.revision,
             "evaluator_commit": SOURCE_COMMIT,
         },
     )
@@ -169,7 +174,14 @@ def run(
         )
     (group,) = scores["datasets"].values()
 
-    task_results = dict(group["metrics"])
+    # Nested breakdowns (GUI accuracy by element type and source) become flat
+    # numeric keys, e.g. ``by_type.icon``; elliot-cli results hold numbers only.
+    task_results = {}
+    for key, value in group["metrics"].items():
+        if isinstance(value, dict):
+            task_results.update({f"{key}.{k}": v for k, v in value.items()})
+        else:
+            task_results[key] = value
     diag = group["diagnostics"]
     task_results["parse_rate"] = diag["nonempty_predictions"] / diag["samples"]
     task_results["error_rate"] = diag["errors"] / diag["samples"]
@@ -191,7 +203,7 @@ def run(
             "prompt_family": RECIPES[recipe]["prompt_family"],
             "prompt_protocol": tasks.LOCALIZATION_PROTOCOL_ID,
             "evaluator_commit": SOURCE_COMMIT,
-            "evaldata_revision": EVALDATA_REVISION,
+            "evaldata": f"{benchmark.repo}@{benchmark.revision}",
             "settings": settings,
             "gpu_groups": groups,
             "diagnostics": diag,

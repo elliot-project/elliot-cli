@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-from oellm.contrib.elliot_localization.benchmarks import (
-    BENCHMARKS,
-    EVALDATA_REPO,
-    EVALDATA_REVISION,
-    Benchmark,
-)
+from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS, Benchmark
 from oellm.core.base_task import BaseTask
 
 SUITE_NAME = "elliot_localization"
@@ -43,9 +38,9 @@ class LocalizationTask(BaseTask):
     def hf_dataset_files(self) -> list[dict]:
         return [
             {
-                "repo_id": EVALDATA_REPO,
-                "patterns": [self._b.annotations, self._b.images],
-                "revision": EVALDATA_REVISION,
+                "repo_id": self._b.repo,
+                "patterns": list(self._b.files),
+                "revision": self._b.revision,
             }
         ]
 
@@ -74,6 +69,10 @@ TASK_GROUPS: dict = {
         "localization-refcocog": _group_for(
             [t for t in TASKS if t.name.startswith("loc_box_refcocog_")],
             "RefCOCOg val + test, box referring (Rex-Omni protocol, Acc@IoU0.5).",
+        ),
+        "localization-gui": _group_for(
+            [t for t in TASKS if t.name.startswith("loc_gui_")],
+            "ScreenSpot-v2 + ScreenSpot-Pro GUI grounding (click accuracy).",
         ),
         "localization": _group_for(
             TASKS, "Every Elliot localization benchmark (Rex-Omni protocol)."
