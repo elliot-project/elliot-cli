@@ -1,3 +1,11 @@
+# Copied from https://github.com/IDEA-Research/Rex-Omni
+# at 6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e,
+# evaluation/metrics/other_metric.py, by way of
+# https://github.com/oshapio/elliot-localization-eval at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
+# evals_localization/vendor/rex_omni/metrics/other_metric.py.
+# Rex-Omni is licensed under the IDEA License 1.0, Copyright (c) IDEA. All Rights Reserved.
+# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.
+
 import argparse
 import json
 import os

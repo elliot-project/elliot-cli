@@ -6,7 +6,7 @@ Rex-Omni protocol) as an elliot-cli suite. It scores exactly what the
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** seven box-protocol benchmarks, for Qwen3.5 models.
+**Wired so far:** seven box-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
 
 | Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
@@ -17,6 +17,8 @@ scorer, copied in unchanged.
 | `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
 | `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
 | `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+| `loc_gui_screenspot_v2` | ScreenSpot-v2, GUI grounding | 1,272 | `accuracy` |
+| `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
 
 Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
 (val + test) and `localization` (every task).
@@ -60,9 +62,8 @@ written; a lock refuses a second job on the same evaluation while one runs.
 
 Tested with an existing vLLM 0.24 venv (Python 3.11) and this checkout on
 `PYTHONPATH`; elliot-cli's own `requires-python` is 3.12, so it is not
-pip-installed into that venv. elliot-cli's Leonardo entry in `clusters.yaml`
-belongs to another project, so set your own account and folders; exported
-variables take precedence:
+pip-installed into that venv. Set the account and folders of your own
+allocation; exported variables take precedence over `clusters.yaml`:
 
 ```bash
 export PYTHONPATH=/path/to/elliot-cli
@@ -113,7 +114,7 @@ does not name the model, put the recipe in a jobs CSV:
 
 ```csv
 model_path,task_path,n_shot,eval_suite
-/path/to/hf-exports/58552791,loc_box_refcocog_val,0,elliot_localization:qwen35
+/path/to/checkpoint-1000,loc_box_refcocog_val,0,elliot_localization:qwen35
 ```
 
 ## Data
@@ -144,11 +145,18 @@ batch size give the same answers; a different batch size can change a few.
 
 ## Same results as the standalone evaluator
 
-`_vendor/` holds the evaluator's files, byte-identical except for import
-lines: `tasks.py` (prompts), `localization_parsing.py` (parser), `run.py`
+`_vendor/` holds the evaluator's files, byte-identical except for the
+substitutions listed in `_vendor/__init__.py` (import lines, and the unused
+Rex-Omni path of `baseline_vllm.py`): `tasks.py` (prompts), `localization_parsing.py` (parser), `run.py`
 (inference loop: batching, retries, per-sample errors, resume),
 `baseline_vllm.py` (vLLM adapter) and Rex-Omni's `other_metric.py` (scorer).
 `tests/test_elliot_localization.py` checks each against its source SHA-256.
+
+Each copied file starts with a header naming its source, commit and license.
+The evaluator is under the Apache License 2.0; Rex-Omni code (`other_metric.py`
+and the Rex-Omni prompt templates in `tasks.py`) is under the
+[IDEA License 1.0](_vendor/LICENSE-Rex-Omni), which permits non-commercial
+research use only. Both license texts are in `_vendor/`.
 `metrics.py` copies the few scoring functions that live in the evaluator's
 command-line scripts.
 
@@ -174,5 +182,5 @@ PASS  E scores identical (M6Doc)  F1@mean=0.094016  F1@mean=0.094016  n=2724
 ## Adding a benchmark
 
 A benchmark with an already wired protocol is one entry in `benchmarks.py`.
-Other protocols (detection, points, GUI, OCR) need their scorer added to
+Other protocols (COCO/LVIS detection, points, OCR) need their scorer added to
 `metrics.py`; other models need a recipe in `adapter.py`.

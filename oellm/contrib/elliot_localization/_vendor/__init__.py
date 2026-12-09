@@ -14,10 +14,53 @@ so any other change fails the tests. The directory is excluded from ruff in
 ``other_metric.py`` is itself a verbatim copy of Rex-Omni's scorer
 (IDEA-Research/Rex-Omni at ``6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e``,
 ``evaluation/metrics/other_metric.py``).
+
+Licenses: the evaluator is under the Apache License 2.0
+(``LICENSE-elliot-localization-eval``). Rex-Omni code, ``other_metric.py``
+and the Rex-Omni prompt templates in ``tasks.py``, is under the IDEA License
+1.0 (``LICENSE-Rex-Omni``), which permits non-commercial research use only.
+Each file starts with an attribution header (``attribution`` below), which the
+tests check and strip before comparing the file with its source.
 """
 
 SOURCE_REPO = "https://github.com/oshapio/elliot-localization-eval"
 SOURCE_COMMIT = "5ba66e30e1b217a90aa37513891ca87bcfa83d10"
+REX_OMNI_REPO = "https://github.com/IDEA-Research/Rex-Omni"
+REX_OMNI_COMMIT = "6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e"
+REX_OMNI_NOTICE = (
+    "Rex-Omni is licensed under the IDEA License 1.0, "
+    "Copyright (c) IDEA. All Rights Reserved."
+)
+
+
+def attribution(name: str) -> str:
+    """The header every vendored file starts with."""
+    path = SOURCES[name][0]
+    if name == "other_metric.py":
+        lines = [
+            f"# Copied from {REX_OMNI_REPO}",
+            f"# at {REX_OMNI_COMMIT},",
+            "# evaluation/metrics/other_metric.py, by way of",
+            f"# {SOURCE_REPO} at {SOURCE_COMMIT},",
+            f"# {path}.",
+            f"# {REX_OMNI_NOTICE}",
+            "# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.",
+        ]
+    else:
+        lines = [
+            f"# Copied from {SOURCE_REPO}",
+            f"# at {SOURCE_COMMIT},",
+            f"# {path}.",
+            "# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval",
+            "# in this directory. Changed lines are listed in SOURCES in __init__.py.",
+        ]
+        if name == "tasks.py":
+            lines += [
+                "# The Rex-Omni prompt templates below come from Rex-Omni.",
+                f"# {REX_OMNI_NOTICE}",
+                "# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.",
+            ]
+    return "\n".join(lines) + "\n\n"
 
 # vendored file -> (path in the source repo, source SHA-256, [(original, replacement)])
 SOURCES = {

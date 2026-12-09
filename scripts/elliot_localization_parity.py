@@ -131,6 +131,9 @@ print(
 )
 
 # ---------------------------------------------------------------- B. prompts
+# Every prompt family the evaluator defines. "elliot" and "elliot-loc" are
+# those of the Elliot models; no recipe in this suite uses them yet, but the
+# vendored prompt and parser code covers them, so they are checked too.
 families = [
     ("qwen", None),
     ("elliot", None),

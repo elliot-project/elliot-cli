@@ -1,3 +1,12 @@
+# Copied from https://github.com/oshapio/elliot-localization-eval
+# at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
+# evals_localization/tasks.py.
+# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval
+# in this directory. Changed lines are listed in SOURCES in __init__.py.
+# The Rex-Omni prompt templates below come from Rex-Omni.
+# Rex-Omni is licensed under the IDEA License 1.0, Copyright (c) IDEA. All Rights Reserved.
+# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.
+
 """Multi-model task/prompt registry. Structure from rex_omni/tasks.py; "rex-omni"
 templates are verbatim (typos included). qwen = 0-1000 ints, elliot = 0-1 decimals."""
 import json

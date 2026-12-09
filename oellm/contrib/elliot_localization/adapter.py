@@ -7,7 +7,7 @@ same for every recipe.
 The recipe is chosen from the model name at schedule time and travels to the
 compute node as the ``model_flags`` suffix (``elliot_localization:qwen35``).
 A jobs CSV can name it explicitly instead, which is how checkpoints whose
-path says nothing about the model (``.../hf-exports/58552791``) are run.
+path says nothing about the model (``/path/to/checkpoint-1000``) are run.
 Unknown models are refused at schedule time rather than run with a guess.
 """
 

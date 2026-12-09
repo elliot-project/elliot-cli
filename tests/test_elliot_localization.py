@@ -50,10 +50,22 @@ class TestVendoredCode:
 
         _source_path, sha256, substitutions = _vendor.SOURCES[name]
         text = (Path(_vendor.__file__).parent / name).read_text(encoding="utf-8")
+        header = _vendor.attribution(name)
+        assert text.startswith(header), f"{name} lacks its attribution header"
+        text = text[len(header) :]
         for original, replacement in substitutions:
             assert text.count(replacement) == 1, replacement
             text = text.replace(replacement, original)
         assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha256
+
+    def test_license_texts_are_shipped(self):
+        from oellm.contrib.elliot_localization import _vendor
+
+        folder = Path(_vendor.__file__).parent
+        assert "IDEA License 1.0" in (folder / "LICENSE-Rex-Omni").read_text()
+        assert (
+            "Apache License" in (folder / "LICENSE-elliot-localization-eval").read_text()
+        )
 
     def test_every_vendored_file_is_listed(self):
         from oellm.contrib.elliot_localization import _vendor
@@ -168,7 +180,7 @@ class TestRecipes:
         from oellm.contrib.elliot_localization import suite
 
         with pytest.raises(ValueError, match="no recipe"):
-            suite.detect_model_flags("/hf-exports/58552791")
+            suite.detect_model_flags("/path/to/checkpoint-1000")
 
     def test_recipe_matches_the_reviewed_baseline_config(self):
         """evaluator/configs/baselines/qwen35_vllm.json without model_path and name."""
@@ -189,7 +201,12 @@ class TestRecipes:
 
 
 class TestPromptsAndParsing:
-    """Pinned to the evaluator's output; a change here changes scores."""
+    """Pinned to the evaluator's output; a change here changes scores.
+
+    ``elliot`` and ``elliot-loc`` are the evaluator's prompt families for the
+    Elliot models. No recipe in this suite uses them yet; they are pinned
+    because the vendored prompt code defines them.
+    """
 
     @pytest.mark.parametrize(
         ("family", "prompt"),
