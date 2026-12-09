@@ -152,11 +152,9 @@ Rex-Omni path of `baseline_vllm.py`): `tasks.py` (prompts), `localization_parsin
 `baseline_vllm.py` (vLLM adapter) and Rex-Omni's `other_metric.py` (scorer).
 `tests/test_elliot_localization.py` checks each against its source SHA-256.
 
-Each copied file starts with a header naming its source, commit and license.
-The evaluator is under the Apache License 2.0; Rex-Omni code (`other_metric.py`
-and the Rex-Omni prompt templates in `tasks.py`) is under the
-[IDEA License 1.0](_vendor/LICENSE-Rex-Omni), which permits non-commercial
-research use only. Both license texts are in `_vendor/`.
+Rex-Omni code (`other_metric.py` and the Rex-Omni prompt templates in
+`tasks.py`) is under the [IDEA License 1.0](_vendor/LICENSE-Rex-Omni), which
+permits non-commercial research use only; both files start with its notice.
 `metrics.py` copies the few scoring functions that live in the evaluator's
 command-line scripts.
 

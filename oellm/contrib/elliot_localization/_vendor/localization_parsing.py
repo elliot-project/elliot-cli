@@ -1,9 +1,3 @@
-# Copied from https://github.com/oshapio/elliot-localization-eval
-# at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
-# evals_localization/localization_parsing.py.
-# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval
-# in this directory. Changed lines are listed in SOURCES in __init__.py.
-
 """Shared localization prompts and parsers; no model loading or runtime patches."""
 
 import re

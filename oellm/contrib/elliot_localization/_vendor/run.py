@@ -1,9 +1,3 @@
-# Copied from https://github.com/oshapio/elliot-localization-eval
-# at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
-# evaluator/run.py.
-# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval
-# in this directory. Changed lines are listed in SOURCES in __init__.py.
-
 #!/usr/bin/env python3
 """Run one adapter over a deterministic shard of the fixed benchmark."""
 

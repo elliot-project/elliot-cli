@@ -1,9 +1,3 @@
-# Copied from https://github.com/oshapio/elliot-localization-eval
-# at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
-# evaluator/adapters/baselines/baseline_vllm.py.
-# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval
-# in this directory. Changed lines are listed in SOURCES in __init__.py.
-
 """Stock vLLM Qwen3.5, using the existing benchmark parsers."""
 
 from PIL import Image

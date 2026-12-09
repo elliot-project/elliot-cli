@@ -1,9 +1,5 @@
-# Copied from https://github.com/oshapio/elliot-localization-eval
-# at 5ba66e30e1b217a90aa37513891ca87bcfa83d10,
-# evals_localization/tasks.py.
-# Licensed under the Apache License 2.0; see LICENSE-elliot-localization-eval
-# in this directory. Changed lines are listed in SOURCES in __init__.py.
-# The Rex-Omni prompt templates below come from Rex-Omni.
+# The Rex-Omni prompt templates in this file come from
+# https://github.com/IDEA-Research/Rex-Omni.
 # Rex-Omni is licensed under the IDEA License 1.0, Copyright (c) IDEA. All Rights Reserved.
 # Non-commercial research use only; see LICENSE-Rex-Omni in this directory.
 

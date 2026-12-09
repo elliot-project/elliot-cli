@@ -58,14 +58,11 @@ class TestVendoredCode:
             text = text.replace(replacement, original)
         assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha256
 
-    def test_license_texts_are_shipped(self):
+    def test_rex_omni_license_is_shipped(self):
         from oellm.contrib.elliot_localization import _vendor
 
         folder = Path(_vendor.__file__).parent
         assert "IDEA License 1.0" in (folder / "LICENSE-Rex-Omni").read_text()
-        assert (
-            "Apache License" in (folder / "LICENSE-elliot-localization-eval").read_text()
-        )
 
     def test_every_vendored_file_is_listed(self):
         from oellm.contrib.elliot_localization import _vendor
