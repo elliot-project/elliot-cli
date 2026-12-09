@@ -40,9 +40,7 @@ def attribution(name: str) -> str:
         lines = [
             f"# Copied from {REX_OMNI_REPO}",
             f"# at {REX_OMNI_COMMIT},",
-            "# evaluation/metrics/other_metric.py, by way of",
-            f"# {SOURCE_REPO} at {SOURCE_COMMIT},",
-            f"# {path}.",
+            "# evaluation/metrics/other_metric.py.",
             f"# {REX_OMNI_NOTICE}",
             "# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.",
         ]
