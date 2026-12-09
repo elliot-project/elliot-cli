@@ -4,7 +4,7 @@ The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** seven box-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
+**Wired so far:** seven box-protocol, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
 
 | Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
@@ -15,11 +15,24 @@ scorer, copied in unchanged.
 | `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
 | `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
 | `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+| `loc_point_coco` | COCO, pointing | 14,599 | `F1@0.5` |
+| `loc_point_lvis` | LVIS, pointing | 69,999 | `F1@0.5` |
+| `loc_point_dense200` | Dense200, pointing | 187 | `F1@0.5` |
+| `loc_point_visdrone` | VisDrone, pointing | 7,929 | `F1@0.5` |
+| `loc_point_humanref` | HumanRef, pointing | 4,964 | `F1@0.5` |
+| `loc_point_refcocog_val` | RefCOCOg val, pointing | 4,875 | `F1@0.5` |
+| `loc_point_refcocog_test` | RefCOCOg test, pointing | 9,559 | `F1@0.5` |
 | `loc_gui_screenspot_v2` | ScreenSpot-v2, GUI grounding | 1,272 | `accuracy` |
 | `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
 
 Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
-(val + test) and `localization` (every task).
+(val + test), `localization-point`, `localization-gui` and `localization`
+(every task).
+
+Point queries are built as the evaluator's full-suite manifest builder builds
+them: one query per mask category of each annotation row, scored against that
+category's masks (a point is correct inside an object mask). Rows without
+masks are skipped, which is why the counts are below the annotation files'.
 
 ## Running
 
@@ -167,20 +180,20 @@ notice. `metrics.py` uses the vendored referring and GUI scorers and copies the
 few scoring functions that live in the evaluator's command-line scripts.
 
 `scripts/elliot_localization_parity.py` compares the suite with a checkout of
-the evaluator on every query of every benchmark (30,480), without a GPU:
+the evaluator on every query of every benchmark (145,445), without a GPU:
 
 ```text
-PASS  A records == 850-manifest rows  350 manifest rows, 0 field differences
-PASS  B prompts identical  152400 prompts, 0 differ
-PASS  C parsing identical  91440 answers, 0 differ
-PASS  D inference-loop records identical  30480 records, 34 simulated per-sample errors on both sides
-PASS  E scores identical (RefCOCOg_val)  Acc@IoU0.5=0.377991  F1@mean=0.232215  n=4889
-PASS  E scores identical (RefCOCOg_test)  Acc@IoU0.5=0.383314  F1@mean=0.232286  n=9577
-PASS  E scores identical (HumanRef)  F1@mean=0.304776  F1@mean=0.304776  n=5000
-PASS  E scores identical (VisDrone)  F1@mean=0.009818  F1@mean=0.009818  n=1610
-PASS  E scores identical (Dense200)  F1@mean=0.020324  F1@mean=0.020324  n=200
-PASS  E scores identical (DocLayNet)  F1@mean=0.097924  F1@mean=0.097924  n=6480
-PASS  E scores identical (M6Doc)  F1@mean=0.094016  F1@mean=0.094016  n=2724
+PASS  A records == 850-manifest rows  550 manifest rows, 0 field differences
+PASS  B prompts identical  727225 prompts, 0 differ
+PASS  C parsing identical  436335 answers, 0 differ
+PASS  D inference-loop records identical  145445 records, 137 simulated per-sample errors on both sides
+PASS  E scores identical (box/RefCOCOg_val)  Acc@IoU0.5=0.377991  n=4889
+...
+PASS  E scores identical (point/COCO)  F1@0.5=0.023917  n=14599
+PASS  E scores identical (point/LVIS)  F1@0.5=0.015575  n=69999
+...
+PASS  E scores identical (gui/sspro)  accuracy=0.168248  n=1581
+ALL PARITY CHECKS PASSED
 ```
 
 (The scores above come from synthetic answers, not a model.)
@@ -188,5 +201,5 @@ PASS  E scores identical (M6Doc)  F1@mean=0.094016  F1@mean=0.094016  n=2724
 ## Adding a benchmark
 
 A benchmark with an already wired protocol is one entry in `benchmarks.py`.
-Other protocols (COCO/LVIS detection, points, OCR) need their scorer added to
+Other protocols (COCO/LVIS detection, OCR) need their scorer added to
 `metrics.py`; other models need a recipe in `adapter.py`.

@@ -43,8 +43,8 @@ class Benchmark:
 
     @property
     def annotations(self) -> str:
-        """The annotation file of a Rex-Omni box benchmark."""
-        return f"_annotations/box_eval/{self.dataset}.jsonl"
+        """The annotation file of a Rex-Omni box or point benchmark."""
+        return f"_annotations/{self.protocol}_eval/{self.dataset}.jsonl"
 
 
 def _box(task, dataset, images, family, metric, description) -> Benchmark:
@@ -60,6 +60,23 @@ def _box(task, dataset, images, family, metric, description) -> Benchmark:
         protocol="box",
         family=family,
         metric=metric,
+        description=description,
+    )
+
+
+def _point(task, dataset, images, description) -> Benchmark:
+    """A Rex-Omni point benchmark: one query per mask category of each row."""
+    return Benchmark(
+        task=task,
+        dataset=dataset,
+        repo=EVALDATA_REPO,
+        revision=EVALDATA_REVISION,
+        files=(f"_annotations/point_eval/{dataset}.jsonl", images),
+        images=images,
+        builder="rex_point_jsonl",
+        protocol="point",
+        family="pointing",
+        metric="F1@0.5",
         description=description,
     )
 
@@ -128,6 +145,55 @@ BENCHMARKS: dict[str, Benchmark] = {
             "document_layout",
             _F1,
             "M6Doc, document layout element detection (Rex-Omni protocol, F1@mean).",
+        ),
+        _point(
+            "loc_point_coco",
+            "COCO",
+            "coco.tar.gz",
+            "COCO, point at every instance of a category "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_lvis",
+            "LVIS",
+            "coco.tar.gz",
+            "LVIS, point at every instance of a category "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_dense200",
+            "Dense200",
+            "dense200.tar.gz",
+            "Dense200, point at every instance in densely packed scenes "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_visdrone",
+            "VisDrone",
+            "visdrone.tar.gz",
+            "VisDrone, point at every instance of a category in drone images "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_humanref",
+            "HumanRef",
+            "humanref.tar.gz",
+            "HumanRef, point at every person matching a referring expression "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_refcocog_val",
+            "RefCOCOg_val",
+            "coco.tar.gz",
+            "RefCOCOg val, point at the object a referring expression describes "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
+        ),
+        _point(
+            "loc_point_refcocog_test",
+            "RefCOCOg_test",
+            "coco.tar.gz",
+            "RefCOCOg test, point at the object a referring expression describes "
+            "(Rex-Omni protocol, F1@0.5: a point is correct inside the object mask).",
         ),
         Benchmark(
             task="loc_gui_screenspot_v2",

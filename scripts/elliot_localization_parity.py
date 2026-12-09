@@ -77,11 +77,15 @@ for task, b in BENCHMARKS.items():
     records[task] = p_data.build_records(
         b, DATA / b.repo.replace("/", "__"), Path("/root")
     )
-by_key = {
-    (r["benchmark_dataset"], r["benchmark_protocol"], r["source_row"]): r
-    for recs in records.values()
-    for r in recs
-}
+
+
+def record_key(r):
+    """Point rows give one query per category of an annotation row."""
+    key = (r["benchmark_dataset"], r["benchmark_protocol"], r["source_row"])
+    return key + (tuple(r["categories"]),) if r["benchmark_protocol"] == "point" else key
+
+
+by_key = {record_key(r): r for recs in records.values() for r in recs}
 wired = {(b.dataset, b.protocol) for b in BENCHMARKS.values()}
 
 
@@ -89,12 +93,18 @@ def compare_with(rows):
     """Field differences between manifest rows and the rebuilt records."""
     diffs = 0
     for m in rows:
-        mine = by_key[(m["benchmark_dataset"], m["benchmark_protocol"], m["source_row"])]
+        mine = by_key[record_key(m)]
+        # The 850 manifest picked one category per point row and kept every
+        # category's masks in gt_mask; the full manifest made one query per
+        # category, with a ':qNNNN' suffix. Its other fields are the same.
+        sampled_point = m["benchmark_protocol"] == "point" and ":q" not in m["sample_id"]
         for k, v in m.items():
             if k in ("selection_stratum", "image_file", "source_annotation"):
                 continue
-            if k == "sample_id":  # full manifests add a ':q0000' query suffix
-                v = v.removesuffix(":q0000")
+            if sampled_point and k in ("sample_id", "gt_mask"):
+                continue
+            if k == "sample_id" and m["benchmark_protocol"] != "point":
+                v = v.removesuffix(":q0000")  # full manifests add a query suffix
             diffs += mine.get(k) != v
         image = Path(mine["image_file"]).relative_to("/root").as_posix()
         diffs += not Path(m["image_file"]).as_posix().endswith("/" + image)
@@ -156,7 +166,24 @@ print("      example qwen prompt:", p_run.prompt_for(all_records[0], "qwen"))
 rng = random.Random(0)
 
 
+def synthetic_point_answer(rec):
+    """Point answers: labelled JSON points, bare points, or nothing."""
+    w, h = rng.uniform(300, 1500), rng.uniform(300, 1500)
+    label = rec["categories"][0]
+    pts = [[rng.randint(0, 1000), rng.randint(0, 1000)] for _ in range(rng.randint(0, 6))]
+    shapes = [
+        json.dumps([{"point_2d": p, "label": label} for p in pts]),
+        "\n".join(f"[{p[0]}, {p[1]}]" for p in pts),
+        "<think>looking</think>" + "; ".join(f"({p[0]}, {p[1]})" for p in pts),
+        "I cannot find it.",
+        "",
+    ]
+    return rng.choice(shapes), w, h
+
+
 def synthetic_answer(rec):
+    if rec["benchmark_protocol"] == "point":
+        return synthetic_point_answer(rec)
     boxes = [(label, b) for label, bs in rec["gt"].items() for b in bs]
     if len(boxes) != 1:
         return synthetic_multi_answer(rec, boxes)
@@ -298,7 +325,7 @@ for b in BENCHMARKS.values():
         for r in outputs["plugin"]
         if r["benchmark_dataset"] == ds and r["benchmark_protocol"] == b.protocol
     ]
-    od = tmp / f"orig_scores_{ds}"
+    od = tmp / f"orig_scores_{b.protocol}_{ds}"
     od.mkdir()
     o_metrics = orig_score.score_group(
         [dict(r) for r in rows], Path(os.environ["EVAL_DATA"]), od, orig_scorer
@@ -308,7 +335,7 @@ for b in BENCHMARKS.values():
         "metrics": o_metrics,
         "diagnostics": orig_score.diagnostics(rows),
     }
-    pd = tmp / f"plugin_scores_{ds}"
+    pd = tmp / f"plugin_scores_{b.protocol}_{ds}"
     pd.mkdir()
     (group,) = p_metrics.score([dict(r) for r in rows], pd)["datasets"].values()
     p = {
@@ -317,7 +344,7 @@ for b in BENCHMARKS.values():
         "diagnostics": group["diagnostics"],
     }
     check(
-        f"E scores identical ({ds})",
+        f"E scores identical ({b.protocol}/{ds})",
         o == p,
         f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}",
     )

@@ -8,9 +8,9 @@ The function bodies are copied from the source repository (see
 - ``IOU_SWEEP``, ``om_summary`` (``_om_summary``) and the Rex-Omni branch of
   ``score``: ``evals_localization/eval.py``
 
-``score_group`` follows ``evaluator/score.py::score_group`` for the box
-protocol on datasets that are not scored with FastEvaluate (COCO and LVIS
-boxes are, and are not wired in this suite yet).
+``score_group`` follows ``evaluator/score.py::score_group`` for the GUI and
+point protocols and for the box protocol on datasets that are not scored with
+FastEvaluate (COCO and LVIS boxes are, and are not wired in this suite yet).
 """
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ def score_group(rows, output_dir: Path):
         raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
     if protocol == "gui":
         return gui_accuracy(rows)
-    if protocol != "box":
+    if protocol not in ("box", "point"):
         raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
     path = output_dir / f"{protocol}__{dataset}.answer.jsonl"
     _write_jsonl(path, rows)
