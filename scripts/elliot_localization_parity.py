@@ -21,10 +21,12 @@ Checks, on every query of every benchmark in ``benchmarks.py``:
   E. scoring: identical scores.json numbers (Rex F1 sweep + Acc@IoU0.5 + diagnostics)
 """
 
+import atexit
 import importlib
 import json
 import os
 import random
+import shutil
 import sys
 import tempfile
 import types
@@ -35,7 +37,13 @@ LOC = Path(sys.argv[1]).resolve()
 DATA = Path(sys.argv[2]).resolve()
 
 # ---------------------------------------------------------------- original code
-os.environ["EVAL_DATA"] = tempfile.mkdtemp()  # paths.py wants an existing EvalData dir
+# Every temporary folder lives under one root that is removed on exit (the
+# inference-loop check alone writes several hundred MB).
+TMP_ROOT = Path(tempfile.mkdtemp(prefix="elliot_loc_parity_"))
+atexit.register(shutil.rmtree, TMP_ROOT, ignore_errors=True)
+os.environ["EVAL_DATA"] = tempfile.mkdtemp(
+    dir=TMP_ROOT
+)  # paths.py wants an existing EvalData dir
 sys.modules["fastevaluate"] = types.ModuleType(
     "fastevaluate"
 )  # C++ ext, unused on this path
@@ -282,7 +290,7 @@ sys.modules["fake_plugin_adapter"] = fake_adapter_module(p_parse._parse)
 orig_run.ADAPTER_MODULES["fake"] = "fake_orig_adapter"
 p_run.ADAPTER_MODULES["fake"] = "fake_plugin_adapter"
 
-tmp = Path(tempfile.mkdtemp())
+tmp = Path(tempfile.mkdtemp(dir=TMP_ROOT))
 config = {"name": "fake-qwen", "family": "qwen"}
 outputs = {}
 for side, module in (("orig", orig_run), ("plugin", p_run)):
