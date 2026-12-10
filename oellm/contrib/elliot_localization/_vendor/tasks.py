@@ -1,158 +1,40 @@
-# The Rex-Omni prompt templates in this file come from
-# https://github.com/IDEA-Research/Rex-Omni.
-# Rex-Omni is licensed under the IDEA License 1.0, Copyright (c) IDEA. All Rights Reserved.
-# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.
+"""Builds the prompt for one question.
 
-"""Multi-model task/prompt registry. Structure from rex_omni/tasks.py; "rex-omni"
-templates are verbatim (typos included). qwen = 0-1000 ints, elliot = 0-1 decimals."""
-import json
-from enum import Enum
+Three things decide it, each in its own place:
+
+    kinds/          how each kind of question (detection, referring, pointing,
+                    OCR, GUI, ...) is asked, parsed and scored: one file each
+    prompts/        how each model is asked: one file per prompt family, with its
+                    wording for every task type and its coordinate convention
+    benchmarks/     what each benchmark is: one file each, with its task type,
+                    scoring, and anything it does differently
+
+This module only puts them together and appends the output format.
+"""
+from . import benchmarks
+from . import kinds
+from . import output_formats
+from . import prompts
+from .prompts import FAMILIES
+from .prompts.elliot_loc import MIXED_SPECIAL_XYXY_GROUPED, NATIVE_XYXY_GROUPED
+from .task_types import TaskType
+
+COORD = {name: family.COORD for name, family in FAMILIES.items()}
+MODEL_FAMILIES = tuple(FAMILIES)
+# Families whose wording says nothing about the answer's format, so a spec
+# output format (output_formats.py) can be appended without contradicting it.
+FORMAT_NEUTRAL_FAMILIES = tuple(name for name, family in FAMILIES.items()
+                                if family.FORMAT_NEUTRAL)
+LOCALIZATION_PROTOCOL_ID = "localization-v5-cardinality-neutral-trained-contract"
 
 
-class TaskType(Enum):
-    DETECTION = "detection"
-    REFERRING = "referring"
-    POINTING = "pointing"
-    VISUAL_PROMPTING = "visual_prompting"
-    KEYPOINT = "keypoint"
-    OCR_BOX = "ocr_box"
-    OCR_POLYGON = "ocr_polygon"
-    GUI_DETECTION = "gui_grounding"
-    GUI_POINTING = "gui_pointing"
-
-
-COORD = {
-    "rex-omni": {"style": "special_tokens_0_999", "scale": None, "range_text": None},
-    "qwen":     {"style": "int_0_1000", "scale": 1000.0, "range_text": "integers from 0 to 1000"},
-    "elliot":   {"style": "decimal_0_1", "scale": 1.0, "range_text": "decimal values from 0 to 1"},
-    "elliot-loc": {"style": "int_0_1000", "scale": 1000.0,
-                   "range_text": "integers from 0 to 1000"},
-}
-MODEL_FAMILIES = tuple(COORD)
-
-# validated referring recipe: grounding-comparison "short" (100% parse; used in full runs)
-_REFER = 'Locate "{expression}". Return only [x1, y1, x2, y2] with coordinates in {range_text}.'
-_QE_DETECT = ("Detect every instance of the following categories: {categories}. Output one line "
-              "per instance in the format label: [x1, y1, x2, y2], with coordinates as {range_text}.")
-# qwen's TRAINED grounding format. Measured on 25 COCO samples (2026-07-31): 164/165 boxes
-# carry a label vs 0/160 with _QE_DETECT, same box count and same localization quality
-# (mean best-IoU 0.632 vs 0.644); coords stay 0-1000 (IoU 0.63 vs 0.03 for resized-pixel).
-_QWEN_DETECT = ('Locate every instance of the following categories: {categories}. Output the '
-                'coordinates in JSON format, with "bbox_2d" and "label" for each instance.')
-_QE_POINT = "Point to each {categories}. Output one [x, y] point per instance, with coordinates as {range_text}."
-
-# per task: templates per family + output format; eval_override = wording the model's
-# own eval pipeline sends where it differs (that wording made the published numbers)
-TASKS = {
-    TaskType.DETECTION: {
-        "output": "boxes",
-        "templates": {
-            "rex-omni": "Detect {categories}. Output the bounding box coordinates in [x0, y0, x1, y1] format.",
-            # elliot was never SFT'd on a grounding format -> keep the explicit instruction
-            "qwen": _QWEN_DETECT, "elliot": _QE_DETECT,
-            "elliot-loc": ("Locate every {categories} in the image. Output a separate tight box "
-                           "for each matching instance; do not merge instances."),
-        },
-    },
-    TaskType.REFERRING: {
-        "output": "boxes",
-        "templates": {
-            # rex referring = their detection template with the expression as category
-            "rex-omni": "Detect {expression}. Output the bounding box coordinates in [x0, y0, x1, y1] format.",
-            "qwen": _REFER, "elliot": _REFER,
-            "elliot-loc": "Locate every region matching the description: {expression}.",
-        },
-    },
-    TaskType.POINTING: {
-        # protocol: COCO/LVIS/VisDrone pointing queries ONE category at a time
-        "output": "points",
-        "templates": {"rex-omni": "Point to {categories}.", "qwen": _QE_POINT,
-                      "elliot": _QE_POINT,
-                      "elliot-loc": "Point to all targets matching the description: {categories}."},
-    },
-    TaskType.VISUAL_PROMPTING: {
-        "output": "boxes",
-        "templates": {
-            "rex-omni": ("Given reference boxes {visual_prompt} indicating one or more objects, "
-                         "find all similar objects in the image and output their bounding boxes."),
-            "qwen": ("Reference boxes {visual_prompt} mark example objects. Find all similar objects, "
-                     "one [x1, y1, x2, y2] box per instance, coordinates as {range_text}."),
-            "elliot": ("Reference boxes {visual_prompt} mark example objects. Find all similar objects, "
-                       "one [x1, y1, x2, y2] box per instance, coordinates as {range_text}."),
-        },
-    },
-    TaskType.KEYPOINT: {
-        "output": "keypoints",
-        "templates": {
-            "rex-omni": ("Can you detect each {categories} in the image using a [x0, y0, x1, y1] box format, "
-                         "and then provide the coordinates of its {keypoints} as [x0, y0]? "
-                         "Output the answer in JSON format."),
-            "qwen": ("Detect each {categories} with a [x0, y0, x1, y1] box and the coordinates of its "
-                     "{keypoints} as [x0, y0], all as {range_text}. Output JSON."),
-            "elliot": ("Detect each {categories} with a [x0, y0, x1, y1] box and the coordinates of its "
-                       "{keypoints} as [x0, y0], all as {range_text}. Output JSON."),
-        },
-    },
-    TaskType.OCR_BOX: {
-        # scoring matches predicted TRANSCRIPTIONS as labels (joint spotting+recognition)
-        "output": "boxes_with_text",
-        "templates": {
-            "rex-omni": "Detect all {categories} and recognize them.",
-            "qwen": ("Detect all {categories}. Output one line per instance as text: [x1, y1, x2, y2], "
-                     "text = transcription, coordinates as {range_text}."),
-            "elliot": ("Detect all {categories}. Output one line per instance as text: [x1, y1, x2, y2], "
-                       "text = transcription, coordinates as {range_text}."),
-        },
-        # rex tasks.py differs from their eval script; the eval wording made the published numbers
-        "eval_override": {"rex-omni": ("Can you detect all the {categories} in this image in box format "
-                                       "like [x0, y0, x1, y1] and then recognize them?")},
-    },
-    TaskType.OCR_POLYGON: {
-        "output": "polygons_with_text",
-        "templates": {
-            "rex-omni": ("Can you detect all {categories} in this image in polygon format like "
-                         "[x0, y0, x1, y1, x2, y2 ...] and then recognize them?"),
-            "qwen": ("Detect all {categories} in polygon format [x0, y0, x1, y1, x2, y2, ...] and "
-                     "recognize them. Coordinates as {range_text}."),
-            "elliot": ("Detect all {categories} in polygon format [x0, y0, x1, y1, x2, y2, ...] and "
-                       "recognize them. Coordinates as {range_text}."),
-        },
-    },
-    TaskType.GUI_DETECTION: {
-        "output": "boxes",
-        "templates": {
-            "rex-omni": 'Detect element "{expression}"" in the image.',   # doubled quote = THEIR typo
-            "qwen": _REFER, "elliot": _REFER,   # box is legal for sspro metric (center-in-GT-box)
-            "elliot-loc": "Locate every region matching the description: {expression}.",
-        },
-    },
-    TaskType.GUI_POINTING: {
-        "output": "points",
-        "templates": {
-            "rex-omni": 'Point to element "{expression}".',   # published sspro anchor: Avg 36.8
-            "qwen": 'Point to the element described by: "{expression}". Output one [x, y] point as {range_text}.',
-            "elliot": 'Point to the element described by: "{expression}". Output one [x, y] point as {range_text}.',
-        },
-    },
-}
-
-# dataset -> task, listed EXPLICITLY: unknown names raise, no silent detection fallback
-DATASET_TASKS = {
-    "COCO": TaskType.DETECTION, "LVIS": TaskType.DETECTION, "LVIS_fullval": TaskType.DETECTION,
-    "Dense200": TaskType.DETECTION, "VisDrone": TaskType.DETECTION, "DocLayNet": TaskType.DETECTION,
-    # M6Doc: jsonl task_name says referring (scored label-agnostic) but the prompt is plain detection
-    "M6Doc": TaskType.DETECTION,
-    "TotalText": TaskType.OCR_BOX, "SROIE": TaskType.OCR_BOX,
-    "IC15": TaskType.OCR_BOX, "HierText": TaskType.OCR_BOX,
-    "HumanRef": TaskType.REFERRING, "RefCOCOg": TaskType.REFERRING,
-    "RefCOCOg_val": TaskType.REFERRING, "RefCOCOg_test": TaskType.REFERRING,
-    "sspro": TaskType.GUI_POINTING, "screenspot_v2": TaskType.GUI_POINTING,
-    "FSCD_test": TaskType.VISUAL_PROMPTING,
-    "ap10k": TaskType.KEYPOINT,
-}
-OCR_DATASETS = {d for d, t in DATASET_TASKS.items() if t is TaskType.OCR_BOX}
-REFERRING_DATASETS = {d for d, t in DATASET_TASKS.items() if t is TaskType.REFERRING}
-PER_CATEGORY_POINTING = {"COCO", "LVIS", "LVIS_fullval", "VisDrone"}  # one query PER category
+def _dataset_task(dataset):
+    """The task type a benchmark gives rows that do not say theirs (benchmarks/);
+    unknown names raise, no silent detection fallback."""
+    benchmark = benchmarks.BENCHMARKS.get(dataset)
+    if benchmark is None or benchmark.task is None:
+        raise KeyError(dataset)
+    return benchmark.task
 
 
 def task_for_entry(entry):
@@ -167,33 +49,7 @@ def task_for_entry(entry):
         return TaskType.KEYPOINT
     if "visual_prompt" in entry:
         return TaskType.VISUAL_PROMPTING
-    return DATASET_TASKS[entry["dataset_name"]]
-
-
-def build_prompt(task, model, categories=None, expression=None, keypoints=None,
-                 visual_prompt=None, eval_protocol=False):
-    cfg = TASKS[task]
-    template = cfg["templates"][model]
-    if eval_protocol:
-        template = cfg.get("eval_override", {}).get(model, template)
-    cats = ", ".join(categories) if isinstance(categories, (list, tuple)) else categories
-    values = {
-        "categories": cats,
-        "expression": expression if expression is not None else cats,
-        "range_text": COORD[model]["range_text"],
-        "keypoints": ", ".join(keypoints) if keypoints else None,
-        "visual_prompt": visual_prompt,
-    }
-    needed = {k: v for k, v in values.items() if "{" + k + "}" in template}
-    missing = [k for k, v in needed.items() if v is None]
-    if missing:
-        raise ValueError(f"{task.value}/{model}: missing template values {missing}")
-    return template.format(**needed)
-
-
-MIXED_SPECIAL_XYXY_GROUPED = "mixed_special_xyxy_grouped_all_instances_v2"
-NATIVE_XYXY_GROUPED = "native_xyxy_grouped_all_instances_v1"
-LOCALIZATION_PROTOCOL_ID = "localization-v5-cardinality-neutral-trained-contract"
+    return _dataset_task(entry["dataset_name"])
 
 
 def task_for_model_entry(entry, model):
@@ -208,84 +64,44 @@ def task_for_model_entry(entry, model):
     return task
 
 
+def build_prompt(task, model, categories=None, expression=None, keypoints=None,
+                 visual_prompt=None, eval_protocol=False):
+    """A family's wording for one task type, filled in (prompts.fill)."""
+    return prompts.fill(task, model, categories=categories, expression=expression,
+                        keypoints=keypoints, visual_prompt=visual_prompt,
+                        eval_protocol=eval_protocol)
+
+
+def kind_of(entry, task):
+    """The row's kind of question: the one its benchmark names for the row's
+    protocol, else the one its task type belongs to (kinds/)."""
+    benchmark = benchmarks.benchmark_for(entry.get("dataset_name"))
+    declared = benchmark.protocol(entry.get("benchmark_protocol"))
+    return declared.kind if declared else kinds.kind_for(task)
+
+
+def _standard_question(entry, model, categories):
+    """The question in the family's wording, built by the row's kind of question."""
+    # Supplied-transcription OCR rows are asked as text items (kinds/ocr.py).
+    if entry.get("benchmark_family") == "ocr_localization":
+        return kinds.ocr.text_items_question(model, categories)
+    task = task_for_model_entry(entry, model)
+    return kind_of(entry, task).question(entry, model, categories, task)
+
+
 def _base_prompt_for_entry(entry, model):
     """Build task/model wording from prompt-safe record fields only."""
     spec = entry.get("evaluation") or {}
     categories = entry["categories"]
     categories = [categories] if isinstance(categories, str) else list(categories)
 
-    # RefSpatial supplies the benchmark question itself. Model-specific response
-    # wording still belongs here rather than in a metric module.
+    # RefSpatial supplies the benchmark question itself; the family adds its
+    # answer instruction.
     if spec.get("metric") == "refspatial_accuracy":
-        question = spec["question"].strip()
-        if model == "qwen":
-            return (question + '\nOutput the point coordinates in JSON format, with '
-                    '"point_2d" and "label". Use integers from 0 to 1000.')
-        return question
+        return FAMILIES[model].refspatial(spec["question"].strip())
 
-    # HumanRef is multi-person referring, unlike single-target RefCOCO/GUI.
-    # Preserve the prompts used by the completed Rex/Qwen baseline evaluations.
-    if entry.get("dataset_name") == "HumanRef" and entry.get("benchmark_protocol") != "point":
-        expression = categories[0]
-        if model == "rex-omni":
-            return (f'Detect all people matching "{expression}". Output a separate '
-                    'bounding box in [x0, y0, x1, y1] format for each person.')
-        if model == "qwen":
-            return (f'Locate all people matching "{expression}". Return a JSON list '
-                    'with bbox_2d and label for every matching person. Use coordinates '
-                    'from 0 to 1000 and the description as label.')
-
-    family = entry.get("benchmark_family")
-
-    # These are supplied-transcription localization queries, not generic OCR
-    # spotting prompts. Keep their exact benchmark contract in the task registry.
-    if family == "ocr_localization":
-        if model == "qwen":
-            items = json.dumps(categories, ensure_ascii=False)
-            return (f"Locate every instance of these text items: {items}. "
-                    'Return a JSON list with bbox_2d and label for each box. '
-                    'Use coordinates from 0 to 1000 and the exact text as label.')
-        if model == "rex-omni":
-            items = json.dumps(categories, ensure_ascii=False)
-            return (f"Detect these text items: {items}. "
-                    "Output the bounding box coordinates in [x0, y0, x1, y1] format.")
-        if len(categories) == 1:
-            return f"Locate the text item {json.dumps(categories[0], ensure_ascii=False)}."
-        items = "\n".join(
-            f"{index}. {json.dumps(text, ensure_ascii=False)}"
-            for index, text in enumerate(categories, 1)
-        )
-        return f"Locate each text item below:\n{items}"
-
-    task = task_for_model_entry(entry, model)
-    expression_tasks = (TaskType.REFERRING, TaskType.GUI_DETECTION, TaskType.GUI_POINTING)
-    kwargs = ({"expression": categories[0]} if task in expression_tasks
-              else {"categories": categories})
-    if task is TaskType.KEYPOINT:
-        kwargs["keypoints"] = entry.get("keypoint_names")
-    if task is TaskType.VISUAL_PROMPTING:
-        kwargs["visual_prompt"] = entry.get("visual_prompt")
-    return build_prompt(task, model, eval_protocol=(model == "rex-omni"), **kwargs)
-
-
-def _mixed_special_prompt(entry, prompt):
-    """Append the trained grouped contract without revealing answer cardinality."""
-    point = entry.get("benchmark_protocol") == "point"
-    if point:
-        instructions = (
-            "Return a separate point for ALL matching instances. "
-            "Group all points under their matching label; do not merge instances.\n"
-            "Return each point as [x,y]."
-        )
-    else:
-        instructions = (
-            "Return a separate tight box for ALL matching instances of every requested label. "
-            "Group ALL boxes for the same label in its coordinate list; "
-            "do not merge instances or limit the answer to one box per label.\n"
-            "Return each box as [x_min,y_min,x_max,y_max]."
-        )
-    return (prompt + "\n" + instructions
-            + "\nRespond only with the requested JSON-like structure grouped by label.")
+    benchmark = benchmarks.benchmark_for(entry.get("dataset_name"))
+    return benchmark.prompt(entry, model, lambda: _standard_question(entry, model, categories))
 
 
 def build_prompt_for_entry(entry, model, output_format=None):
@@ -295,15 +111,16 @@ def build_prompt_for_entry(entry, model, output_format=None):
     prompt = _base_prompt_for_entry(entry, model)
     if output_format in (None, "ref_box"):
         return prompt
-    if output_format == MIXED_SPECIAL_XYXY_GROUPED:
+    if output_format in (MIXED_SPECIAL_XYXY_GROUPED, NATIVE_XYXY_GROUPED):
         if model != "elliot-loc":
             raise ValueError(f"{output_format} is only defined for elliot-loc")
-        return _mixed_special_prompt(entry, prompt)
-    if output_format == NATIVE_XYXY_GROUPED:
-        if model != "elliot-loc":
-            raise ValueError(f"{output_format} is only defined for elliot-loc")
-        grouped = _mixed_special_prompt(entry, prompt)
-        grouped = grouped.replace("requested JSON-like structure", "requested valid JSON object")
-        return (grouped + "\nUse ordinary integer coordinates from 0 to 1000. "
-                "Each JSON key is a label and its value is a list of coordinate arrays.")
+        return FAMILIES[model].with_output_format(entry, prompt, output_format)
+    if output_formats.is_spec(output_format):
+        if model not in FORMAT_NEUTRAL_FAMILIES:
+            raise ValueError(
+                f"Spec output formats need a format-neutral prompt family "
+                f"{FORMAT_NEUTRAL_FAMILIES}; {model!r} already fixes its answer format")
+        fmt = output_formats.parse_format(output_format)
+        point = entry.get("benchmark_protocol") == "point"
+        return prompt + "\n" + output_formats.instructions(fmt, point)
     raise ValueError(f"Unknown output format: {output_format}")

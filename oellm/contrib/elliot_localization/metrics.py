@@ -18,77 +18,24 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-from collections import defaultdict
 from pathlib import Path
 
+from oellm.contrib.elliot_localization._vendor import scorers
+from oellm.contrib.elliot_localization._vendor.benchmarks import BENCHMARKS, benchmark_for
+from oellm.contrib.elliot_localization._vendor.kinds import gui, referring
+
 IOU_SWEEP = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
-FASTEVAL_DATASETS = {"COCO", "LVIS", "LVIS_fullval"}
+# Box scoring goes through FastEvaluate where the benchmark names official_ap.
+FASTEVAL_DATASETS = {
+    name
+    for name, benchmark in BENCHMARKS.items()
+    if benchmark.box
+    and any(isinstance(s, scorers.official_ap) for s in benchmark.box.scorers)
+}
 
-
-def gui_point(target):
-    """Convert a predicted point or box to one click point."""
-    if len(target) == 2:
-        return target
-    if len(target) == 4:
-        return [(target[0] + target[2]) / 2, (target[1] + target[3]) / 2]
-    raise ValueError(f"Unsupported GUI target with {len(target)} coordinates")
-
-
-def gui_accuracy(rows):
-    """Measure whether any predicted center falls inside the target UI box."""
-    correct = 0
-    by_type = defaultdict(lambda: [0, 0])
-    by_source = defaultdict(lambda: [0, 0])
-    for row in rows:
-        gt_box = next(iter(row["gt"].values()))[0]
-        x1, y1, x2, y2 = gt_box
-        targets = [target for values in row["predictions"].values() for target in values]
-        hit = any(
-            x1 <= gui_point(target)[0] <= x2 and y1 <= gui_point(target)[1] <= y2
-            for target in targets
-        )
-        correct += hit
-        data_type = row.get("data_type", "unknown") or "unknown"
-        data_source = row.get("data_source", "unknown") or "unknown"
-        by_type[data_type][0] += hit
-        by_type[data_type][1] += 1
-        by_source[data_source][0] += hit
-        by_source[data_source][1] += 1
-    return {
-        "accuracy": correct / len(rows),
-        "n": len(rows),
-        "by_type": {key: value[0] / value[1] for key, value in sorted(by_type.items())},
-        "by_source": {
-            key: value[0] / value[1] for key, value in sorted(by_source.items())
-        },
-    }
-
-
-def referring_accuracy(rows):
-    """First predicted box accuracy at IoU >= 0.5 for single-target referring."""
-    correct = 0
-    for row in rows:
-        targets = [box for boxes in row["gt"].values() for box in boxes]
-        if len(targets) != 1:
-            raise ValueError("Referring accuracy requires exactly one ground-truth box")
-        predictions = [box for boxes in row["predictions"].values() for box in boxes]
-        if not predictions or row["status"] == "error":
-            continue
-        a, b = predictions[0], targets[0]
-        # A point is not a box: keep this query in the denominator as a miss.
-        # Do not skip to a later prediction, since this metric uses the first.
-        if len(a) != 4:
-            continue
-        intersection = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(
-            0, min(a[3], b[3]) - max(a[1], b[1])
-        )
-        union = (
-            max(0, a[2] - a[0]) * max(0, a[3] - a[1])
-            + max(0, b[2] - b[0]) * max(0, b[3] - b[1])
-            - intersection
-        )
-        correct += union > 0 and intersection / union >= 0.5
-    return correct / len(rows)
+gui_point = gui.click
+gui_accuracy = gui.accuracy
+referring_accuracy = referring.accuracy
 
 
 def diagnostics(rows):
@@ -192,7 +139,8 @@ def score_group(rows, output_dir: Path):
         contextlib.redirect_stderr(io.StringIO()),
     ):
         metrics = rex_score(path)
-    if protocol == "box" and dataset.startswith("RefCOCO"):
+    box = benchmark_for(dataset).box
+    if box and scorers.accuracy_at_iou05 in box.scorers:
         metrics["Acc@IoU0.5"] = referring_accuracy(rows)
     return metrics
 

@@ -25,6 +25,7 @@ def _load_task_registry():
 
 
 TASK_REGISTRY = _load_task_registry()
+OUTPUT_FORMATS = TASK_REGISTRY.output_formats
 PROMPT_PROTOCOL = TASK_REGISTRY.LOCALIZATION_PROTOCOL_ID
 
 PROMPT_INPUT_FIELDS = {
@@ -49,6 +50,9 @@ def parse_args():
     parser.add_argument("--adapter", required=True)
     parser.add_argument("--adapter-config", type=Path)
     parser.add_argument("--prompt-family", default="elliot-loc")
+    parser.add_argument("--output-format", default=None,
+                        help="Spec output format, e.g. box=xywh,coords=unit,layout=grouped "
+                             "(evals_localization/output_formats.py). Default: the adapter's.")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=1024)
     parser.add_argument("--retry-max-new-tokens", type=int, default=0)
@@ -125,7 +129,7 @@ def load_adapter(name, config):
 
 def run_metadata(args, adapter):
     """Describe every setting that affects an output shard."""
-    return {
+    metadata = {
         "schema_version": SCHEMA_VERSION,
         "manifest": str(args.manifest.resolve()),
         "manifest_sha256": file_sha256(args.manifest),
@@ -140,6 +144,10 @@ def run_metadata(args, adapter):
         "num_shards": args.num_shards,
         "limit": args.limit,
     }
+    # Only recorded when set, so outputs made before the option resume unchanged.
+    if getattr(args, "output_format", None):
+        metadata["output_format"] = OUTPUT_FORMATS.parse_format(args.output_format).spec
+    return metadata
 
 
 def validate_metadata(output, metadata):
@@ -360,6 +368,39 @@ def retry_capped(adapter, records, prompts, outputs, retry_max_new_tokens, fail_
     return outputs
 
 
+def resolve_output_format(args, adapter):
+    """--output-format, else the adapter's own; the two may not disagree."""
+    requested = getattr(args, "output_format", None)
+    own = adapter.get("output_format")
+    if requested is None:
+        return own
+    if own not in (None, "ref_box"):
+        raise ValueError(f"--output-format {requested!r} conflicts with the adapter's "
+                         f"own output format {own!r}")
+    return OUTPUT_FORMATS.parse_format(requested).spec
+
+
+def decode_with_format(outputs, records, output_format):
+    """Re-read successful answers with a spec output format's decoder."""
+    from PIL import Image
+
+    fmt = OUTPUT_FORMATS.parse_format(output_format)
+    for output, record in zip(outputs, records):
+        if output["status"] != "ok":
+            continue
+        with Image.open(record["image_file"]) as image:
+            width, height = image.size
+        categories = record.get("categories") or [""]
+        fallback = categories[0] if isinstance(categories, list) else str(categories)
+        predictions = validate_predictions(OUTPUT_FORMATS.decode(
+            output["raw_response"], fmt, width, height,
+            record.get("benchmark_protocol") == "point", fallback))
+        output["predictions"] = predictions
+        output["extracted_predictions"] = predictions
+        output["output_format"] = fmt.spec
+    return outputs
+
+
 def run(args):
     """Evaluate the assigned records with resumable JSONL output."""
     records = read_jsonl(args.manifest)
@@ -380,7 +421,7 @@ def run(args):
     with args.output.open("a", encoding="utf-8") as handle:
         for start in range(0, len(pending), args.batch_size):
             batch = pending[start:start + args.batch_size]
-            output_format = adapter.get("output_format")
+            output_format = resolve_output_format(args, adapter)
             prompts = [prompt_for(record, args.prompt_family, output_format)
                        for record in batch]
             outputs = run_batch(
@@ -391,6 +432,8 @@ def run(args):
                 adapter, batch, prompts, outputs, args.retry_max_new_tokens,
                 args.fail_fast, prompt_protocol,
             )
+            if OUTPUT_FORMATS.is_spec(output_format):
+                outputs = decode_with_format(outputs, batch, output_format)
             for output in outputs:
                 handle.write(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
                 written += 1

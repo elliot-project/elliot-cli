@@ -1,6 +1,9 @@
 """Shared localization prompts and parsers; no model loading or runtime patches."""
 
 import re
+
+from . import benchmarks
+from . import prompts
 from . import tasks as T
 
 
@@ -9,12 +12,7 @@ def _task_for(entry, family):
     elements; asking qwen/elliot for a point gets worse results than asking for a box, and
     the sspro scorer accepts either (it tests whether a predicted box's CENTER lands in
     the GT box), so they answer the box form of the same question."""
-    protocol = entry.get("benchmark_protocol")
-    task = (T.TaskType.POINTING if protocol == "point" else
-            T.TaskType.GUI_POINTING if protocol == "gui" else T.task_for_entry(entry))
-    if task is T.TaskType.GUI_POINTING and family != "rex-omni":
-        task = T.TaskType.GUI_DETECTION
-    return task
+    return T.task_for_model_entry(entry, family)
 
 
 def _question(family):
@@ -104,33 +102,43 @@ def extract_points(text, scale, w, h):
     return pts
 
 
-# tasks whose answer is ONE box: keep the validated single-box recipe (extra boxes would
-# only cost precision -- referring/GUI ask for a single region)
-_SINGLE_BOX = (T.TaskType.REFERRING, T.TaskType.GUI_DETECTION)
-
-
-def _parse(raw, entry, family, w, h, coordinate_size=None):
-    """Raw model text -> {label: [box|point, ...]} in absolute pixels, the schema the
-    scorers read. Boxes the model left unlabeled fall back to the sample's first category
-    (elliot never labels; qwen labels via its JSON format)."""
-    task = _task_for(entry, family)
-    label = entry["categories"][0] if isinstance(entry["categories"], list) else str(entry["categories"])
-    scale = coordinate_size if coordinate_size is not None else T.COORD[family]["scale"]
-    if family == "elliot-loc":
-        preds = {}
-        for reference, boxes in extract_spatial_boxes(raw):
-            preds.setdefault(reference, []).extend(
-                normalize_box(box, scale, w, h) for box in boxes)
-        return preds
-    if T.TASKS[task]["output"] == "points":
-        pts = extract_points(raw, scale, w, h)
-        return {label: pts} if pts else {}
-    if task in _SINGLE_BOX and not (entry["dataset_name"] == "HumanRef"
-                                        and entry.get("benchmark_protocol") == "box"):
-        vals = extract_numbers(raw)
-        return {label: [normalize_box(vals, scale, w, h)]} if vals else {}
-    preds = {}                                   # detection/OCR: every instance the model listed
+def labeled_boxes(raw, label, scale, w, h):
+    """Every box in the answer, under its own label or else the question's."""
+    preds = {}
     for lab, vals in extract_labeled_boxes(raw):
         preds.setdefault(lab or label, []).append(normalize_box(vals, scale, w, h))
     return preds
 
+
+def first_box(raw, label, scale, w, h):
+    """The first box in the answer, under the question's label."""
+    vals = extract_numbers(raw)
+    return {label: [normalize_box(vals, scale, w, h)]} if vals else {}
+
+
+def labeled_points(raw, label, scale, w, h):
+    """Every [x, y] point in the answer, under the question's label."""
+    pts = extract_points(raw, scale, w, h)
+    return {label: pts} if pts else {}
+
+
+def _parse(raw, entry, family, w, h, coordinate_size=None):
+    """Raw model text -> {label: [box|point, ...]} in absolute pixels, the schema the
+    scorers read. The row's benchmark (benchmarks/) may parse its own way; the
+    shared parser is _standard_parse."""
+    benchmark = benchmarks.benchmark_for(entry.get("dataset_name"))
+    return benchmark.parse(raw, entry, family, lambda: _standard_parse(
+        raw, entry, family, w, h, coordinate_size))
+
+
+def _standard_parse(raw, entry, family, w, h, coordinate_size):
+    """A family that answers in its own notation parses it (prompts/); otherwise
+    the kind of question does (kinds/). Boxes the model left unlabeled fall back to
+    the sample's first category (elliot never labels; qwen labels via its JSON format)."""
+    task = _task_for(entry, family)
+    label = entry["categories"][0] if isinstance(entry["categories"], list) else str(entry["categories"])
+    scale = coordinate_size if coordinate_size is not None else T.COORD[family]["scale"]
+    family_parser = prompts.FAMILIES[family].parse_answer
+    if family_parser is not None:
+        return family_parser(raw, scale, w, h)
+    return T.kind_of(entry, task).parse(raw, entry, task, label, scale, w, h)
