@@ -1031,7 +1031,7 @@ class TestVlmBackend:
     def test_decode_image(self, vlm):
         import io
 
-        from PIL import Image
+        Image = pytest.importorskip("PIL.Image")  # Pillow is not a core dependency
 
         buf = io.BytesIO()
         Image.new("L", (4, 4)).save(buf, format="PNG")
