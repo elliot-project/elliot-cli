@@ -9,6 +9,7 @@ a checkout of the original repository is described in the suite README.
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -32,19 +33,16 @@ def _referring_record(expression="the red car", **extra):
     }
 
 
+def _vendor_sources():
+    from oellm.contrib.elliot_localization import _vendor
+
+    return _vendor.SOURCES
+
+
 class TestVendoredCode:
     """Each copied file is its source byte-for-byte, except the listed import lines."""
 
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "tasks.py",
-            "localization_parsing.py",
-            "other_metric.py",
-            "run.py",
-            "baseline_vllm.py",
-        ],
-    )
+    @pytest.mark.parametrize("name", sorted(_vendor_sources()))
     def test_matches_source_hash(self, name):
         from oellm.contrib.elliot_localization import _vendor
 
@@ -67,12 +65,25 @@ class TestVendoredCode:
     def test_every_vendored_file_is_listed(self):
         from oellm.contrib.elliot_localization import _vendor
 
+        folder = Path(_vendor.__file__).parent
         on_disk = {
-            p.name
-            for p in Path(_vendor.__file__).parent.glob("*.py")
-            if p.name != "__init__.py"
+            p.relative_to(folder).as_posix()
+            for p in folder.rglob("*.py")
+            if p != folder / "__init__.py"
         }
         assert on_disk == set(_vendor.SOURCES)
+
+    def test_every_vendored_module_imports_first(self):
+        """The copies import each other as a package, whichever is loaded first."""
+        for name in sorted(_vendor_sources()):
+            if name in ("run.py", "baseline_vllm.py", "other_metric.py"):
+                continue  # need the GPU/scoring dependencies
+            module = name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+            code = f"import oellm.contrib.elliot_localization._vendor.{module}"
+            result = subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, text=True
+            )
+            assert result.returncode == 0, (name, result.stderr)
 
 
 class TestSuiteWiring:

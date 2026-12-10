@@ -145,16 +145,26 @@ batch size give the same answers; a different batch size can change a few.
 
 `_vendor/` holds the evaluator's files, byte-identical except for the
 substitutions listed in `_vendor/__init__.py` (import lines, and the unused
-Rex-Omni path of `baseline_vllm.py`): `tasks.py` (prompts), `localization_parsing.py` (parser), `run.py`
-(inference loop: batching, retries, per-sample errors, resume),
-`baseline_vllm.py` (vLLM adapter) and Rex-Omni's `other_metric.py` (scorer).
-`tests/test_elliot_localization.py` checks each against its source SHA-256.
+Rex-Omni path of `baseline_vllm.py`). `tests/test_elliot_localization.py`
+checks each against its source SHA-256. Where each part of a benchmark lives:
+
+| Part | File |
+|---|---|
+| How a kind of question (detection, referring, pointing, OCR, GUI) is asked, how its answer is read, its own scorer | `_vendor/kinds/<kind>.py` |
+| How each prompt family (`qwen`, `rex-omni`, `elliot`, `elliot-loc`) is worded, and its coordinates | `_vendor/prompts/<family>.py` |
+| Which kind and which scorers a benchmark uses for its boxes, points or GUI clicks | `_vendor/benchmarks/<benchmark>.py` |
+| The scorers those name (`rex_f1`, `official_ap`, `accuracy_at_iou05`, `gui_hit_rate`) | `_vendor/scorers.py` |
+| Putting kind, wording and output format together into the prompt | `_vendor/tasks.py` |
+| Inference loop: batching, retries, per-sample errors, resume | `_vendor/run.py` |
+| vLLM adapter | `_vendor/baseline_vllm.py` |
+| Rex-Omni's scorer | `_vendor/other_metric.py` |
+| Where each benchmark's data comes from and how rows are built | `benchmarks.py`, `data.py` (this suite) |
 
 Rex-Omni code (`other_metric.py` and the Rex-Omni prompt templates in
-`tasks.py`) is under the [IDEA License 1.0](_vendor/LICENSE-Rex-Omni), which
-permits non-commercial research use only; both files start with its notice.
-`metrics.py` copies the few scoring functions that live in the evaluator's
-command-line scripts.
+`prompts/rex_omni.py`) is under the [IDEA License 1.0](_vendor/LICENSE-Rex-Omni),
+which permits non-commercial research use only; both files start with its
+notice. `metrics.py` uses the vendored referring and GUI scorers and copies the
+few scoring functions that live in the evaluator's command-line scripts.
 
 `scripts/elliot_localization_parity.py` compares the suite with a checkout of
 the evaluator on every query of every benchmark (30,480), without a GPU:

@@ -3,9 +3,10 @@
 Each benchmark names a pinned Hugging Face dataset (``repo`` at
 ``revision``), the files to download from it, the archive holding its images
 (if any) and the ``builder`` in ``data.py`` that turns its annotations into
-the evaluator's records. The prompt is chosen by the vendored ``tasks.py``
-from ``dataset`` and the model's prompt family, and the scorer by
-``protocol`` in ``metrics.py``.
+the evaluator's records. How the questions are asked, read and scored is
+the vendored evaluator's (``_vendor/benchmarks/``, ``_vendor/kinds/``,
+``_vendor/prompts/``), chosen from ``dataset``, ``protocol`` and the model's
+prompt family.
 
 Adding a benchmark with an existing source layout and protocol is one more
 entry here.
