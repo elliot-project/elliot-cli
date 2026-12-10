@@ -106,9 +106,17 @@ def extract_once(archive: Path, dest: Path) -> None:
 
 
 def _rex_box_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:
-    """Rex-Omni ``_annotations/box_eval/<dataset>.jsonl``: one row per query."""
+    """Rex-Omni ``_annotations/box_eval/<dataset>.jsonl``: one row per query.
+
+    Rows that carry ``row_dataset`` (LVIS rows say ``LVIS_fullval``) are named
+    after the file, as the evaluator's ``normalize_record`` names them."""
     with (source_dir / benchmark.annotations).open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
+        rows = [json.loads(line) for line in handle if line.strip()]
+    if benchmark.row_dataset:
+        for row in rows:
+            if row.get("dataset_name") == benchmark.row_dataset:
+                row["dataset_name"] = benchmark.dataset
+    return rows
 
 
 def _rex_point_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:

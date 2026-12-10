@@ -2,7 +2,7 @@
 # at 6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e,
 # evaluation/metrics/other_metric.py.
 # Rex-Omni is licensed under the IDEA License 1.0, Copyright (c) IDEA. All Rights Reserved.
-# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.
+# Non-commercial research use only; see LICENSE-Rex-Omni in the _vendor directory.
 
 import argparse
 import json

@@ -167,7 +167,10 @@ def run(
             workdir=workdir,
             env=env,
         )
-        scores = metrics.score(rows, workdir)
+        official_gt = metrics.official_gt_path(
+            benchmark.dataset, benchmark.protocol, (image_root, source_dir)
+        )
+        scores = metrics.score(rows, workdir, official_gt)
         (workdir / "scores.json").write_text(
             json.dumps(scores, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )

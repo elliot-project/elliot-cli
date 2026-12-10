@@ -4,7 +4,7 @@ The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** seven box-protocol, four OCR, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
+**Wired so far:** nine box-protocol (COCO and LVIS among them), four OCR, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
 
 | Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
@@ -15,6 +15,8 @@ scorer, copied in unchanged.
 | `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
 | `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
 | `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+| `loc_box_coco` | COCO val2017, detection (official COCO AP by FastEvaluate) | 4,952 | `F1@mean` |
+| `loc_box_lvis` | LVIS v1 val, detection (official LVIS AP by FastEvaluate) | 19,626 | `F1@mean` |
 | `loc_ocr_totaltext` | TotalText, a box per supplied word | 363 | `F1@mean` |
 | `loc_ocr_sroie` | SROIE, a box per supplied text line | 1,815 | `F1@mean` |
 | `loc_ocr_ic15` | IC15, a box per supplied word | 513 | `F1@mean` |
@@ -30,8 +32,15 @@ scorer, copied in unchanged.
 | `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
 
 Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
-(val + test), `localization-ocr`, `localization-point`, `localization-gui` and `localization`
+(val + test), `localization-coco-lvis`, `localization-ocr`, `localization-point`, `localization-gui` and `localization`
 (every task).
+
+COCO and LVIS boxes are scored as the evaluator scores them: Rex-Omni's
+FastEvaluate (C++, vendored in `_vendor/fastevaluate/`) computes the official
+COCO/LVIS evaluation against the official ground truth, and Rex-Omni's
+summary turns it into F1. `fastevaluate.py` compiles it on first use into a
+cache (`$ELLIOT_LOC_FASTEVAL_DIR`, else under `$HF_HOME`), which needs a C++
+compiler, the Python headers and setuptools.
 
 OCR queries supply the transcriptions and ask for their boxes, at most ten
 per query, as the evaluator's full-suite manifest builder splits them; the
@@ -48,8 +57,12 @@ The venv needs vLLM and the scorer's dependencies. The suite does not install
 them, as with the other contrib suites:
 
 ```bash
-uv pip install "vllm>=0.24,<0.25" transformers pillow numpy pycocotools shapely tqdm
+uv pip install "vllm==0.24.0" "transformers==5.12.1" "pillow==12.3.0" numpy pycocotools shapely tqdm setuptools
 ```
+
+These are the versions of the evaluator's reference runs (with torch 2.11.0,
+which vLLM 0.24.0 pins). Newer transformers releases fail at vLLM's start-up
+("Found 1 <|image_pad|> tokens in the text but no images were passed").
 
 ```bash
 oellm-eval schedule \
