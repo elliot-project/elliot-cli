@@ -115,7 +115,11 @@ def run(
         raise ValueError(f"{task} is zero-shot only, got n_shot={n_shot}")
 
     from oellm.contrib.elliot_localization import metrics
-    from oellm.contrib.elliot_localization.adapter import RECIPES, recipe_config
+    from oellm.contrib.elliot_localization.adapter import (
+        RECIPES,
+        check_plugin,
+        recipe_config,
+    )
     from oellm.contrib.elliot_localization.data import build_records, resolve_evaldata
     from oellm.contrib.elliot_localization.runner import (
         read_settings,
@@ -126,6 +130,7 @@ def run(
     recipe = model_flags or detect_model_flags(model_path)
     if recipe not in RECIPES:
         raise ValueError(f"Unknown recipe {recipe!r}. Known recipes: {sorted(RECIPES)}")
+    check_plugin(recipe)
     settings = read_settings(env)
 
     source_dir, image_root = resolve_evaldata(benchmark, env)

@@ -167,6 +167,27 @@ time and passed on as `elliot_localization:<recipe>`.
 | Recipe | Matched names | Prompt family | Settings from |
 |---|---|---|---|
 | `qwen35` | `qwen3.5`, `qwen3_5` | `qwen` (0-1000 integers) | `evaluator/configs/baselines/qwen35_vllm.json` |
+| `elliot` | `elliot` and `sft` | `elliot` (plain text, decimal 0-1) | `evaluator/configs/current/elliot_vllm.json` with `family: "elliot"`, no `output_format` |
+
+`elliot` runs Elliot SFT checkpoints, which answer in plain text with decimal
+0-1 coordinates, through the evaluator's Elliot vLLM adapter
+(`_vendor/elliot_vllm_adapter.py`). vLLM loads the Elliot architecture from a
+model plugin, vendored as its own package in `_vendor/elliot_vllm_plugin`;
+install it once into the evaluation environment:
+
+```bash
+uv pip install oellm/contrib/elliot_localization/_vendor/elliot_vllm_plugin qwen-vl-utils
+```
+
+A run without it stops before loading any data. Name matching picks `elliot`
+for paths containing both `elliot` and `sft`. Checkpoints trained on the
+0-1000 / coordinate-token formats answer differently and need another recipe;
+for a checkpoint whose path is ambiguous, name the recipe in a jobs CSV.
+
+On H100 nodes whose CUDA headers are not readable (vLLM cannot JIT-build
+FlashInfer kernels there), set `VLLM_USE_FLASHINFER_SAMPLER=0` and use vLLM's
+Triton GDN prefill kernel (`gdn_prefill_backend: triton`, the A100 default).
+Greedy decoding gives the same answers with either sampler.
 
 An unknown model is refused at schedule time. For a checkpoint whose path
 does not name the model, put the recipe in a jobs CSV:

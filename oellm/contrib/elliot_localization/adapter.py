@@ -16,8 +16,9 @@ from __future__ import annotations
 from pathlib import Path
 
 # Settings copied from the evaluator's reviewed configs
-# (``evaluator/configs/baselines/qwen35_vllm.json``); ``model_path`` and
-# ``name`` are filled in per run.
+# (``evaluator/configs/baselines/qwen35_vllm.json``,
+# ``evaluator/configs/current/elliot_vllm.json``); ``model_path`` and ``name``
+# are filled in per run.
 RECIPES: dict[str, dict] = {
     "qwen35": {
         "adapter": "baseline_vllm",
@@ -32,7 +33,41 @@ RECIPES: dict[str, dict] = {
             "max_model_len": 32768,
         },
     },
+    # Elliot checkpoints that answer in plain text with decimal 0-1 coordinates
+    # (the SFT checkpoints): the Elliot vLLM adapter with family "elliot".
+    # Needs the Elliot vLLM plugin installed (README, "Models: recipes").
+    "elliot": {
+        "adapter": "elliot_vllm",
+        "prompt_family": "elliot",
+        "config": {
+            "family": "elliot",
+            "max_model_len": 16384,
+            "max_num_seqs": 16,
+            "tensor_parallel_size": 1,
+            "gpu_memory_utilization": 0.8,
+            "enforce_eager": False,
+            "repetition_penalty": 1.05,
+            "max_pixels": 4194304,
+            "min_pixels": 65536,
+        },
+    },
 }
+
+PLUGIN_DIR = Path(__file__).parent / "_vendor" / "elliot_vllm_plugin"
+
+
+def check_plugin(recipe: str) -> None:
+    """Refuse an ``elliot`` run before loading data when vLLM cannot find the
+    Elliot model plugin (it is registered through an entry point)."""
+    if RECIPES[recipe]["adapter"] != "elliot_vllm":
+        return
+    from importlib.metadata import entry_points
+
+    if not any(ep.name == "elliot" for ep in entry_points(group="vllm.general_plugins")):
+        raise RuntimeError(
+            "The elliot recipe needs the Elliot vLLM plugin in the evaluation "
+            f"environment: uv pip install {PLUGIN_DIR} qwen-vl-utils"
+        )
 
 
 def recipe_config(
@@ -72,6 +107,8 @@ class LocalizationModelAdapter:
         name = Path(self._path).name.lower()
         if "qwen3.5" in name or "qwen3_5" in name:
             return "qwen35"
+        if "elliot" in name and "sft" in name:
+            return "elliot"
         raise ValueError(
             f"elliot_localization has no recipe for {self._path!r}. Known recipes: "
             f"{sorted(RECIPES)}. Name the recipe explicitly in a jobs CSV "

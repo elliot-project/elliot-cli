@@ -16,7 +16,7 @@ so any other change fails the tests. The directory is excluded from ruff in
 ``pyproject.toml`` for the same reason.
 
 Rex-Omni's own evaluation code is copied verbatim from IDEA-Research/Rex-Omni at
-``046fa4661c8f3f1b12cbb4e5ce832f30fd7ff442`` (the evaluator vendors the same
+``b4fc0644e048f4c3e33611b2caf1d56bd905d43a`` (the evaluator vendors the same
 files unchanged): ``other_metric.py`` (``evaluation/metrics/``),
 ``coco_lvis_metric.py`` (``evaluation/metrics/``),
 ``convert_coco_lvis_to_standard_format.py`` (``evaluation/utils/``) and the
@@ -32,7 +32,7 @@ before comparing the file with its source. ``cJSON`` and ``maskApi`` in
 ``fastevaluate/`` also keep their own MIT and Simplified BSD notices.
 """
 
-SOURCE_COMMIT = "046fa4661c8f3f1b12cbb4e5ce832f30fd7ff442"
+SOURCE_COMMIT = "b4fc0644e048f4c3e33611b2caf1d56bd905d43a"
 REX_OMNI_REPO = "https://github.com/IDEA-Research/Rex-Omni"
 REX_OMNI_COMMIT = "6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e"
 REX_OMNI_NOTICE = (
@@ -123,8 +123,9 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
               '    import tasks\n',
               '    from . import tasks\n'),
              ('    "baseline_vllm": "adapters.baselines.baseline_vllm",\n',
-              '    "baseline_vllm": '
-              '"oellm.contrib.elliot_localization._vendor.baseline_vllm",\n')]),
+              '    "baseline_vllm": "oellm.contrib.elliot_localization._vendor.baseline_vllm",\n'
+              '    "elliot_vllm": '
+              '"oellm.contrib.elliot_localization._vendor.elliot_vllm_adapter",\n')]),
  'baseline_vllm.py': ('evaluator/adapters/baselines/baseline_vllm.py',
                       'f04e75459d44c173538994e141dc860c98459d28fd48553aa06548979ba04179',
                       [('"""Stock vLLM Qwen3.5 and Rex-Omni, using the existing benchmark '
@@ -175,6 +176,43 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                         '                predictions = _parse(raw.split("</think>")[-1], record, '
                         'family,\n'
                         '                                     image.width, image.height)\n')]),
+ 'elliot_vllm_adapter.py': ('evaluator/adapters/elliot_vllm.py',
+                            '6ad84007e86303dd7c793704be54bd29f1decbf2acc012bfbede1a2b76549a39',
+                            [('from decoders.discrete_ntp import decode\n',
+                              'from .decoders.discrete_ntp import decode\n'),
+                             ('        from localization_parsing import _parse\n',
+                              '        from .localization_parsing import _parse\n'),
+                             ('        from decoders.mixed_special import decode as decoder\n',
+                              '        from .decoders.mixed_special import decode as decoder\n')]),
+ 'decoders/__init__.py': ('evaluator/decoders/__init__.py',
+                          '04e17e956be526073c3f414d816f313cd26967a67681361384ee77b9ec6170bf',
+                          []),
+ 'decoders/discrete_ntp.py': ('evaluator/decoders/discrete_ntp.py',
+                              '15494b078cec7571d796b92123058890cd00a30671921bfd7d7dca3bfef0b554',
+                              []),
+ 'decoders/mixed_special.py': ('evaluator/decoders/mixed_special.py',
+                               'd57cfd2cf91fff69f837d7eb38bb5c766bd47b69eff569875fe0eab5cf84543a',
+                               [('from decoders.discrete_ntp import absolute_box, absolute_point\n',
+                                 'from ..decoders.discrete_ntp import absolute_box, '
+                                 'absolute_point\n')]),
+ 'elliot_vllm_plugin/pyproject.toml': ('integrations/elliot_vllm/pyproject.toml',
+                                       '421677e6e4a927d7310d18b9e8530d52754040a4c510a48bd09a86e9890ebaa9',
+                                       []),
+ 'elliot_vllm_plugin/elliot_vllm/__init__.py': ('integrations/elliot_vllm/elliot_vllm/__init__.py',
+                                                '3ef07045a0634b56c3816ddf6dacb9d11ad000bf082332d22a73beae5c53411d',
+                                                []),
+ 'elliot_vllm_plugin/elliot_vllm/model.py': ('integrations/elliot_vllm/elliot_vllm/model.py',
+                                             '59ac4b765fd6cef7b17eba07d9ffbee8d8a2c403db57c04255db13c7dfa6df36',
+                                             []),
+ 'elliot_vllm_plugin/elliot_vllm/processing.py': ('integrations/elliot_vllm/elliot_vllm/processing.py',
+                                                  '8beb59ac57cc8208c10473c5ce38aaa046358eedb08eed2dd9d8ae1f975aaf4e',
+                                                  []),
+ 'elliot_vllm_plugin/elliot_vllm/sampling.py': ('integrations/elliot_vllm/elliot_vllm/sampling.py',
+                                                '17af3f2d6f73cb660951a6af3f37ceca0e84f86e2e9feb3505659f52f2acb23d',
+                                                []),
+ 'elliot_vllm_plugin/elliot_vllm/vision_attention.py': ('integrations/elliot_vllm/elliot_vllm/vision_attention.py',
+                                                        '992ebb8b3aeeb0b948f431ff7ef719fcf095db6a96950d1ba906cf150b63050b',
+                                                        []),
  'prompts/__init__.py': ('evals_localization/prompts/__init__.py',
                          '7e9ff5b9b797d131bd6712886490985157892ee775b4bb9086c424853fe2a06a',
                          []),
