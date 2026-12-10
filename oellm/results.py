@@ -76,6 +76,10 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "string_match": 1.0,
     "equiv_pass@1": 1.0,
     "syntax_pass@1": 1.0,
+    # Elliot localization suite: share of referring queries whose first box
+    # reaches IoU >= 0.5, and Rex-Omni's box F1 averaged over IoU 0.5:0.95.
+    "Acc@IoU0.5": 1.0,
+    "F1@mean": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level

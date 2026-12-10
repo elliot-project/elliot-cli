@@ -1,0 +1,182 @@
+# Elliot localization
+
+The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It scores exactly what the
+standalone evaluator scores: the same prompts, parser, inference loop and
+scorer, copied in unchanged.
+
+**Wired so far:** seven box-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
+
+| Task (group = task with `-`) | Benchmark | Queries | Headline metric |
+|---|---|---|---|
+| `loc_box_refcocog_val` | RefCOCOg val, referring | 4,889 | `Acc@IoU0.5` |
+| `loc_box_refcocog_test` | RefCOCOg test, referring | 9,577 | `Acc@IoU0.5` |
+| `loc_box_humanref` | HumanRef, referring (several people per query) | 5,000 | `F1@mean` |
+| `loc_box_visdrone` | VisDrone, dense detection | 1,610 | `F1@mean` |
+| `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
+| `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
+| `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+| `loc_gui_screenspot_v2` | ScreenSpot-v2, GUI grounding | 1,272 | `accuracy` |
+| `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
+
+Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
+(val + test) and `localization` (every task).
+
+## Running
+
+The venv needs vLLM and the scorer's dependencies. The suite does not install
+them, as with the other contrib suites:
+
+```bash
+uv pip install "vllm>=0.24,<0.25" transformers pillow numpy pycocotools shapely tqdm
+```
+
+```bash
+oellm-eval schedule \
+  --models Qwen/Qwen3.5-2B \
+  --task-groups localization-refcocog \
+  --venv-path /path/to/venv
+```
+
+Add `--limit 20` for a smoke run.
+
+### Several GPUs
+
+With `GPUS_PER_NODE` above 1 (or several devices in `CUDA_VISIBLE_DEVICES`)
+the queries are split as the evaluator's `run_shard.sh` splits them: shard
+*i* answers every *N*-th query on its own GPU, in its own process, and the
+shards are merged with exact coverage. Each shard needs its own CPU cores for
+vLLM's start-up; give a 4-GPU job about 32 (`CPUS_PER_TASK=32`) and 400 GB.
+
+### Resuming
+
+The working folder is keyed by everything that determines the predictions
+(task, model, recipe, settings, number of GPU groups, data revision,
+evaluator commit) under `$EVAL_OUTPUT_DIR/elliot_localization_work/` (or
+`$ELLIOT_LOC_WORK_ROOT`). Scheduling the same evaluation again, for example
+after a job hit its time limit, continues from the predictions already
+written; a lock refuses a second job on the same evaluation while one runs.
+
+### On Leonardo
+
+Tested with an existing vLLM 0.24 venv (Python 3.11) and this checkout on
+`PYTHONPATH`; elliot-cli's own `requires-python` is 3.12, so it is not
+pip-installed into that venv. Set the account and folders of your own
+allocation; exported variables take precedence over `clusters.yaml`:
+
+```bash
+export PYTHONPATH=/path/to/elliot-cli
+export ACCOUNT=<your account> PARTITION=boost_usr_prod QOS=boost_qos_dbg
+export HF_HOME=<scratch dir with space> EVAL_BASE_DIR=<runs dir> EVAL_OUTPUT_DIR=<runs dir>
+export GPUS_PER_NODE=4 CPUS_PER_TASK=32 SLURM_MEM=400G
+# boost_qos_dbg accepts 4 queued jobs per user; elliot-cli sizes its job array
+# from QUEUE_LIMIT minus your queued jobs.
+export QUEUE_LIMIT=4
+/path/to/venv/bin/python -c "from oellm.main import main; main()" schedule \
+  --models /path/to/Qwen3.5-2B --task-groups localization-refcocog \
+  --venv-path /path/to/venv --slurm-template-var '{"TIME":"00:30:00"}'
+```
+
+`boost_qos_dbg` stops jobs after 30 minutes. With 4 GPUs RefCOCOg val,
+VisDrone, Dense200 and HumanRef finish in one job; M6Doc took two and
+DocLayNet three, each continuing where the previous one stopped.
+
+## What a run writes
+
+`results` in the elliot-cli JSON hold every numeric metric: `Acc@IoU0.5`
+(headline), the Rex-Omni F1 sweep `F1@0.5` ... `F1@0.95` and `F1@mean`, plus
+`parse_rate` and `error_rate`. The `elliot_localization` block records the
+recipe, prompt family and protocol, evaluator commit, data revision,
+generation settings and diagnostics.
+
+The working folder (see *Resuming*; its path is in the results JSON) keeps
+what the standalone evaluator writes:
+
+- `manifest.jsonl`, `adapter_config.json`: the frozen inputs
+- `predictions.jsonl`: one row per query with the prompt, raw model
+  response, parsed boxes and token counts (with several GPUs also
+  `shard_<i>.jsonl` and `shard_<i>.log`)
+- `scores.json`: the evaluator's score layout, for re-scoring and comparison
+
+## Models: recipes
+
+A recipe is the model-specific part: prompt family, inference adapter and
+vLLM settings (`adapter.py`). It is picked from the model name at schedule
+time and passed on as `elliot_localization:<recipe>`.
+
+| Recipe | Matched names | Prompt family | Settings from |
+|---|---|---|---|
+| `qwen35` | `qwen3.5`, `qwen3_5` | `qwen` (0-1000 integers) | `evaluator/configs/baselines/qwen35_vllm.json` |
+
+An unknown model is refused at schedule time. For a checkpoint whose path
+does not name the model, put the recipe in a jobs CSV:
+
+```csv
+model_path,task_path,n_shot,eval_suite
+/path/to/checkpoint-1000,loc_box_refcocog_val,0,elliot_localization:qwen35
+```
+
+## Data
+
+Annotations and images come from
+[`Mountchicken/Rex-Omni-EvalData`](https://huggingface.co/datasets/Mountchicken/Rex-Omni-EvalData),
+pinned to revision `daff862b`. The login node downloads only the files the
+scheduled tasks read (RefCOCOg: its annotation file and `coco.tar.gz`,
+3.9 GB). The first job to need the images extracts them once into
+`$HF_HOME/elliot_localization/<revision>/`; later jobs reuse them.
+
+`ELLIOT_LOC_EVALDATA_DIR` can point at an existing extracted `EvalData`
+directory (the layout `download_evaldata.sh` creates) instead.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ELLIOT_LOC_BATCH_SIZE` | 64 | Requests per vLLM `generate` call |
+| `ELLIOT_LOC_MAX_NEW_TOKENS` | 4096 | Generation budget |
+| `ELLIOT_LOC_RETRY_MAX_NEW_TOKENS` | 0 | Rerun answers that hit the budget with this one (0 = off) |
+| `ELLIOT_LOC_EVALDATA_DIR` | unset | Use an existing EvalData directory |
+
+The defaults are those of the evaluator's launchers
+(`orchestration/vllm_benchmark.sbatch`, `run_shard.sh`), which produced the
+published numbers. With greedy decoding, the same vLLM version and the same
+batch size give the same answers; a different batch size can change a few.
+
+## Same results as the standalone evaluator
+
+`_vendor/` holds the evaluator's files, byte-identical except for the
+substitutions listed in `_vendor/__init__.py` (import lines, and the unused
+Rex-Omni path of `baseline_vllm.py`): `tasks.py` (prompts), `localization_parsing.py` (parser), `run.py`
+(inference loop: batching, retries, per-sample errors, resume),
+`baseline_vllm.py` (vLLM adapter) and Rex-Omni's `other_metric.py` (scorer).
+`tests/test_elliot_localization.py` checks each against its source SHA-256.
+
+Rex-Omni code (`other_metric.py` and the Rex-Omni prompt templates in
+`tasks.py`) is under the [IDEA License 1.0](_vendor/LICENSE-Rex-Omni), which
+permits non-commercial research use only; both files start with its notice.
+`metrics.py` copies the few scoring functions that live in the evaluator's
+command-line scripts.
+
+`scripts/elliot_localization_parity.py` compares the suite with a checkout of
+the evaluator on every query of every benchmark (30,480), without a GPU:
+
+```text
+PASS  A records == 850-manifest rows  350 manifest rows, 0 field differences
+PASS  B prompts identical  152400 prompts, 0 differ
+PASS  C parsing identical  91440 answers, 0 differ
+PASS  D inference-loop records identical  30480 records, 34 simulated per-sample errors on both sides
+PASS  E scores identical (RefCOCOg_val)  Acc@IoU0.5=0.377991  F1@mean=0.232215  n=4889
+PASS  E scores identical (RefCOCOg_test)  Acc@IoU0.5=0.383314  F1@mean=0.232286  n=9577
+PASS  E scores identical (HumanRef)  F1@mean=0.304776  F1@mean=0.304776  n=5000
+PASS  E scores identical (VisDrone)  F1@mean=0.009818  F1@mean=0.009818  n=1610
+PASS  E scores identical (Dense200)  F1@mean=0.020324  F1@mean=0.020324  n=200
+PASS  E scores identical (DocLayNet)  F1@mean=0.097924  F1@mean=0.097924  n=6480
+PASS  E scores identical (M6Doc)  F1@mean=0.094016  F1@mean=0.094016  n=2724
+```
+
+(The scores above come from synthetic answers, not a model.)
+
+## Adding a benchmark
+
+A benchmark with an already wired protocol is one entry in `benchmarks.py`.
+Other protocols (COCO/LVIS detection, points, OCR) need their scorer added to
+`metrics.py`; other models need a recipe in `adapter.py`.
