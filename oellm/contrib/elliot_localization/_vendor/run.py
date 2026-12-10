@@ -36,6 +36,7 @@ PROMPT_INPUT_FIELDS = {
 
 ADAPTER_MODULES = {
     "baseline_vllm": "oellm.contrib.elliot_localization._vendor.baseline_vllm",
+    "elliot_vllm": "oellm.contrib.elliot_localization._vendor.elliot_vllm_adapter",
     "locateanything_native": "adapters.baselines.locateanything_native",
     "empty": "adapters.testing.empty",
     "oracle": "adapters.testing.oracle",

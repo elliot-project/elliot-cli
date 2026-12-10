@@ -70,7 +70,7 @@ class TestVendoredCode:
             p.relative_to(folder).as_posix()
             for p in folder.rglob("*")
             if p.is_file()
-            and p.suffix in (".py", ".c", ".cpp", ".h")
+            and (p.suffix in (".py", ".c", ".cpp", ".h") or p.name == "pyproject.toml")
             and p != folder / "__init__.py"
         }
         assert on_disk == set(_vendor.SOURCES)
@@ -78,13 +78,20 @@ class TestVendoredCode:
     def test_every_vendored_module_imports_first(self):
         """The copies import each other as a package, whichever is loaded first."""
         for name in sorted(_vendor_sources()):
-            if not name.endswith(".py") or name in (
-                "run.py",
-                "baseline_vllm.py",
-                "other_metric.py",
-                "coco_lvis_metric.py",
+            if (
+                not name.endswith(".py")
+                or name
+                in (
+                    "run.py",
+                    "baseline_vllm.py",
+                    "other_metric.py",
+                    "coco_lvis_metric.py",
+                )
+                or name.startswith("elliot_vllm_plugin/")
             ):
-                continue  # C sources; GPU/scoring dependencies; builds FastEvaluate
+                # C sources; GPU/scoring dependencies; builds FastEvaluate; the
+                # plugin is its own installed package (imported as elliot_vllm)
+                continue
             module = name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
             code = f"import oellm.contrib.elliot_localization._vendor.{module}"
             result = subprocess.run(
@@ -289,6 +296,68 @@ class TestRecipes:
             "name": "qwen35:Qwen3.5-2B",
             "model_path": "/models/Qwen3.5-2B",
         }
+
+    def test_elliot_recipe_matches_the_reviewed_release_config(self):
+        """evaluator/configs/current/elliot_vllm.json with family "elliot", without
+        model_path, name and output_format."""
+        from oellm.contrib.elliot_localization import suite
+        from oellm.contrib.elliot_localization.adapter import RECIPES, recipe_config
+
+        path = "/models/elliot-vl-2b-v1.2-sft-25k-step"
+        assert suite.detect_model_flags(path) == "elliot"
+        assert RECIPES["elliot"]["adapter"] == "elliot_vllm"
+        assert RECIPES["elliot"]["prompt_family"] == "elliot"
+        assert recipe_config("elliot", path) == {
+            "family": "elliot",
+            "max_model_len": 16384,
+            "max_num_seqs": 16,
+            "tensor_parallel_size": 1,
+            "gpu_memory_utilization": 0.8,
+            "enforce_eager": False,
+            "repetition_penalty": 1.05,
+            "max_pixels": 4194304,
+            "min_pixels": 65536,
+            "name": "elliot:elliot-vl-2b-v1.2-sft-25k-step",
+            "model_path": path,
+        }
+
+    def test_cached_checkpoint_becomes_a_plain_folder(self, tmp_path, monkeypatch):
+        """A cached snapshot holds symlinks into blobs/; the folder holds files."""
+        import huggingface_hub
+
+        from oellm.contrib.elliot_localization.adapter import checkpoint_dir
+
+        blobs, snap = tmp_path / "blobs", tmp_path / "snapshots" / "abcdef1234567890"
+        blobs.mkdir()
+        snap.mkdir(parents=True)
+        for name, text in (("config.json", "{}"), ("modeling_x.py", "from .y import z")):
+            (blobs / f"hash-{name}").write_text(text)
+            (snap / name).symlink_to(blobs / f"hash-{name}")
+        monkeypatch.setattr(
+            huggingface_hub, "snapshot_download", lambda *a, **k: str(snap)
+        )
+        env = {"HF_HOME": str(tmp_path / "home")}
+        out = Path(checkpoint_dir("org/elliot-vl-sft", env))
+        assert out.name == "org__elliot-vl-sft@abcdef123456"
+        assert not (out / "modeling_x.py").is_symlink()
+        assert (out / "modeling_x.py").read_text() == "from .y import z"
+        assert checkpoint_dir("org/elliot-vl-sft", env) == str(out)  # made once
+        assert checkpoint_dir(str(snap), env) == str(snap)  # local folders as they are
+
+    def test_elliot_adapter_is_wired_and_its_plugin_required(self, monkeypatch):
+        import importlib.metadata
+
+        from oellm.contrib.elliot_localization import adapter
+        from oellm.contrib.elliot_localization._vendor import run
+
+        module = run.ADAPTER_MODULES["elliot_vllm"]
+        assert module.endswith("_vendor.elliot_vllm_adapter")
+        assert callable(importlib.import_module(module).create_adapter)
+        assert (adapter.PLUGIN_DIR / "pyproject.toml").is_file()
+        monkeypatch.setattr(importlib.metadata, "entry_points", lambda group: [])
+        with pytest.raises(RuntimeError, match="Elliot vLLM plugin"):
+            adapter.check_plugin("elliot")
+        adapter.check_plugin("qwen35")
 
     def test_max_num_seqs_can_be_raised_per_job(self):
         from oellm.contrib.elliot_localization.adapter import recipe_config
