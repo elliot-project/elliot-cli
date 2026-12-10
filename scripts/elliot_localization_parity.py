@@ -18,6 +18,11 @@ Rex-Omni EvalData directory (holding ``coco/instances_val2017.json`` and
 ``missing_annotaitons/lvis_v1_val_with_filename2.json``), both sides score them
 with the FastEvaluate build of ``fastevaluate.py`` (setuptools and a C++
 compiler needed); without it those two checks are reported as SKIP.
+FastEvaluate's first LVIS evaluation in a process differs from later ones in
+the last digits of the strictest thresholds (F1@0.95: 0.199431 vs 0.199444 on
+the same input), whichever code calls it; the evaluator and the suite each
+score LVIS once per process. Both sides are therefore compared after one
+warm-up evaluation of the same rows.
 
 Checks, on every query of every benchmark in ``benchmarks.py``:
   A. records the plugin builds == rows of the original 850 manifest (same source_row),
@@ -396,6 +401,12 @@ for b in BENCHMARKS.values():
         )
         skipped.append(f"{b.protocol}/{ds}")
         continue
+    if official:
+        warm = tmp / f"warmup_{b.protocol}_{ds}"
+        warm.mkdir()
+        orig_score.score_group(
+            [dict(r) for r in rows], Path(os.environ["EVAL_DATA"]), warm, orig_scorer
+        )
     od = tmp / f"orig_scores_{b.protocol}_{ds}"
     od.mkdir()
     o_metrics = orig_score.score_group(
