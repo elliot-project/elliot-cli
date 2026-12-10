@@ -489,6 +489,18 @@ class TestScoring:
             "ground_truth_targets": 2,
         }
 
+    def test_accuracy_is_added_to_referring_boxes_only(self, tmp_path):
+        """RefCOCOg names Acc@IoU0.5 for its boxes, not for its points."""
+        from oellm.contrib.elliot_localization import metrics
+
+        with patch.object(metrics, "rex_score", side_effect=lambda _: {"F1@0.5": 0.5}):
+            box = metrics.score_group([_row("a", [0.0, 0.0, 10.0, 10.0])], tmp_path)
+            point = metrics.score_group(
+                [dict(_row("b", [5.0, 5.0]), benchmark_protocol="point")], tmp_path
+            )
+        assert box == {"F1@0.5": 0.5, "Acc@IoU0.5": 1.0}
+        assert point == {"F1@0.5": 0.5}
+
     def test_rex_scorer_on_ground_truth_is_perfect(self, tmp_path):
         """The evaluator's own selftest: GT as prediction scores F1 = 1 at every IoU."""
         pytest.importorskip("pycocotools")

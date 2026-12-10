@@ -139,8 +139,8 @@ def score_group(rows, output_dir: Path):
         contextlib.redirect_stderr(io.StringIO()),
     ):
         metrics = rex_score(path)
-    box = benchmark_for(dataset).box
-    if box and scorers.accuracy_at_iou05 in box.scorers:
+    declared = benchmark_for(dataset).protocol(protocol)
+    if declared and scorers.accuracy_at_iou05 in declared.scorers:
         metrics["Acc@IoU0.5"] = referring_accuracy(rows)
     return metrics
 
