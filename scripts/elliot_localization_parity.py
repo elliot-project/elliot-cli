@@ -18,11 +18,14 @@ Rex-Omni EvalData directory (holding ``coco/instances_val2017.json`` and
 ``missing_annotaitons/lvis_v1_val_with_filename2.json``), both sides score them
 with the FastEvaluate build of ``fastevaluate.py`` (setuptools and a C++
 compiler needed); without it those two checks are reported as SKIP.
-FastEvaluate's first LVIS evaluation in a process differs from later ones in
-the last digits of the strictest thresholds (F1@0.95: 0.199431 vs 0.199444 on
-the same input), whichever code calls it; the evaluator and the suite each
-score LVIS once per process. Both sides are therefore compared after one
-warm-up evaluation of the same rows.
+FastEvaluate is not deterministic on LVIS: on the same input, repeated
+evaluations differ in the last digits of the strictest threshold (F1@0.95,
+e.g. 0.035712 vs 0.035708; F1@0.5 and F1@mean identical), whichever code
+calls it. Its 32 threads insert into shared std::maps through operator[],
+which LVIS's 1,203 mostly absent categories reach. For COCO and LVIS the
+check is therefore that the files FastEvaluate reads (answers, detection TSV
+and subset ground truth) are byte-identical on both sides, and that the
+scores then agree to 1e-4.
 
 Checks, on every query of every benchmark in ``benchmarks.py``:
   A. records the plugin builds == rows of the original 850 manifest (same source_row),
@@ -88,6 +91,11 @@ from oellm.contrib.elliot_localization import metrics as p_metrics  # noqa: E402
 from oellm.contrib.elliot_localization._vendor import localization_parsing as p_parse  # noqa: E402
 from oellm.contrib.elliot_localization._vendor import run as p_run  # noqa: E402
 from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS  # noqa: E402
+
+# ELLIOT_LOC_PARITY_TASKS=loc_box_lvis,... restricts every check to those tasks.
+_only = [t for t in os.environ.get("ELLIOT_LOC_PARITY_TASKS", "").split(",") if t]
+if _only:
+    BENCHMARKS = {t: BENCHMARKS[t] for t in _only}
 
 assert orig_run is not p_run and orig_parse is not p_parse
 
@@ -401,12 +409,6 @@ for b in BENCHMARKS.values():
         )
         skipped.append(f"{b.protocol}/{ds}")
         continue
-    if official:
-        warm = tmp / f"warmup_{b.protocol}_{ds}"
-        warm.mkdir()
-        orig_score.score_group(
-            [dict(r) for r in rows], Path(os.environ["EVAL_DATA"]), warm, orig_scorer
-        )
     od = tmp / f"orig_scores_{b.protocol}_{ds}"
     od.mkdir()
     o_metrics = orig_score.score_group(
@@ -430,11 +432,42 @@ for b in BENCHMARKS.values():
         "metrics": group["metrics"],
         "diagnostics": group["diagnostics"],
     }
-    check(
-        f"E scores identical ({b.protocol}/{ds})",
-        o == p,
-        f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}",
-    )
+    if official:
+        stem = f"{b.protocol}__{ds}.answer.jsonl"
+        inputs = [stem, stem + ".fast_eval.tsv", stem + ".subset_gt.json"]
+        same = (od / inputs[1]).is_file() and all(
+            (od / f).is_file() == (pd / f).is_file()
+            and (not (od / f).is_file() or (od / f).read_bytes() == (pd / f).read_bytes())
+            for f in inputs
+        )
+        check(
+            f"E FastEvaluate inputs identical ({b.protocol}/{ds})",
+            same,
+            "answers, detection TSV and subset ground truth, byte for byte",
+        )
+        gap = max(
+            (abs(o["metrics"][k] - p["metrics"][k]) for k in o["metrics"]), default=0.0
+        )
+        check(
+            f"E scores within 1e-4 ({b.protocol}/{ds})",
+            o["metrics"].keys() == p["metrics"].keys()
+            and o["diagnostics"] == p["diagnostics"]
+            and gap <= 1e-4,
+            f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}  "
+            f"largest difference {gap:.1e}",
+        )
+    else:
+        check(
+            f"E scores identical ({b.protocol}/{ds})",
+            o == p,
+            f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}",
+        )
+    if o != p:
+        for part in ("primary", "metrics", "diagnostics"):
+            if o[part] != p[part]:
+                print(
+                    f"      {part}: evaluator {o[part]}\n      {part}: suite     {p[part]}"
+                )
 
 if failures:
     print(f"\nFAILED: {failures}")
