@@ -5,8 +5,10 @@ Run with the elliot-cli venv:
 
 ``<data dir>`` holds one folder per source dataset, named after the repo with
 ``/`` replaced by ``__`` (``Mountchicken__Rex-Omni-EvalData``,
-``OS-Copilot__ScreenSpot-v2``, ...) and laid out as in the repo, with at least
-the annotation files of ``benchmarks.py`` (images are not needed). Optional
+``OS-Copilot__ScreenSpot-v2``, ``jxu124__refcoco``, ``kcz358__ODinW-13``,
+``BAAI__RefSpatial-Bench``, ...) and laid out as in the repo, with at least the
+files of ``benchmarks.py`` (images are not needed, except RefSpatialBench's
+masks and ODinW13's parquet, which holds its images). Optional
 reference files are manifests the evaluator was run with; every one of their
 rows for a benchmark in the table is compared with the rebuilt record.
 
@@ -33,7 +35,8 @@ Checks, on every query of every benchmark in ``benchmarks.py``:
   B. prompts: plugin == original, for every prompt family
   C. parsing: plugin == original on synthetic model answers of many shapes
   D. the inference loop (run.py): identical prediction records with the same fake model
-  E. scoring: identical scores.json numbers (Rex F1 sweep + Acc@IoU0.5 + diagnostics)
+  E. scoring: identical scores.json numbers (Rex F1 sweep, official COCO/LVIS AP,
+     Acc@IoU0.5, ODinW13 AP, RefSpatial accuracy, GUI accuracy, diagnostics)
 """
 
 import atexit
@@ -112,9 +115,15 @@ def check(name, ok, detail=""):
 # ---------------------------------------------------------------- A. records
 records = {}
 for task, b in BENCHMARKS.items():
-    records[task] = p_data.build_records(
-        b, DATA / b.repo.replace("/", "__"), Path("/root")
-    )
+    image_root = Path("/root")
+    if b.images and b.images.endswith(".parquet"):
+        # ODinW13: images and per-dataset COCO ground truth are written from
+        # the parquet; the ground truth is read by both sides' scorer.
+        image_root = TMP_ROOT / "odinw13"
+        p_data.materialize_odinw_once(
+            DATA / b.repo.replace("/", "__") / b.images, image_root
+        )
+    records[task] = p_data.build_records(b, DATA / b.repo.replace("/", "__"), image_root)
 
 
 def record_key(r):

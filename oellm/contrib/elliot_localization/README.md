@@ -4,7 +4,7 @@ The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** nine box-protocol (COCO and LVIS among them), four OCR, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
+**Wired:** all 44 benchmarks of the evaluator's full suite (228,133 queries), for Qwen3.5 models.
 
 | Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
@@ -30,9 +30,14 @@ scorer, copied in unchanged.
 | `loc_point_refcocog_test` | RefCOCOg test, pointing | 9,559 | `F1@0.5` |
 | `loc_gui_screenspot_v2` | ScreenSpot-v2, GUI grounding | 1,272 | `accuracy` |
 | `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
+| `loc_box_refcoco_val` / `_testa` / `_testb` | RefCOCO (unc), referring | 10,834 / 5,657 / 5,095 | `Acc@IoU0.5` |
+| `loc_box_refcocoplus_val` / `_testa` / `_testb` | RefCOCO+ (unc), referring | 10,758 / 5,726 / 4,889 | `Acc@IoU0.5` |
+| `loc_box_odinw13_<dataset>` (13) | ODinW13, detection of every dataset category | 4,938 in all | `mAP` |
+| `loc_point_refspatial_location` / `_placement` / `_unseen` | RefSpatialBench, spatial pointing | 100 / 100 / 77 | `accuracy` |
 
 Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
-(val + test), `localization-coco-lvis`, `localization-ocr`, `localization-point`, `localization-gui` and `localization`
+(val + test), `localization-coco-lvis`, `localization-ocr`, `localization-point`, `localization-gui`,
+`localization-refcoco`, `localization-odinw13`, `localization-refspatial` and `localization`
 (every task).
 
 COCO and LVIS boxes are scored as the evaluator scores them: Rex-Omni's
@@ -45,6 +50,23 @@ compiler, the Python headers and setuptools.
 OCR queries supply the transcriptions and ask for their boxes, at most ten
 per query, as the evaluator's full-suite manifest builder splits them; the
 Rex-Omni scorer matches boxes by their text.
+
+RefCOCO/RefCOCO+, ODinW13 and RefSpatialBench are built as the evaluator's
+extra-benchmark builder builds them, from the same sources:
+
+- RefCOCO and RefCOCO+ from the REFER parquet mirrors (`jxu124/refcoco`,
+  `jxu124/refcocoplus`): every referring sentence of a split is one query
+  (the file called `test` holds testA), with the raw COCO box; the COCO
+  train2014 images come from the EvalData's `coco.tar.gz`. Scored by the
+  accuracy of the first box at IoU 0.5.
+- ODinW13 from `kcz358/ODinW-13`: one query per image asking for every
+  category of its dataset, absent ones included. The images and each
+  dataset's COCO ground truth are written from the parquet once; scored by
+  COCO box AP (pycocotools) with every confidence 1, as in Qwen3-VL's
+  evaluation.
+- RefSpatialBench from `BAAI/RefSpatial-Bench`: the released spatial
+  question, with each family's answer instruction; scored by the share of
+  predicted points inside the region's mask, averaged over questions.
 
 Point queries are built as the evaluator's full-suite manifest builder builds
 them: one query per mask category of each annotation row, scored against that

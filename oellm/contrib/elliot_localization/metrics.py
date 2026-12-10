@@ -5,7 +5,10 @@ evaluator's own (``_vendor/kinds/gui.py``, ``_vendor/kinds/referring.py``).
 The other function bodies are copied from the source repository (see
 ``_vendor/__init__.py`` for the commit) and must stay identical to it:
 
-- ``diagnostics``, ``primary_metric``: ``evaluator/score.py``
+- ``diagnostics``, ``primary_metric`` and the branches of ``score_group`` for
+  rows that carry their own evaluation metric (RefCOCO/RefCOCO+, ODinW13,
+  RefSpatialBench; their metrics are the vendored ``protocol_metrics.py``):
+  ``evaluator/score.py``
 - ``IOU_SWEEP``, ``om_summary`` (``_om_summary``), ``subset_gt``
   (``_subset_gt``), ``convert_to_fasteval_tsv``, ``fasteval_summary``
   (``_fasteval_summary``) and the FastEvaluate and Rex-Omni branches of
@@ -224,8 +227,21 @@ def score_group(rows, output_dir: Path, official_gt: Path | None = None):
     protocol = rows[0]["benchmark_protocol"]
     dataset = rows[0]["benchmark_dataset"]
     spec = rows[0].get("evaluation") or {}
-    if spec.get("metric"):
-        raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
+    if spec.get("metric") == "referring_accuracy":
+        return {"Acc@IoU0.5": referring_accuracy(rows)}
+    if spec.get("metric") in ("refspatial_accuracy", "coco_ap"):
+        from oellm.contrib.elliot_localization._vendor.protocol_metrics import (
+            odinw_metrics,
+            refspatial_accuracy,
+        )
+
+        if any((r.get("evaluation") or {}).get("metric") != spec["metric"] for r in rows):
+            raise ValueError("Mixed metric definitions within one dataset")
+        return (
+            refspatial_accuracy(rows)
+            if spec["metric"] == "refspatial_accuracy"
+            else odinw_metrics(rows)
+        )
     if protocol == "gui":
         return gui_accuracy(rows)
     if protocol not in ("box", "point"):
