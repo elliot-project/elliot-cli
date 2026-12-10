@@ -118,6 +118,7 @@ def run(
     from oellm.contrib.elliot_localization.adapter import (
         RECIPES,
         check_plugin,
+        checkpoint_dir,
         recipe_config,
     )
     from oellm.contrib.elliot_localization.data import build_records, resolve_evaldata
@@ -153,6 +154,8 @@ def run(
     from oellm.contrib.elliot_localization._vendor import SOURCE_COMMIT
 
     adapter_config = recipe_config(recipe, model_path, env)
+    if RECIPES[recipe]["adapter"] == "elliot_vllm":  # ships its own model code
+        adapter_config["model_path"] = checkpoint_dir(model_path, env)
     groups = shard_plan(env, adapter_config)
     workdir = work_dir(
         output_path,

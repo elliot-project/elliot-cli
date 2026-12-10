@@ -321,6 +321,29 @@ class TestRecipes:
             "model_path": path,
         }
 
+    def test_cached_checkpoint_becomes_a_plain_folder(self, tmp_path, monkeypatch):
+        """A cached snapshot holds symlinks into blobs/; the folder holds files."""
+        import huggingface_hub
+
+        from oellm.contrib.elliot_localization.adapter import checkpoint_dir
+
+        blobs, snap = tmp_path / "blobs", tmp_path / "snapshots" / "abcdef1234567890"
+        blobs.mkdir()
+        snap.mkdir(parents=True)
+        for name, text in (("config.json", "{}"), ("modeling_x.py", "from .y import z")):
+            (blobs / f"hash-{name}").write_text(text)
+            (snap / name).symlink_to(blobs / f"hash-{name}")
+        monkeypatch.setattr(
+            huggingface_hub, "snapshot_download", lambda *a, **k: str(snap)
+        )
+        env = {"HF_HOME": str(tmp_path / "home")}
+        out = Path(checkpoint_dir("org/elliot-vl-sft", env))
+        assert out.name == "org__elliot-vl-sft@abcdef123456"
+        assert not (out / "modeling_x.py").is_symlink()
+        assert (out / "modeling_x.py").read_text() == "from .y import z"
+        assert checkpoint_dir("org/elliot-vl-sft", env) == str(out)  # made once
+        assert checkpoint_dir(str(snap), env) == str(snap)  # local folders as they are
+
     def test_elliot_adapter_is_wired_and_its_plugin_required(self, monkeypatch):
         import importlib.metadata
 

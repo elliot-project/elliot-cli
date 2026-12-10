@@ -56,6 +56,49 @@ RECIPES: dict[str, dict] = {
 PLUGIN_DIR = Path(__file__).parent / "_vendor" / "elliot_vllm_plugin"
 
 
+def checkpoint_dir(model_path: str, env: dict[str, str]) -> str:
+    """A plain folder holding the checkpoint, for models that ship their own
+    code (``trust_remote_code``). Transformers looks for a checkpoint's code
+    files next to the resolved file, which in the HF cache is ``blobs/`` with
+    hashed names, so a cached snapshot cannot load. A local folder is used as
+    it is; a Hugging Face name becomes a folder of hard links (copies across
+    filesystems) to its cached snapshot, made once per revision under
+    ``$HF_HOME/elliot_localization/models``."""
+    import os
+    import shutil
+
+    if Path(model_path).is_dir():
+        return model_path
+    from huggingface_hub import snapshot_download
+
+    home = Path(env.get("HF_HOME") or Path.home() / ".cache" / "huggingface")
+    snapshot = Path(
+        snapshot_download(model_path, local_files_only=True, cache_dir=home / "hub")
+    )
+    target = (
+        home
+        / "elliot_localization"
+        / "models"
+        / f"{model_path.replace('/', '__')}@{snapshot.name[:12]}"
+    )
+    if not (target / ".complete").exists():
+        partial = target.with_name(f"{target.name}.partial-{os.getpid()}")
+        shutil.rmtree(partial, ignore_errors=True)
+        for source in sorted(p for p in snapshot.rglob("*") if p.is_file()):
+            dest = partial / source.relative_to(snapshot)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(source.resolve(), dest)
+            except OSError:
+                shutil.copy2(source.resolve(), dest)
+        (partial / ".complete").touch()
+        try:
+            partial.rename(target)
+        except OSError:  # another job made it first
+            shutil.rmtree(partial, ignore_errors=True)
+    return str(target)
+
+
 def check_plugin(recipe: str) -> None:
     """Refuse an ``elliot`` run before loading data when vLLM cannot find the
     Elliot model plugin (it is registered through an entry point)."""

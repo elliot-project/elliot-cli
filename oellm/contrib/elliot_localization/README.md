@@ -179,7 +179,12 @@ install it once into the evaluation environment:
 uv pip install oellm/contrib/elliot_localization/_vendor/elliot_vllm_plugin qwen-vl-utils
 ```
 
-A run without it stops before loading any data. Name matching picks `elliot`
+A run without it stops before loading any data. Elliot checkpoints ship
+their own model code; transformers cannot load it from a cached snapshot (it
+looks for the code files next to the resolved `blobs/` file), so a checkpoint
+given by its Hugging Face name is first made into a plain folder of hard links
+under `$HF_HOME/elliot_localization/models/`, once per revision. A local
+checkpoint folder is used as it is. Name matching picks `elliot`
 for paths containing both `elliot` and `sft`. Checkpoints trained on the
 0-1000 / coordinate-token formats answer differently and need another recipe;
 for a checkpoint whose path is ambiguous, name the recipe in a jobs CSV.
