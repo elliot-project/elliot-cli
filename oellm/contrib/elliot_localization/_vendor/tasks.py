@@ -91,15 +91,8 @@ def _standard_question(entry, model, categories):
 
 def _base_prompt_for_entry(entry, model):
     """Build task/model wording from prompt-safe record fields only."""
-    spec = entry.get("evaluation") or {}
     categories = entry["categories"]
     categories = [categories] if isinstance(categories, str) else list(categories)
-
-    # RefSpatial supplies the benchmark question itself; the family adds its
-    # answer instruction.
-    if spec.get("metric") == "refspatial_accuracy":
-        return FAMILIES[model].refspatial(spec["question"].strip())
-
     benchmark = benchmarks.benchmark_for(entry.get("dataset_name"))
     return benchmark.prompt(entry, model, lambda: _standard_question(entry, model, categories))
 

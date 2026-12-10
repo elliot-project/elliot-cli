@@ -26,6 +26,39 @@ SCREENSPOT_V2_REVISION = "5efbb1f1b5463a575f2eb7bc30fe29e49c15f93c"
 SCREENSPOT_PRO_REPO = "likaixin/ScreenSpot-Pro"
 SCREENSPOT_PRO_REVISION = "210e78d3844251110bff86c95835ebd37a6930fa"
 
+# REFER annotations (raw COCO boxes, original split labels) as parquet. Their
+# images are COCO train2014; lmms-lab's RefCOCO/RefCOCO+ parquets carry every
+# image of the val/testA/testB splits as the original COCO JPEG bytes.
+REFCOCO_REPO = "jxu124/refcoco"
+REFCOCO_REVISION = "9fba8200c5326e996f789191f095bd464ef1d09e"
+REFCOCOPLUS_REPO = "jxu124/refcocoplus"
+REFCOCOPLUS_REVISION = "12e20b0b6039fbf656e89e2f26597e84c1037847"
+REFER_FILES = ("data/validation-*.parquet", "data/test-*.parquet", "data/testB-*.parquet")
+REFCOCO_IMAGES = ("lmms-lab/RefCOCO", "a5dff0b3194715fda69b2d6a0d2aaafb41eaa407")
+REFCOCOPLUS_IMAGES = ("lmms-lab/RefCOCOplus", "a283082593c437efc2bb9876d43bc3075cd914fe")
+
+ODINW_REPO = "kcz358/ODinW-13"
+ODINW_REVISION = "0a74ce5b8e35c7dfa790d948f5d403f13aa600ee"
+ODINW_PARQUET = "data/test-00000-of-00001.parquet"
+ODINW_DATASETS = (
+    "AerialMaritimeDrone",
+    "Aquarium",
+    "CottontailRabbits",
+    "EgoHands",
+    "NorthAmericaMushrooms",
+    "Packages",
+    "PascalVOC",
+    "Raccoon",
+    "ShellfishOpenImages",
+    "VehiclesOpenImages",
+    "pistols",
+    "pothole",
+    "thermalDogsAndPeople",
+)
+
+REFSPATIAL_REPO = "BAAI/RefSpatial-Bench"
+REFSPATIAL_REVISION = "5cb4c34a36c09962442fc5b76e2e462b75008329"
+
 
 _F1 = "F1@mean"  # mean F1 over IoU 0.5:0.95, Rex-Omni's box metric
 
@@ -46,6 +79,10 @@ class Benchmark:
     # dataset_name its annotation rows carry, where it differs from ``dataset``
     # (LVIS rows say LVIS_fullval; the evaluator names them after the file)
     row_dataset: str | None = None
+    # (repo, revision, files) of the images when they come from another
+    # dataset than the annotations: an archive, or parquet files holding the
+    # images (RefCOCO: COCO train2014 images from lmms-lab's parquets)
+    image_source: tuple[str, str, str] | None = None
 
     @property
     def annotations(self) -> str:
@@ -87,6 +124,61 @@ def _ocr(task, dataset, images, description) -> Benchmark:
         family="ocr_localization",
         metric=_F1,
         description=description,
+    )
+
+
+def _refer(task, dataset, repo, revision, images, description) -> Benchmark:
+    """RefCOCO/RefCOCO+ (REFER): one query per referring sentence of a split."""
+    split = dataset.rsplit("_", 1)[1]
+    return Benchmark(
+        task=task,
+        dataset=dataset,
+        repo=repo,
+        revision=revision,
+        files=REFER_FILES,
+        images=None,
+        image_source=(*images, f"data/{split}-*.parquet"),
+        builder="refer_parquet",
+        protocol="box",
+        family="referring",
+        metric="Acc@IoU0.5",
+        description=description,
+    )
+
+
+def _odinw(name) -> Benchmark:
+    """One ODinW13 dataset: one query per image, asking for every category."""
+    return Benchmark(
+        task=f"loc_box_odinw13_{name.lower()}",
+        dataset=f"ODinW13_{name}",
+        repo=ODINW_REPO,
+        revision=ODINW_REVISION,
+        files=(ODINW_PARQUET,),
+        images=ODINW_PARQUET,
+        builder="odinw13_parquet",
+        protocol="box",
+        family="odinw13",
+        metric="mAP",
+        description=f"ODinW13 {name}, detection of every dataset category "
+        "(COCO box AP with confidence 1, as in Qwen3-VL's evaluation).",
+    )
+
+
+def _refspatial(split) -> Benchmark:
+    """One RefSpatialBench split: point to the region a spatial question names."""
+    return Benchmark(
+        task=f"loc_point_refspatial_{split.lower()}",
+        dataset=f"RefSpatialBench_{split}",
+        repo=REFSPATIAL_REPO,
+        revision=REFSPATIAL_REVISION,
+        files=(f"{split}/*",),
+        images=None,
+        builder="refspatial",
+        protocol="point",
+        family="spatial_pointing",
+        metric="accuracy",
+        description=f"RefSpatialBench {split}, point to the region a spatial question "
+        "names (share of predicted points inside its mask).",
     )
 
 
@@ -303,6 +395,44 @@ BENCHMARKS: dict[str, Benchmark] = {
         ),
     )
 }
+
+BENCHMARKS.update(
+    {
+        b.task: b
+        for b in (
+            *(
+                _refer(
+                    f"loc_box_{key}_{split.lower()}",
+                    f"{name}_{split}",
+                    repo,
+                    revision,
+                    images,
+                    f"{name} {split} (unc), referring expression -> one box "
+                    "(Acc@IoU0.5 on the first predicted box).",
+                )
+                for key, name, repo, revision, images in (
+                    (
+                        "refcoco",
+                        "RefCOCO",
+                        REFCOCO_REPO,
+                        REFCOCO_REVISION,
+                        REFCOCO_IMAGES,
+                    ),
+                    (
+                        "refcocoplus",
+                        "RefCOCO+",
+                        REFCOCOPLUS_REPO,
+                        REFCOCOPLUS_REVISION,
+                        REFCOCOPLUS_IMAGES,
+                    ),
+                )
+                for split in ("val", "testA", "testB")
+            ),
+            *(_odinw(name) for name in ODINW_DATASETS),
+            *(_refspatial(split) for split in ("Location", "Placement", "Unseen")),
+        )
+    }
+)
 
 
 def get_benchmark(task: str) -> Benchmark:

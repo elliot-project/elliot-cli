@@ -22,12 +22,14 @@ def _all_benchmarks(cls=Benchmark):
         yield from _all_benchmarks(sub)
 
 
+# One instance per benchmark, shared by all of its dataset names.
 BENCHMARKS = {}
 for _cls in _all_benchmarks():
+    _benchmark = _cls()
     for _name in _cls.names:
         if _name in BENCHMARKS:
             raise ValueError(f"benchmark {_name!r} is defined twice")
-        BENCHMARKS[_name] = _cls()
+        BENCHMARKS[_name] = _benchmark
 
 _UNKNOWN = Benchmark()
 

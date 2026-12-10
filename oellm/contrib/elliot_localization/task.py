@@ -36,13 +36,17 @@ class LocalizationTask(BaseTask):
 
     @property
     def hf_dataset_files(self) -> list[dict]:
-        return [
+        files = [
             {
                 "repo_id": self._b.repo,
                 "patterns": list(self._b.files),
                 "revision": self._b.revision,
             }
         ]
+        if self._b.image_source:
+            repo, revision, archive = self._b.image_source
+            files.append({"repo_id": repo, "patterns": [archive], "revision": revision})
+        return files
 
     def task_entry(self) -> dict:
         return {"task": self.engine_task_name, "hf_dataset_files": self.hf_dataset_files}
@@ -74,13 +78,35 @@ TASK_GROUPS: dict = {
             [t for t in TASKS if t.name in ("loc_box_coco", "loc_box_lvis")],
             "COCO + LVIS box detection (Rex-Omni protocol, official AP by FastEvaluate).",
         ),
+        "localization-refcoco": _group_for(
+            [
+                t
+                for t in TASKS
+                if t.name.startswith(("loc_box_refcoco_", "loc_box_refcocoplus_"))
+            ],
+            "RefCOCO + RefCOCO+ val/testA/testB, referring expression -> one box "
+            "(Acc@IoU0.5).",
+        ),
+        "localization-odinw13": _group_for(
+            [t for t in TASKS if t.name.startswith("loc_box_odinw13_")],
+            "ODinW13, the 13 detection datasets (COCO box AP, confidence 1).",
+        ),
+        "localization-refspatial": _group_for(
+            [t for t in TASKS if t.name.startswith("loc_point_refspatial_")],
+            "RefSpatialBench Location, Placement and Unseen (point accuracy in the mask).",
+        ),
         "localization-ocr": _group_for(
             [t for t in TASKS if t.name.startswith("loc_ocr_")],
             "TotalText, SROIE, IC15 and HierText: a box for each supplied "
             "transcription (Rex-Omni protocol, F1@mean).",
         ),
         "localization-point": _group_for(
-            [t for t in TASKS if t.name.startswith("loc_point_")],
+            [
+                t
+                for t in TASKS
+                if t.name.startswith("loc_point_")
+                and not t.name.startswith("loc_point_refspatial_")
+            ],
             "Pointing on COCO, LVIS, Dense200, VisDrone, HumanRef and RefCOCOg "
             "(Rex-Omni protocol, F1@0.5).",
         ),

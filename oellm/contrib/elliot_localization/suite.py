@@ -130,6 +130,13 @@ def run(
 
     source_dir, image_root = resolve_evaldata(benchmark, env)
     records = build_records(benchmark, source_dir, image_root)
+    missing = sorted(
+        {r["image_file"] for r in records if not Path(r["image_file"]).is_file()}
+    )
+    if missing:
+        raise FileNotFoundError(
+            f"{task}: {len(missing)} images are missing, e.g. {missing[0]}"
+        )
     logger.info(
         "%s: %d queries from %s@%s",
         task,

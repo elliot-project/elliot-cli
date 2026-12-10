@@ -100,6 +100,33 @@ OCR_TASKS = [
     "loc_ocr_hiertext",
 ]
 
+REFCOCO_TASKS = [
+    f"loc_box_{name}_{split}"
+    for name in ("refcoco", "refcocoplus")
+    for split in ("val", "testa", "testb")
+]
+ODINW_DATASETS = [
+    "AerialMaritimeDrone",
+    "Aquarium",
+    "CottontailRabbits",
+    "EgoHands",
+    "NorthAmericaMushrooms",
+    "Packages",
+    "PascalVOC",
+    "Raccoon",
+    "ShellfishOpenImages",
+    "VehiclesOpenImages",
+    "pistols",
+    "pothole",
+    "thermalDogsAndPeople",
+]
+ODINW_TASKS = [f"loc_box_odinw13_{name.lower()}" for name in ODINW_DATASETS]
+REFSPATIAL_TASKS = [
+    "loc_point_refspatial_location",
+    "loc_point_refspatial_placement",
+    "loc_point_refspatial_unseen",
+]
+
 POINT_TASKS = [
     "loc_point_coco",
     "loc_point_lvis",
@@ -149,7 +176,14 @@ class TestSuiteWiring:
             *POINT_TASKS,
             "loc_gui_screenspot_v2",
             "loc_gui_screenspot_pro",
+            *REFCOCO_TASKS,
+            *ODINW_TASKS,
+            *REFSPATIAL_TASKS,
         ]
+        assert len(expand("localization")) == 44
+        assert [t for t, _, _ in expand("localization-refcoco")] == REFCOCO_TASKS
+        assert [t for t, _, _ in expand("localization-odinw13")] == ODINW_TASKS
+        assert [t for t, _, _ in expand("localization-refspatial")] == REFSPATIAL_TASKS
         assert [t for t, _, _ in expand("localization-ocr")] == OCR_TASKS
         assert [t for t, _, _ in expand("localization-coco-lvis")] == [
             "loc_box_coco",
@@ -197,6 +231,20 @@ class TestSuiteWiring:
                 "revision": "daff862ba483f56ccaba9af5a12e118a9372ede8",
             }
         ]
+
+    def test_missing_images_stop_the_run(self, fake_model, tmp_path):
+        from oellm.contrib.elliot_localization import suite
+
+        Path(fake_model["ELLIOT_LOC_EVALDATA_DIR"], "coco/train2014/2.jpg").unlink()
+        with pytest.raises(FileNotFoundError, match="1 images are missing"):
+            suite.run(
+                model_path="/m/fake",
+                task=TASK_VAL,
+                n_shot=0,
+                output_path=tmp_path / "out.json",
+                model_flags="fake",
+                env={**fake_model, "ELLIOT_LOC_WORK_ROOT": str(tmp_path / "work")},
+            )
 
     def test_unknown_task_is_rejected(self, tmp_path):
         from oellm.contrib.elliot_localization import suite
@@ -575,13 +623,17 @@ def fake_model(monkeypatch, tmp_path):
         {"adapter": "fake", "prompt_family": "qwen", "config": {"family": "qwen"}},
     )
     if not _have_rex_scorer_deps():
-        monkeypatch.setattr(metrics, "rex_score", lambda path: {"F1@mean": 0.5})
+        monkeypatch.setattr(
+            metrics, "rex_score", lambda path, coco_gt=None: {"F1@mean": 0.5}
+        )
 
     evaldata = tmp_path / "EvalData"
     ann = evaldata / "_annotations/box_eval/RefCOCOg_val.jsonl"
     ann.parent.mkdir(parents=True)
+    (evaldata / "coco/train2014").mkdir(parents=True)
     with ann.open("w") as handle:
         for i in range(4):
+            (evaldata / f"coco/train2014/{i}.jpg").write_bytes(b"")
             handle.write(
                 json.dumps(
                     {
@@ -1024,6 +1076,251 @@ class TestCocoLvis:
         second = fastevaluate.load()
         assert built.stat().st_mtime_ns == stamp
         assert callable(first.evaluate) and callable(second.evaluate)
+
+
+class TestExtraBenchmarks:
+    """RefCOCO/RefCOCO+, ODinW13 and RefSpatialBench, as the evaluator's
+    extra-benchmark builder makes them."""
+
+    def test_refcoco_images_come_from_the_splits_parquet(self):
+        from oellm.contrib.elliot_localization.task import TASKS
+
+        (task,) = [t for t in TASKS if t.name == "loc_box_refcocoplus_testa"]
+        repos = [(f["repo_id"], f["patterns"]) for f in task.hf_dataset_files]
+        assert repos[0][0] == "jxu124/refcocoplus"
+        assert repos[1] == ("lmms-lab/RefCOCOplus", ["data/testA-*.parquet"])
+
+    def test_coco_images_are_written_unchanged_under_their_coco_name(self, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        import pyarrow.parquet as pq
+
+        from oellm.contrib.elliot_localization.data import materialize_coco_images_once
+
+        rows = [
+            {"file_name": "COCO_train2014_000000000009_11.jpg", "image": {"bytes": b"a"}},
+            {"file_name": "COCO_train2014_000000000009_12.jpg", "image": {"bytes": b"a"}},
+            {"file_name": "COCO_train2014_000000000025_13.jpg", "image": {"bytes": b"b"}},
+        ]
+        parquet = tmp_path / "testA-0.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), parquet)
+        materialize_coco_images_once(parquet, tmp_path / "img")
+        folder = tmp_path / "img/coco/train2014"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "COCO_train2014_000000000009.jpg",
+            "COCO_train2014_000000000025.jpg",
+        ]
+        assert (folder / "COCO_train2014_000000000025.jpg").read_bytes() == b"b"
+
+    def test_refcoco_one_query_per_sentence_of_the_split(self, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        import pyarrow.parquet as pq
+
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import build_records
+
+        def ref(split, ann_id, sents):
+            return {
+                "split": split,
+                "ann_id": ann_id,
+                "image_id": 7,
+                "raw_anns": json.dumps({"id": ann_id, "bbox": [10, 20, 30, 40]}),
+                "raw_image_info": json.dumps(
+                    {"id": 7, "file_name": "COCO_train2014_7.jpg"}
+                ),
+                "sentences": [{"sent": t, "sent_id": i} for i, t in sents],
+            }
+
+        (tmp_path / "data").mkdir()
+        rows = [
+            ref("testA", 1, [(11, "left man"), (12, "man on left")]),
+            ref("val", 2, [(13, "x")]),
+        ]
+        pq.write_table(pa.Table.from_pylist(rows), tmp_path / "data/test-0.parquet")
+        records = build_records(
+            get_benchmark("loc_box_refcoco_testa"), tmp_path, Path("/img")
+        )
+        assert [r["sample_id"] for r in records] == [
+            "box:RefCOCO_testA:11",
+            "box:RefCOCO_testA:12",
+        ]
+        first = records[0]
+        assert first["gt"] == {"left man": [[10, 20, 40, 60]]}
+        assert first["categories"] == ["left man"] and first["task_name"] == "referring"
+        assert first["evaluation"] == {"metric": "referring_accuracy"}
+        assert first["image_file"] == "/img/coco/train2014/COCO_train2014_7.jpg"
+
+    def test_odinw_images_and_ground_truth_are_written_once(self, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        import io
+
+        import pyarrow.parquet as pq
+        from PIL import Image
+
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import (
+            build_records,
+            materialize_odinw_once,
+        )
+
+        def png():
+            out = io.BytesIO()
+            Image.new("RGB", (64, 48)).save(out, format="PNG")
+            return out.getvalue()
+
+        rows = []
+        for name in ODINW_DATASETS:
+            for k in range(2):
+                rows.append(
+                    {
+                        "dataset_name": name,
+                        "image": {"bytes": png(), "path": None},
+                        "categories": ["cat", "dog"],
+                        "bboxes": [[1.0, 2.0, 11.0, 22.0]] if k == 0 else [],
+                        "labels": ["dog"] if k == 0 else [],
+                    }
+                )
+        parquet = tmp_path / "data/test-00000-of-00001.parquet"
+        parquet.parent.mkdir()
+        pq.write_table(pa.Table.from_pylist(rows), parquet)
+        root = tmp_path / "images"
+        materialize_odinw_once(parquet, root)
+        stamp = root / ".materialized_test-00000-of-00001.parquet"
+        written = stamp.stat().st_mtime_ns
+        materialize_odinw_once(parquet, root)
+        assert stamp.stat().st_mtime_ns == written
+        gt = json.loads((root / "odinw13/Raccoon.coco.json").read_text())
+        assert gt["categories"] == [{"id": 1, "name": "cat"}, {"id": 2, "name": "dog"}]
+        assert [i["id"] for i in gt["images"]] == [1, 2]
+        assert gt["annotations"] == [
+            {
+                "id": 1,
+                "image_id": 1,
+                "category_id": 2,
+                "bbox": [1.0, 2.0, 10.0, 20.0],
+                "area": 200.0,
+                "iscrowd": 0,
+            }
+        ]
+        records = build_records(get_benchmark("loc_box_odinw13_raccoon"), tmp_path, root)
+        assert [r["sample_id"] for r in records] == [
+            "box:ODinW13_Raccoon:1",
+            "box:ODinW13_Raccoon:2",
+        ]
+        assert records[0]["categories"] == ["cat", "dog"]  # absent categories asked too
+        assert records[0]["gt"] == {"dog": [[1.0, 2.0, 11.0, 22.0]]}
+        assert records[1]["gt"] == {}
+        assert records[0]["evaluation"] == {
+            "metric": "coco_ap",
+            "image_id": 1,
+            "coco_gt": str(root / "odinw13/Raccoon.coco.json"),
+        }
+        assert Path(records[1]["image_file"]).is_file()
+
+    def test_refspatial_question_and_mask(self, tmp_path):
+        pytest.importorskip("pycocotools")
+        from PIL import Image
+
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import build_records
+
+        root = tmp_path / "Location"
+        (root / "image").mkdir(parents=True)
+        (root / "mask").mkdir()
+        Image.new("RGB", (8, 6)).save(root / "image/0.png")
+        mask = Image.new("L", (8, 6))
+        mask.putpixel((2, 3), 255)
+        mask.save(root / "mask/0.png")
+        item = {
+            "id": "0",
+            "object": "the cup",
+            "prompt": "Point to the cup left of the plate.",
+            "rgb_path": "image/0.png",
+            "mask_path": "mask/0.png",
+            "step": "2",
+        }
+        (root / "question.json").write_text(json.dumps([item]))
+        (record,) = build_records(
+            get_benchmark("loc_point_refspatial_location"), tmp_path, tmp_path
+        )
+        assert record["sample_id"] == "point:RefSpatialBench_Location:0"
+        assert record["evaluation"] == {
+            "metric": "refspatial_accuracy",
+            "question": "Point to the cup left of the plate.",
+            "reasoning_step": "2",
+        }
+        ((rle,),) = record["gt"].values()
+        assert rle["size"] == [6, 8] and isinstance(rle["counts"], str)
+
+    def test_scores_follow_each_benchmarks_scorers(self, tmp_path):
+        pytest.importorskip("pycocotools")
+        import numpy as np
+        from pycocotools import mask as mask_utils
+
+        from oellm.contrib.elliot_localization import metrics
+
+        # RefCOCO names accuracy_at_iou05 only; RefCOCOg adds Rex-Omni's F1.
+        refcoco = [
+            dict(
+                _row("a", [0.0, 0.0, 10.0, 10.0]),
+                dataset_name="RefCOCO_val",
+                benchmark_dataset="RefCOCO_val",
+                evaluation={"metric": "referring_accuracy"},
+            )
+        ]
+        assert metrics.score_group(refcoco, tmp_path) == {"Acc@IoU0.5": 1.0}
+
+        m = np.zeros((6, 8), dtype=np.uint8, order="F")
+        m[3, 2] = 1
+        rle = mask_utils.encode(m)
+        rle["counts"] = rle["counts"].decode("ascii")
+        spatial = {
+            "benchmark_protocol": "point",
+            "benchmark_dataset": "RefSpatialBench_Location",
+            "evaluation": {"metric": "refspatial_accuracy"},
+            "gt": {"the cup": [rle]},
+            "status": "ok",
+        }
+        rows = [
+            dict(spatial, predictions={"the cup": [[2.5, 3.5]]}),
+            dict(spatial, predictions={"the cup": [[2.5, 3.5], [0.0, 0.0]]}),
+            dict(spatial, predictions={}),
+        ]
+        assert metrics.score_group(rows, tmp_path) == {"accuracy": 0.5, "n": 3}
+
+        gt = {
+            "images": [{"id": 1, "file_name": "a", "width": 50, "height": 50}],
+            "categories": [{"id": 1, "name": "dog"}],
+            "annotations": [
+                {
+                    "id": 1,
+                    "image_id": 1,
+                    "category_id": 1,
+                    "bbox": [1, 2, 10, 20],
+                    "area": 200,
+                    "iscrowd": 0,
+                }
+            ],
+        }
+        (tmp_path / "gt.json").write_text(json.dumps(gt))
+        odinw = [
+            {
+                "benchmark_protocol": "box",
+                "benchmark_dataset": "ODinW13_Raccoon",
+                "evaluation": {
+                    "metric": "coco_ap",
+                    "image_id": 1,
+                    "coco_gt": str(tmp_path / "gt.json"),
+                },
+                "gt": {"dog": [[1, 2, 11, 22]]},
+                "predictions": {"dog": [[1, 2, 11, 22]], "cow": [[0, 0, 1, 1]]},
+                "status": "ok",
+            }
+        ]
+        scores = metrics.score_group(odinw, tmp_path)
+        assert (
+            scores["mAP"] == pytest.approx(1.0) and scores["unknown_label_targets"] == 1
+        )
+        assert metrics.primary_metric("box", scores) == scores["mAP"]
 
 
 class TestOcrRecords:
