@@ -92,8 +92,44 @@ def _image_source_root(image_source: tuple[str, str, str], env: dict[str, str]) 
     if not env.get("HF_HOME"):
         raise RuntimeError("HF_HOME must be set to extract the evaluation images")
     image_root = Path(env["HF_HOME"]) / "elliot_localization" / revision[:12]
-    extract_once(snapshot / archive, image_root)
+    if archive.endswith(".parquet"):
+        for parquet in sorted(snapshot.glob(archive)):
+            materialize_coco_images_once(parquet, image_root)
+    else:
+        extract_once(snapshot / archive, image_root)
     return image_root
+
+
+def materialize_coco_images_once(parquet: Path, dest: Path) -> None:
+    """Write the COCO train2014 images a parquet carries (``file_name`` and
+    ``image`` bytes, as in lmms-lab's RefCOCO sets) as
+    ``coco/train2014/COCO_train2014_<image id>.jpg``, unchanged, once. Their
+    ``file_name`` adds the annotation id (``..._<image id>_<ann id>.jpg``)."""
+    import fcntl
+    import re
+
+    dest.mkdir(parents=True, exist_ok=True)
+    stamp = dest / f".materialized_{parquet.name}"
+    if stamp.exists():
+        return
+    with open(dest / ".extract.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if stamp.exists():
+            return
+        import pyarrow.parquet as pq
+
+        logger.info("Writing the images of %s into %s", parquet.name, dest)
+        images_dir = dest / "coco" / "train2014"
+        images_dir.mkdir(parents=True, exist_ok=True)
+        for batch in pq.ParquetFile(parquet).iter_batches(
+            batch_size=64, columns=["file_name", "image"]
+        ):
+            for row in batch.to_pylist():
+                name = re.sub(r"_\d+\.jpg$", ".jpg", row["file_name"])
+                path = images_dir / name
+                if not path.exists():
+                    path.write_bytes(row["image"]["bytes"])
+        stamp.touch()
 
 
 def extract_once(archive: Path, dest: Path) -> None:

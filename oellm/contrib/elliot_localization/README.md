@@ -51,14 +51,19 @@ OCR queries supply the transcriptions and ask for their boxes, at most ten
 per query, as the evaluator's full-suite manifest builder splits them; the
 Rex-Omni scorer matches boxes by their text.
 
+Before inference the suite checks that every query's image exists, and stops
+otherwise.
+
 RefCOCO/RefCOCO+, ODinW13 and RefSpatialBench are built as the evaluator's
 extra-benchmark builder builds them, from the same sources:
 
 - RefCOCO and RefCOCO+ from the REFER parquet mirrors (`jxu124/refcoco`,
   `jxu124/refcocoplus`): every referring sentence of a split is one query
-  (the file called `test` holds testA), with the raw COCO box; the COCO
-  train2014 images come from the EvalData's `coco.tar.gz`. Scored by the
-  accuracy of the first box at IoU 0.5.
+  (the file called `test` holds testA), with the raw COCO box. The COCO
+  train2014 images come from lmms-lab's RefCOCO/RefCOCO+ parquets of the
+  same split, which hold every image of those splits as the original COCO
+  JPEG bytes; they are written once as `coco/train2014/<COCO name>`. Scored
+  by the accuracy of the first box at IoU 0.5.
 - ODinW13 from `kcz358/ODinW-13`: one query per image asking for every
   category of its dataset, absent ones included. The images and each
   dataset's COCO ground truth are written from the parquet once; scored by

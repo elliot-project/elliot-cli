@@ -232,6 +232,20 @@ class TestSuiteWiring:
             }
         ]
 
+    def test_missing_images_stop_the_run(self, fake_model, tmp_path):
+        from oellm.contrib.elliot_localization import suite
+
+        Path(fake_model["ELLIOT_LOC_EVALDATA_DIR"], "coco/train2014/2.jpg").unlink()
+        with pytest.raises(FileNotFoundError, match="1 images are missing"):
+            suite.run(
+                model_path="/m/fake",
+                task=TASK_VAL,
+                n_shot=0,
+                output_path=tmp_path / "out.json",
+                model_flags="fake",
+                env={**fake_model, "ELLIOT_LOC_WORK_ROOT": str(tmp_path / "work")},
+            )
+
     def test_unknown_task_is_rejected(self, tmp_path):
         from oellm.contrib.elliot_localization import suite
 
@@ -609,13 +623,17 @@ def fake_model(monkeypatch, tmp_path):
         {"adapter": "fake", "prompt_family": "qwen", "config": {"family": "qwen"}},
     )
     if not _have_rex_scorer_deps():
-        monkeypatch.setattr(metrics, "rex_score", lambda path: {"F1@mean": 0.5})
+        monkeypatch.setattr(
+            metrics, "rex_score", lambda path, coco_gt=None: {"F1@mean": 0.5}
+        )
 
     evaldata = tmp_path / "EvalData"
     ann = evaldata / "_annotations/box_eval/RefCOCOg_val.jsonl"
     ann.parent.mkdir(parents=True)
+    (evaldata / "coco/train2014").mkdir(parents=True)
     with ann.open("w") as handle:
         for i in range(4):
+            (evaldata / f"coco/train2014/{i}.jpg").write_bytes(b"")
             handle.write(
                 json.dumps(
                     {
@@ -1064,13 +1082,34 @@ class TestExtraBenchmarks:
     """RefCOCO/RefCOCO+, ODinW13 and RefSpatialBench, as the evaluator's
     extra-benchmark builder makes them."""
 
-    def test_refcoco_images_come_from_the_evaldata(self):
+    def test_refcoco_images_come_from_the_splits_parquet(self):
         from oellm.contrib.elliot_localization.task import TASKS
 
-        (task,) = [t for t in TASKS if t.name == "loc_box_refcoco_testa"]
+        (task,) = [t for t in TASKS if t.name == "loc_box_refcocoplus_testa"]
         repos = [(f["repo_id"], f["patterns"]) for f in task.hf_dataset_files]
-        assert repos[0][0] == "jxu124/refcoco"
-        assert repos[1] == ("Mountchicken/Rex-Omni-EvalData", ["coco.tar.gz"])
+        assert repos[0][0] == "jxu124/refcocoplus"
+        assert repos[1] == ("lmms-lab/RefCOCOplus", ["data/testA-*.parquet"])
+
+    def test_coco_images_are_written_unchanged_under_their_coco_name(self, tmp_path):
+        pa = pytest.importorskip("pyarrow")
+        import pyarrow.parquet as pq
+
+        from oellm.contrib.elliot_localization.data import materialize_coco_images_once
+
+        rows = [
+            {"file_name": "COCO_train2014_000000000009_11.jpg", "image": {"bytes": b"a"}},
+            {"file_name": "COCO_train2014_000000000009_12.jpg", "image": {"bytes": b"a"}},
+            {"file_name": "COCO_train2014_000000000025_13.jpg", "image": {"bytes": b"b"}},
+        ]
+        parquet = tmp_path / "testA-0.parquet"
+        pq.write_table(pa.Table.from_pylist(rows), parquet)
+        materialize_coco_images_once(parquet, tmp_path / "img")
+        folder = tmp_path / "img/coco/train2014"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "COCO_train2014_000000000009.jpg",
+            "COCO_train2014_000000000025.jpg",
+        ]
+        assert (folder / "COCO_train2014_000000000025.jpg").read_bytes() == b"b"
 
     def test_refcoco_one_query_per_sentence_of_the_split(self, tmp_path):
         pa = pytest.importorskip("pyarrow")
