@@ -14,6 +14,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | UrbanCars | `spurious-urbancars` | Two-attribute spurious robustness (background + co-occurring object, 8 groups, worst-group). Separate suite so its required data directory is checked before submission. | [ACM MM 2026](https://github.com/gsarridis/vlm-spurious-robustness) | [gsarridis/vlm-spurious-robustness](https://github.com/gsarridis/vlm-spurious-robustness) |
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
+| BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
 | TerraScope-Bench | `terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks), run with TerraScope's own inference and scoring scripts. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
@@ -104,6 +105,24 @@ oellm-eval schedule \
 ```
 
 Runs offline vLLM (`vllm.LLM`) by default, or queries an external OpenAI-compatible endpoint when `OPENAI_BASE_URL` / `OPENAI_API_KEY` is set. See the full [NotSoTiny README](notsotiny/README.md) and [HOW_TO_MN5.md](notsotiny/HOW_TO_MN5.md) for airgapped environments, e.g. MareNostrum 5.
+
+### BoundingDocs
+
+**Metrics:** ANLS* (primary), mean IoU, IoU@0.5/0.75, per-source and macro
+averages, and the reference code's valid-replies-only variants
+
+```bash
+oellm-eval schedule \
+  --models HuggingFaceTB/SmolVLM-256M-Instruct \
+  --task-groups image-boundingdocs \
+  --venv-path ~/boundingdocs-venv
+```
+
+Requires a venv built with the `boundingdocs` extra. The model gets the page
+that holds the answer and the zero-shot prompt of Chen et al. 2025
+(arXiv:2509.10129), and must reply with the answer and its `[x, y, w, h]` box
+on a 0–1000 scale. The task stages 19 of the 49 test shards (3.4 GB) of the
+pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md).
 
 ### TerraScope-Bench
 

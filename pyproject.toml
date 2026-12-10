@@ -20,6 +20,7 @@ dev = [
     "pytest-timeout>=2.3.1",
     "pre-commit",
     "Levenshtein",
+    "anls_star>=2,<3",
 ]
 # Text-evaluation engine base (lm-eval-harness + dependencies).  Pair with
 # ``image`` / ``audio`` for a "general" venv that runs text + multimodal
@@ -57,6 +58,13 @@ image = [
 docvqa2026 = [
     "Levenshtein",
     "python-dateutil",
+    "torch",
+    "transformers>=4.45,<4.50",
+    "pillow",
+]
+boundingdocs = [
+    "anls_star>=2,<3",
+    "pyarrow",
     "torch",
     "transformers>=4.45,<4.50",
     "pillow",
@@ -176,6 +184,10 @@ conflicts = [
     ],
     [
         { extra = "docvqa2026" },
+        { extra = "evalchemy" },
+    ],
+    [
+        { extra = "boundingdocs" },
         { extra = "evalchemy" },
     ],
 ]
