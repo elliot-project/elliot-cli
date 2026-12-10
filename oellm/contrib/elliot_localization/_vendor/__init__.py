@@ -1,6 +1,6 @@
 """Code copied from the Elliot localization evaluator. Do not edit or reformat.
 
-Source commit: ``3fd57618efad216f4c47c2768d064ff1ee867c3b``.
+Source commit: ``4e215e80cb234c00a1a6cf5ec372586146954c20``.
 
 The layout follows the source: ``kinds/`` (how each kind of question is asked,
 read and scored), ``prompts/`` (how each prompt family is worded) and
@@ -26,7 +26,7 @@ attribution notice (``attribution`` below), which the tests check and strip
 before comparing the file with its source.
 """
 
-SOURCE_COMMIT = "3fd57618efad216f4c47c2768d064ff1ee867c3b"
+SOURCE_COMMIT = "4e215e80cb234c00a1a6cf5ec372586146954c20"
 REX_OMNI_REPO = "https://github.com/IDEA-Research/Rex-Omni"
 REX_OMNI_COMMIT = "6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e"
 REX_OMNI_NOTICE = (
