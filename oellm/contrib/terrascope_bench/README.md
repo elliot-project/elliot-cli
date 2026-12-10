@@ -8,10 +8,21 @@ question that needs pixel-level measurement of land cover to answer: how much
 of the patch a class covers, how large it is, which of two classes is larger,
 whether two classes touch, and how far apart they are.
 
-The suite does not re-implement inference. It runs TerraScope's own
-`infer_terrascope_bench.py` and scores its output with the logic of
-TerraScope's own `eval_terrascope_bench.py`, so it reports the numbers those
-scripts produce.
+The suite has two inference backends, picked per model:
+
+- **`terrascope`**, for TerraScope checkpoints. The suite does not
+  re-implement inference: it runs TerraScope's own `infer_terrascope_bench.py`,
+  unchanged, so it reports the numbers TerraScope's scripts produce.
+- **`vlm`**, for any other vision-language model that transformers loads with
+  `AutoModelForImageTextToText` (Qwen2.5-VL, Qwen3-VL, InternVL3 `-hf`,
+  LLaVA-OneVision, …). It follows the paper's protocol for its baselines
+  (Appendix F.2). The scripts behind the paper's baseline numbers were not
+  released, so this backend is a re-implementation of that protocol: see
+  [the `vlm` backend](#vlm-backend-other-vlms) for what it does and how its
+  numbers compare with the paper.
+
+Both backends are scored by the same code, which keeps the logic of
+TerraScope's `eval_terrascope_bench.py`.
 
 **Data:** [`sy1998/TerraScope-Bench`](https://huggingface.co/datasets/sy1998/TerraScope-Bench),
 file `data/TerraScope_bench.parquet` pinned at revision `c00191b` (Apache-2.0).
@@ -36,6 +47,9 @@ pairs), is not in the released data, so it is not evaluated.
 | `accuracy` | Correct answers / all questions: the `OVERALL` line of `eval_terrascope_bench.py` |
 | `acc_CA`, `acc_AQ`, `acc_CR`, `acc_BRD`, `acc_DM` | Accuracy on one task type |
 | `n_samples`, `n_correct`, `n_task_types`, `n_empty_response`, `n_samples_<task>` | Counts, for auditing a run |
+| `max_new_tokens`, `n_hit_token_limit` | `vlm` backend only: the generation cap and how many replies reached it |
+
+The result's `configs` entry records the backend that ran (`"backend"`).
 
 ### Comparing with the paper
 
@@ -52,6 +66,8 @@ pairs), is not in the released data, so it is not evaluated.
 ---
 
 ## How questions are asked and scored
+
+### `terrascope` backend (TerraScope checkpoints)
 
 Everything below comes from TerraScope's scripts and checkpoint. The suite
 changes none of it.
@@ -81,10 +97,40 @@ changes none of it.
   extracted, it looks for a letter inside `<answer>…</answer>`. A question
   counts as correct only if the two letters are equal.
 
+### `vlm` backend (other VLMs)
+
+The paper evaluated its baselines with each model's own inference code under
+one protocol (Appendix F.2). Those scripts were not released, so
+[`vlm.py`](vlm.py) implements the protocol as the paper describes it:
+
+- **Prompt.** One user turn with the image, then `{question}\n`, one line
+  `"{key}. {option}\n"` per option in key order (the layout of TerraScope's
+  script), then the paper's instruction *"Please respond with only the option
+  letter (A, B, C, or D) corresponding to your answer."* No system prompt.
+- **Model.** `AutoProcessor` and `AutoModelForImageTextToText` in bf16, the
+  model's own chat template and image preprocessing.
+- **Decoding.** Greedy (`do_sample=False`), at most
+  `TERRASCOPE_BENCH_MAX_NEW_TOKENS` new tokens (default 4096, enough for
+  reasoning models).
+- **Answer extraction.** The first standalone letter A–D in the reply, the
+  paper's `\b[A-D]\b`. When the reply contains `</think>`, only the text after
+  the last one is searched, so that a letter a reasoning model mentions while
+  thinking is not taken as its answer. The paper does not say how it handled
+  this.
+- **Scoring.** The same comparison as for TerraScope. A reply without an
+  option letter is wrong.
+
+A checkpoint that `AutoModelForImageTextToText` cannot load fails the job,
+instead of producing a score. Models that need their own remote code and
+`model.chat()` (for example the original `OpenGVLab/InternVL3-8B`) are run
+through their transformers-native conversions (`OpenGVLab/InternVL3-8B-hf`).
+
+### Invalid outputs
+
 **Invalid outputs count as wrong.** The following are scored as incorrect and
 stay in the denominator, as in the original evaluation:
 
-- an empty response (the script stores `""` when generation raises),
+- an empty response (both backends store `""` when generation raises),
 - a response with no option letter,
 - an answer that cannot be parsed.
 
@@ -96,13 +142,14 @@ job with an error instead of producing a score:
   the run would report 0.
 - **A question has no record.** The script silently skips rows whose image it
   cannot decode. The suite checks that it gets back exactly one record per
-  question, in order, and refuses to score a subset of the benchmark.
+  question, in order, and refuses to score a subset of the benchmark. The
+  `vlm` backend applies the same check.
 
 ---
 
 ## Prerequisites
 
-### 1. Clone TerraScope
+### 1. Clone TerraScope (`terrascope` backend only)
 
 ```bash
 git clone https://github.com/shuyansy/Earth-Observation-VLMs /path/to/Earth-Observation-VLMs
@@ -119,17 +166,22 @@ Add the following to your cluster entry in `oellm/resources/clusters.yaml`:
 ```yaml
 my-cluster:
   ...
-  HF_HOME: "/path/to/large/filesystem/huggingface"     # ~31 GB: checkpoint + data
-  TERRASCOPE_DIR: "/path/to/Earth-Observation-VLMs/TerraScope"
+  HF_HOME: "/path/to/large/filesystem/huggingface"     # checkpoints + data
+  TERRASCOPE_DIR: "/path/to/Earth-Observation-VLMs/TerraScope"  # TerraScope models only
   GPUS_PER_NODE: 4                                     # one inference process per GPU
 ```
 
 Each GPU runs one inference process on a contiguous slice of the questions,
-and each process holds a full bf16 copy of the 8B model.
+and each process holds a full bf16 copy of the model. `TERRASCOPE_DIR` is
+checked when a TerraScope model runs; other models do not need it.
 
 ### 3. Create a venv
 
-TerraScope's checkpoint code needs the stack it was released with:
+The two backends need different transformers versions, so each has its own
+venv. Pass the one that matches the model to `--venv-path`.
+
+**`terrascope` backend.** TerraScope's checkpoint code needs the stack it was
+released with:
 
 ```bash
 uv venv --python 3.12 terrascope-venv
@@ -149,6 +201,16 @@ uv pip install "https://github.com/Dao-AILab/flash-attention/releases/download/v
 > For a different Python / CUDA / torch combination, find the matching
 > flash-attn wheel at <https://github.com/Dao-AILab/flash-attention/releases>.
 
+**`vlm` backend.** A recent transformers, so that current VLMs load natively:
+
+```bash
+uv venv --python 3.12 terrascope-vlm-venv
+source terrascope-vlm-venv/bin/activate
+uv pip install -e .
+uv pip install "torch==2.6.0" "torchvision==0.21.0" \
+    "transformers==4.57.6" accelerate pillow pandas pyarrow
+```
+
 ### What gets auto-downloaded
 
 `oellm-eval schedule` downloads the following on the login node, so compute
@@ -160,7 +222,7 @@ nodes do not need internet access:
 | The model under evaluation, e.g. TerraScope | `sy1998/TerraScope` | 30 GB |
 
 The model is staged like any `--models` entry. TerraScope's SAM-2 grounding
-encoder is part of that checkpoint. All assets are cached under `$HF_HOME/hub`.
+encoder is part of its checkpoint. All assets are cached under `$HF_HOME/hub`.
 
 To use a local copy of the benchmark file instead of the Hub, set
 `TERRASCOPE_BENCH_PARQUET=/path/to/TerraScope_bench.parquet`. It needs the
@@ -173,7 +235,7 @@ columns `image`, `question`, `candidates`, `answer` and `task_type`.
 ```bash
 oellm-eval schedule \
   --models sy1998/TerraScope \
-  --task-groups terrascope-bench \
+  --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv
 ```
 
@@ -182,9 +244,18 @@ Quick check on the first 20 questions:
 ```bash
 oellm-eval schedule \
   --models sy1998/TerraScope \
-  --task-groups terrascope-bench \
+  --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv \
   --limit 20
+```
+
+Another VLM, with the `vlm` venv:
+
+```bash
+oellm-eval schedule \
+  --models Qwen/Qwen2.5-VL-7B-Instruct \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-vlm-venv
 ```
 
 `--limit N` evaluates the first N rows of the file. The file is ordered by
@@ -194,9 +265,9 @@ task type, so a small limit covers boundary detection only, and
 On a machine without Slurm, for example an interactive GPU session, add
 `--local`.
 
-`--load-in-4bit` and `--load-in-8bit` have no effect here. The script always
-loads the checkpoint in bf16, and the scheduler warns that contrib rows run at
-full precision.
+`--load-in-4bit` and `--load-in-8bit` have no effect here. Both backends load
+the model in bf16, and the scheduler warns that contrib rows run at full
+precision.
 
 ### Collecting results
 
@@ -221,17 +292,18 @@ Next to each result `<id>.json` the suite writes:
 
 | Model | Backend | Notes |
 |---|---|---|
-| `sy1998/TerraScope`, or any Hub id or path whose last component contains `terrascope` | `terrascope` | |
+| `sy1998/TerraScope`, or any Hub id or path whose last component contains `terrascope` | `terrascope` | TerraScope's own script; needs `TERRASCOPE_DIR` |
 | A local checkpoint directory whose remote code defines `predict_forward_with_grounding()` | `terrascope` | Fine-tuned TerraScope checkpoints, whatever the folder is called |
-| Anything else (default) | none | The job stops with an explanation |
+| Anything else (default) | `vlm` | Must load with `AutoModelForImageTextToText`; otherwise the job fails |
 
-There is no fallback backend. TerraScope's script calls
-`model.predict_forward_with_grounding()`, which only TerraScope checkpoints
-define. Any other model would fail on every question and score 0.
+TerraScope's script calls `model.predict_forward_with_grounding()`, which only
+TerraScope checkpoints define, so every other model goes to the `vlm` backend.
 
 ---
 
 ## Reference results
+
+### TerraScope (`terrascope` backend)
 
 These are TerraScope's scores (`sy1998/TerraScope` @ `a233326`) on H200 GPUs.
 The suite was checked against TerraScope's own scripts run directly
@@ -253,3 +325,38 @@ the same GPU type.
 Each inference process uses about 19 GB of GPU memory. The full benchmark took
 42 minutes on two H200s, including model loading. On one H200 it took between
 68 minutes and 2 hours 11 minutes, depending on the node.
+
+### Other VLMs (`vlm` backend)
+
+Full runs on H200 GPUs, two GPUs per model (5 to 8 minutes), next to the
+paper's Table 1. Values are in percent.
+
+| Model | | CA | AQ | CR | BRD | DM | Mean of the five |
+|---|---|---|---|---|---|---|---|
+| `Qwen/Qwen2.5-VL-7B-Instruct` | This suite | 26.2 | 39.3 | 55.8 | 57.5 | 20.9 | 40.0 |
+| | Paper, Table 1 | 25.3 | 33.5 | 55.7 | 67.7 | 23.3 | 41.1 |
+| `OpenGVLab/InternVL3-8B-hf` | This suite | 25.4 | 38.3 | 58.5 | 60.9 | 25.6 | 41.7 |
+| | Paper, Table 1 (InternVL3-8B) | 22.3 | 26.3 | 57.2 | 67.0 | 18.6 | 38.3 |
+
+The numbers are of the same order as the paper's but do not match column by
+column. BRD is 6 to 10 points lower and AQ 6 to 12 points higher. The runs
+themselves are clean:
+
+- no empty responses and no reply reached the token cap;
+- the models answered with a single letter almost every time (Qwen2.5-VL
+  replied "None of the …" to 15 questions, which count as wrong);
+- on BRD, the predicted Yes/No split is close to the ground truth's, so the
+  gap is not a bias towards one option.
+
+The paper describes the protocol but not every detail of the original runs,
+and its baseline scripts are not available, so the cause cannot be pinned
+down. These differences are possible causes:
+
+- the full prompt template (the paper gives only the final instruction);
+- inference code: the paper used each model's official repository; this
+  backend uses transformers, and the `-hf` conversion of InternVL3;
+- the data: TerraScope itself, run with its own unchanged scripts, also scores
+  2.9 points below the paper on BRD.
+
+Compare `vlm`-backend models with each other, on the same GPU type, rather than
+with the paper's baseline rows.

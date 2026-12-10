@@ -35,15 +35,18 @@ class TerraScopeBenchTask(BaseTask):
 
     @property
     def task_group_name(self) -> str:
-        return "terrascope-bench"
+        # The image- prefix files the benchmark under the image modality on the
+        # dashboard, which reads the modality from the group name.
+        return "image-terrascope-bench"
 
     @property
     def description(self) -> str:
         return (
             "TerraScope-Bench (CVPR 2026): pixel-grounded geospatial reasoning, "
-            "3,549 multiple-choice questions over the five released sub-tasks, "
-            "run with TerraScope's own inference script (TerraScope checkpoints "
-            "only). Requires TERRASCOPE_DIR on the cluster."
+            "3,549 multiple-choice questions over the five released sub-tasks. "
+            "TerraScope checkpoints run with TerraScope's own inference script "
+            "(requires TERRASCOPE_DIR); other VLMs with the paper's baseline "
+            "protocol through transformers."
         )
 
     @property

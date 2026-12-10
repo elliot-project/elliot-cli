@@ -15,7 +15,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
 | BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
-| TerraScope-Bench | `terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks), run with TerraScope's own inference and scoring scripts. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
+| TerraScope-Bench | `image-terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks). TerraScope runs with its own inference script; other VLMs with the paper's baseline protocol. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
 
@@ -131,17 +131,22 @@ pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md)
 ```bash
 oellm-eval schedule \
   --models sy1998/TerraScope \
-  --task-groups terrascope-bench \
+  --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv
+
+oellm-eval schedule \
+  --models Qwen/Qwen2.5-VL-7B-Instruct \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-vlm-venv
 ```
 
-Requires cluster-specific setup: `TERRASCOPE_DIR` pointing at the `TerraScope/`
-folder of an Earth-Observation-VLMs clone, a dedicated venv, and about 31 GB
-of HF cache.
-
-Only TerraScope checkpoints can be evaluated. The benchmark's inference script
-calls TerraScope's grounding API, so the suite refuses other models instead of
-scoring them 0.
+The backend is picked per model. TerraScope checkpoints run TerraScope's own
+inference script, which needs `TERRASCOPE_DIR` (the `TerraScope/` folder of
+an Earth-Observation-VLMs clone) and a venv with TerraScope's pinned stack.
+Any other model that loads with `AutoModelForImageTextToText` runs the
+paper's protocol for its baselines, in a venv with a recent transformers. The
+paper's baseline scripts were not released, so these numbers are close to,
+but not identical with, the paper's baseline rows.
 
 Two differences from the paper's numbers:
 

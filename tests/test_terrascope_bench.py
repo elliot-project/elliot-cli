@@ -22,7 +22,7 @@ from oellm.task_groups import (
     get_all_task_group_names,
 )
 
-TS_GROUP = "terrascope-bench"
+TS_GROUP = "image-terrascope-bench"
 TS_TASK = "terrascope_bench"
 TS_SUITE = "terrascope_bench"
 TS_DATA_REPO = "sy1998/TerraScope-Bench"
@@ -395,8 +395,8 @@ class TestModelAdapter:
         "model_path",
         ["OpenGVLab/InternVL3-2B", "ByteDance/Sa2VA-8B", "terrascope-org/Qwen2-VL"],
     )
-    def test_other_models_are_unsupported(self, adapter_cls, model_path):
-        assert adapter_cls(model_path).to_contrib_flags() is None
+    def test_other_models_use_vlm_backend(self, adapter_cls, model_path):
+        assert adapter_cls(model_path).to_contrib_flags() == "vlm"
 
     def test_local_checkpoint_detected_by_remote_code(self, adapter_cls, tmp_path):
         ckpt = tmp_path / "my-finetune"
@@ -412,19 +412,19 @@ class TestModelAdapter:
         ckpt = tmp_path / "terrascope-but-not-really"
         ckpt.mkdir()
         (ckpt / "modeling_internvl.py").write_text("def predict_forward():\n    pass\n")
-        assert adapter_cls(str(ckpt)).to_contrib_flags() is None
+        assert adapter_cls(str(ckpt)).to_contrib_flags() == "vlm"
 
     def test_detect_model_flags_delegates_to_adapter(self):
         from oellm.contrib.terrascope_bench.suite import detect_model_flags
 
         assert detect_model_flags(TS_MODEL) == "terrascope"
-        assert detect_model_flags("OpenGVLab/InternVL3-2B") is None
+        assert detect_model_flags("OpenGVLab/InternVL3-2B") == "vlm"
 
     @pytest.mark.parametrize(
         ("model_path", "expected_suite"),
         [
             (TS_MODEL, "terrascope_bench:terrascope"),
-            ("OpenGVLab/InternVL3-2B", "terrascope_bench"),
+            ("OpenGVLab/InternVL3-2B", "terrascope_bench:vlm"),
         ],
     )
     def test_runner_resolves_suite(self, model_path, expected_suite):
@@ -458,7 +458,8 @@ class TestSuiteProtocol:
         assert suite.SUITE_NAME == TS_SUITE
 
     def test_cluster_env_vars(self, suite):
-        assert suite.CLUSTER_ENV_VARS == ["TERRASCOPE_DIR"]
+        # TERRASCOPE_DIR is checked by run() for TerraScope models only.
+        assert suite.CLUSTER_ENV_VARS == []
 
     def test_task_groups_structure(self, suite):
         assert set(suite.TASK_GROUPS) == {"task_groups", "task_metrics"}
@@ -657,7 +658,9 @@ class TestRun:
         assert set(data) == {"model_name_or_path", "results", "configs"}
         assert data["model_name_or_path"] == TS_MODEL
         assert list(data["results"]) == [TS_TASK]
-        assert data["configs"] == {TS_TASK: {"num_fewshot": 0, "limit": None}}
+        assert data["configs"] == {
+            TS_TASK: {"num_fewshot": 0, "limit": None, "backend": "terrascope"}
+        }
 
     def test_metrics_cover_every_question(self, ts_env, tmp_path):
         out = self._run(ts_env, tmp_path / "abc.json")
@@ -780,10 +783,49 @@ class TestRun:
             self._run(ts_env, out)
         assert not out.exists()
 
-    def test_unsupported_model_refused_before_inference(self, ts_env, tmp_path):
-        with pytest.raises(RuntimeError, match="cannot evaluate"):
-            self._run(ts_env, tmp_path / "abc.json", model_flags=None)
+    def test_unknown_backend_refused_before_inference(self, ts_env, tmp_path):
+        with pytest.raises(RuntimeError, match="expected one of terrascope, vlm"):
+            self._run(ts_env, tmp_path / "abc.json", model_flags="sa2va")
         assert _FakeInferencePopen.calls == []
+
+    def test_missing_flags_detected_from_model(self, ts_env, tmp_path):
+        out = self._run(ts_env, tmp_path / "abc.json", model_flags=None)
+        assert json.loads(out.read_text())["configs"][TS_TASK]["backend"] == "terrascope"
+
+    def test_vlm_backend_command(self, ts_env, tmp_path):
+        env = {k: v for k, v in ts_env.items() if k != "TERRASCOPE_DIR"}
+        out = self._run(env, tmp_path / "abc.json", model_flags="vlm")
+
+        assert len(_FakeInferencePopen.calls) == 2
+        for call in _FakeInferencePopen.calls:
+            cmd = call["cmd"]
+            assert cmd[:3] == [sys.executable, "-m", "oellm.contrib.terrascope_bench.vlm"]
+            assert cmd[cmd.index("--model-path") + 1] == TS_MODEL
+            assert cmd[cmd.index("--max-new-tokens") + 1] == "4096"
+            assert call["cwd"] is None
+        data = json.loads(out.read_text())
+        assert data["configs"][TS_TASK]["backend"] == "vlm"
+        metrics = data["results"][TS_TASK]
+        assert metrics["max_new_tokens"] == 4096
+        assert metrics["n_hit_token_limit"] == 0
+        assert metrics["n_samples"] == 7
+
+    def test_vlm_backend_max_new_tokens(self, ts_env, tmp_path):
+        env = {**ts_env, "TERRASCOPE_BENCH_MAX_NEW_TOKENS": "64"}
+        self._run(env, tmp_path / "abc.json", model_flags="vlm")
+        cmd = _FakeInferencePopen.calls[0]["cmd"]
+        assert cmd[cmd.index("--max-new-tokens") + 1] == "64"
+
+    @pytest.mark.parametrize("value", ["0", "-3", "many"])
+    def test_vlm_backend_invalid_max_new_tokens(self, ts_env, tmp_path, value):
+        env = {**ts_env, "TERRASCOPE_BENCH_MAX_NEW_TOKENS": value}
+        with pytest.raises(ValueError, match="TERRASCOPE_BENCH_MAX_NEW_TOKENS"):
+            self._run(env, tmp_path / "abc.json", model_flags="vlm")
+
+    def test_terrascope_metrics_have_no_token_limit_keys(self, ts_env, tmp_path):
+        out = self._run(ts_env, tmp_path / "abc.json")
+        metrics = json.loads(out.read_text())["results"][TS_TASK]
+        assert "max_new_tokens" not in metrics
 
     def test_unknown_task(self, ts_env, tmp_path):
         with pytest.raises(ValueError, match="Unknown task"):
@@ -849,7 +891,7 @@ class TestRun:
 
 
 class TestDispatch:
-    def test_missing_terrascope_dir_stops_before_run(self, tmp_path):
+    def test_vlm_model_needs_no_terrascope_dir(self, tmp_path):
         from oellm.contrib import dispatch
         from oellm.contrib.terrascope_bench import suite
 
@@ -857,14 +899,13 @@ class TestDispatch:
         with (
             patch.dict(os.environ, env, clear=True),
             patch.object(suite, "run") as run,
-            pytest.raises(SystemExit) as exc,
         ):
             dispatch.main(
                 [
                     "--suite",
-                    "terrascope_bench:terrascope",
+                    "terrascope_bench:vlm",
                     "--model_path",
-                    TS_MODEL,
+                    "Qwen/Qwen2.5-VL-7B-Instruct",
                     "--task",
                     TS_TASK,
                     "--n_shot",
@@ -873,8 +914,7 @@ class TestDispatch:
                     str(tmp_path / "out.json"),
                 ]
             )
-        assert exc.value.code == 1
-        run.assert_not_called()
+        assert run.call_args.kwargs["model_flags"] == "vlm"
 
     def test_model_flags_reach_run(self, tmp_path):
         from oellm.contrib import dispatch
@@ -940,3 +980,116 @@ class TestSchedule:
         assert df["task_path"].tolist() == [TS_TASK]
         assert df["n_shot"].tolist() == [0]
         assert df["eval_suite"].iloc[0].startswith(TS_SUITE)
+
+
+# ---------------------------------------------------------------------------
+# vlm backend (general VLMs, paper Appendix F.2)
+# ---------------------------------------------------------------------------
+
+
+class TestVlmBackend:
+    @pytest.fixture
+    def vlm(self):
+        from oellm.contrib.terrascope_bench import vlm
+
+        return vlm
+
+    def test_prompt_layout(self, vlm):
+        prompt = vlm.format_prompt("Which is larger?", {"B": "grass", "A": "shrub"})
+        assert prompt == (
+            "Which is larger?\nA. shrub\nB. grass\n"
+            "Please respond with only the option letter (A, B, C, or D) "
+            "corresponding to your answer."
+        )
+
+    @pytest.mark.parametrize(
+        ("response", "expected"),
+        [
+            ("B", "B"),
+            ("B.", "B"),
+            ("(C) 13%", "C"),
+            ("The answer is D.", "D"),
+            ("Answer: A, not B", "A"),  # first occurrence
+            ("The area is about 13%", ""),  # no standalone letter
+            ("", ""),
+            (None, ""),
+            ("BRD", ""),  # letters inside a word do not count
+            ("<think>A or B? Option C fits.</think>The answer is D", "D"),
+            ("<think>A?</think><think>B?</think> C", "C"),
+            ("<think>still thinking about A", "A"),  # no closing tag: whole reply
+        ],
+    )
+    def test_extract_option(self, vlm, response, expected):
+        assert vlm.extract_option(response) == expected
+
+    def test_parse_candidates(self, vlm):
+        assert vlm.parse_candidates('{"A": "Yes", "B": "No"}') == {"A": "Yes", "B": "No"}
+        assert vlm.parse_candidates({"A": 5}) == {"A": "5"}
+        with pytest.raises(ValueError):
+            vlm.parse_candidates("{}")
+
+    def test_decode_image(self, vlm):
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("L", (4, 4)).save(buf, format="PNG")
+        image = vlm.decode_image({"bytes": buf.getvalue(), "path": "x.png"})
+        assert image.mode == "RGB" and image.size == (4, 4)
+        with pytest.raises(ValueError):
+            vlm.decode_image({"bytes": b"", "path": "x.png"})
+
+    def test_main_writes_script_compatible_records(self, vlm, tmp_path):
+        from oellm.contrib.terrascope_bench.metrics import is_correct
+
+        bench = _write_bench(tmp_path / "bench.parquet")
+        out = tmp_path / "results.json"
+        prompts = []
+
+        def fake_generate(model, processor, image, prompt, max_new_tokens):
+            prompts.append((prompt, max_new_tokens))
+            if "question 1" in prompt:
+                raise RuntimeError("CUDA out of memory")
+            if "question 2" in prompt:
+                return "I cannot tell.", True
+            return "The answer is A", False
+
+        with (
+            patch.object(vlm, "load_model", return_value=(None, None)),
+            patch.object(vlm, "decode_image", return_value=None),
+            patch.object(vlm, "generate", side_effect=fake_generate),
+        ):
+            assert (
+                vlm.main(
+                    [
+                        "--model-path",
+                        "some/vlm",
+                        "--benchmark-parquet",
+                        str(bench),
+                        "--output-json",
+                        str(out),
+                        "--max-new-tokens",
+                        "32",
+                    ]
+                )
+                == 0
+            )
+
+        records = json.loads(out.read_text())["results"]
+        assert [r["question"] for r in records] == [f"question {i}" for i in range(7)]
+        assert set(records[0]) == {
+            "image",
+            "question",
+            "predicted_answer",
+            "gt_answer",
+            "response",
+            "task_type",
+            "hit_token_limit",
+        }
+        assert records[1]["response"] == "" and records[1]["predicted_answer"] == ""
+        assert records[2]["predicted_answer"] == "" and records[2]["hit_token_limit"]
+        assert records[0]["predicted_answer"] == "A"
+        assert all(n == 32 for _, n in prompts)
+        # "" never falls back to TerraScope's <answer> parsing and is wrong.
+        assert not is_correct(records[2])

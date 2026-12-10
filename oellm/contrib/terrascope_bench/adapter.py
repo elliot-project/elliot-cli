@@ -1,12 +1,13 @@
-"""TerraScope-Bench model adapter.
+"""TerraScope-Bench model adapter: picks the inference backend for a model.
 
-TerraScope's inference script loads the model with
-``AutoModelForCausalLM.from_pretrained(..., trust_remote_code=True)`` and
-calls ``model.predict_forward_with_grounding()``, a method that only
-TerraScope's remote code defines. Any other model either fails to load or
-fails on every question, which the script records as an empty answer — a
-silent score of 0. Only TerraScope checkpoints are therefore mapped to a
-backend; every other model maps to ``None`` and ``run()`` refuses it.
+- ``terrascope``: TerraScope checkpoints, run with TerraScope's own
+  ``infer_terrascope_bench.py``. That script calls
+  ``model.predict_forward_with_grounding()``, which only TerraScope's remote
+  code defines, so no other model can use it.
+- ``vlm``: every other model, run by :mod:`oellm.contrib.terrascope_bench.vlm`
+  through transformers' ``AutoModelForImageTextToText`` under the paper's
+  protocol for its baselines. A checkpoint transformers cannot load that way
+  fails the job; it is never scored 0.
 """
 
 from __future__ import annotations
@@ -16,12 +17,14 @@ from pathlib import Path
 from oellm.core.base_model_adapter import BaseModelAdapter
 
 TERRASCOPE_MODEL_TYPE = "terrascope"
+VLM_MODEL_TYPE = "vlm"
+BACKENDS = (TERRASCOPE_MODEL_TYPE, VLM_MODEL_TYPE)
 
 _GROUNDING_METHOD = "def predict_forward_with_grounding("
 
 
 class TerraScopeBenchModelAdapter(BaseModelAdapter):
-    """Maps a model path to the inference backend of TerraScope's script."""
+    """Maps a model path to a TerraScope-Bench inference backend."""
 
     def __init__(self, model_path: str) -> None:
         self._path = model_path
@@ -31,26 +34,29 @@ class TerraScopeBenchModelAdapter(BaseModelAdapter):
         return self._path
 
     def to_lm_eval_args(self) -> str:
-        # Unused: the suite runs TerraScope's own script, not lm-eval.
+        # Unused: the suite runs its own backends, not lm-eval.
         return f"pretrained={self._path},trust_remote_code=True"
 
     def to_lmms_eval_args(self) -> str:
         # Unused: see to_lm_eval_args().
         return f"pretrained={self._path}"
 
-    def to_contrib_flags(self) -> str | None:
-        """``"terrascope"`` for a TerraScope checkpoint, ``None`` for anything else.
+    def to_contrib_flags(self) -> str:
+        """``"terrascope"`` for a TerraScope checkpoint, ``"vlm"`` for anything else.
 
-        - A local checkpoint directory qualifies when its remote code defines
-          ``predict_forward_with_grounding`` (whatever the folder is called).
-        - A Hub id or a path that does not exist here qualifies when its last
-          component contains ``terrascope`` (e.g. ``sy1998/TerraScope``).
+        - A local checkpoint directory is TerraScope when its remote code
+          defines ``predict_forward_with_grounding`` (whatever the folder is
+          called).
+        - A Hub id or a path that does not exist here is TerraScope when its
+          last component contains ``terrascope`` (e.g. ``sy1998/TerraScope``).
         """
         local = Path(self._path).expanduser()
         if local.is_dir():
-            return TERRASCOPE_MODEL_TYPE if defines_grounding_api(local) else None
-        name = self._path.rstrip("/").rsplit("/", 1)[-1].lower()
-        return TERRASCOPE_MODEL_TYPE if "terrascope" in name else None
+            is_terrascope = defines_grounding_api(local)
+        else:
+            name = self._path.rstrip("/").rsplit("/", 1)[-1].lower()
+            is_terrascope = "terrascope" in name
+        return TERRASCOPE_MODEL_TYPE if is_terrascope else VLM_MODEL_TYPE
 
 
 def defines_grounding_api(model_dir: Path) -> bool:
@@ -64,14 +70,9 @@ def defines_grounding_api(model_dir: Path) -> bool:
     return False
 
 
-def unsupported_model_message(model_path: str) -> str:
+def unknown_backend_message(model_path: str, model_flags: str | None) -> str:
     return (
-        f"TerraScope-Bench cannot evaluate {model_path!r}. The benchmark runs "
-        "TerraScope's own inference script "
-        "(projects/terrascope/evaluation/infer_terrascope_bench.py), which supports "
-        "TerraScope checkpoints only: models whose remote code defines "
-        "predict_forward_with_grounding(). Any other model would fail on every "
-        "question and score 0. Pass a Hub id whose name contains 'terrascope' or "
-        "a local TerraScope checkpoint directory; see "
+        f"TerraScope-Bench got backend {model_flags!r} for {model_path!r}; "
+        f"expected one of {', '.join(BACKENDS)}. See "
         "oellm/contrib/terrascope_bench/README.md."
     )

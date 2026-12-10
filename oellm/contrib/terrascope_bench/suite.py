@@ -2,14 +2,24 @@
 
 TerraScope-Bench (Shu et al., CVPR 2026) asks multiple-choice questions about
 land-cover coverage, area, ranking, boundaries and distances in Sentinel-2
-RGB patches. :func:`run` does not re-implement inference: it runs TerraScope's
-own ``infer_terrascope_bench.py`` in a subprocess per GPU, then scores the
-per-question records with the logic of TerraScope's ``eval_terrascope_bench.py``
+RGB patches. :func:`run` runs one inference subprocess per GPU with one of two
+backends, chosen per model by
+:class:`~oellm.contrib.terrascope_bench.adapter.TerraScopeBenchModelAdapter`:
+
+``terrascope``
+    TerraScope checkpoints: TerraScope's own ``infer_terrascope_bench.py``,
+    unchanged.
+``vlm``
+    Any other vision-language model: :mod:`oellm.contrib.terrascope_bench.vlm`,
+    the paper's protocol for its baselines (Appendix F.2).
+
+Both write the same per-question records, which are scored with the logic of
+TerraScope's ``eval_terrascope_bench.py``
 (:mod:`oellm.contrib.terrascope_bench.metrics`).
 
 Cluster setup
 -------------
-``TERRASCOPE_DIR`` (required)
+``TERRASCOPE_DIR`` (required for the ``terrascope`` backend)
     Absolute path to the ``TerraScope/`` folder of a clone of
     https://github.com/shuyansy/Earth-Observation-VLMs, i.e. the folder that
     contains ``projects/terrascope/evaluation/infer_terrascope_bench.py``.
@@ -23,6 +33,8 @@ Optional:
     Local copy of ``TerraScope_bench.parquet``; skips the Hugging Face cache.
 ``LIMIT``
     Set by ``--limit``: evaluate only the first N questions of the file.
+``TERRASCOPE_BENCH_MAX_NEW_TOKENS``
+    ``vlm`` backend only: the generation cap (default 4096).
 
 Output format
 -------------
@@ -38,7 +50,8 @@ A lmms-eval-compatible JSON at *output_path*::
           "n_samples": 3549, "n_correct": 2600, ...
         }
       },
-      "configs": {"terrascope_bench": {"num_fewshot": 0, "limit": null}}
+      "configs": {"terrascope_bench": {"num_fewshot": 0, "limit": null,
+                                       "backend": "terrascope"}}
     }
 
 next to ``<stem>.samples.jsonl`` (one scored record per question) and
@@ -52,6 +65,7 @@ import logging
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
@@ -66,7 +80,9 @@ from oellm.contrib.terrascope_bench.task import (
 
 logger = logging.getLogger(__name__)
 
-CLUSTER_ENV_VARS = ["TERRASCOPE_DIR"]
+# TERRASCOPE_DIR is needed by the terrascope backend only, so run() checks it
+# for TerraScope models instead of the dispatcher requiring it for every model.
+CLUSTER_ENV_VARS: list[str] = []
 
 TASK_GROUPS: dict = TerraScopeBenchTask.to_task_groups_dict()
 
@@ -79,6 +95,7 @@ INFERENCE_SCRIPT = (
 )
 
 PARQUET_ENV_VAR = "TERRASCOPE_BENCH_PARQUET"
+MAX_NEW_TOKENS_VAR = "TERRASCOPE_BENCH_MAX_NEW_TOKENS"
 
 # Columns infer_terrascope_bench.py reads.
 _REQUIRED_COLUMNS = ("image", "question", "candidates", "answer", "task_type")
@@ -112,28 +129,40 @@ def run(
 ) -> None:
     """Run TerraScope-Bench for *model_path* and write the results to *output_path*.
 
-    1. Resolve the benchmark parquet (``TERRASCOPE_BENCH_PARQUET`` or the HF
+    1. Pick the backend from *model_flags* (``terrascope`` or ``vlm``).
+    2. Resolve the benchmark parquet (``TERRASCOPE_BENCH_PARQUET`` or the HF
        cache) and keep its first ``LIMIT`` rows.
-    2. Split those rows into ``GPUS_PER_NODE`` contiguous shards and run
-       ``infer_terrascope_bench.py`` on each, one GPU per shard.
-    3. Check that every question came back, in order, then score the records
+    3. Split those rows into ``GPUS_PER_NODE`` contiguous shards and run the
+       backend's inference on each, one GPU per shard.
+    4. Check that every question came back, in order, then score the records
        with :func:`oellm.contrib.terrascope_bench.metrics.aggregate`.
 
-    Raises ``RuntimeError`` for an unsupported model, a failed shard, missing
+    Raises ``RuntimeError`` for an unknown backend, a failed shard, missing
     or misaligned records, or a run in which every response is empty.
     """
     from oellm.contrib.terrascope_bench.adapter import (
         TERRASCOPE_MODEL_TYPE,
-        unsupported_model_message,
+        VLM_MODEL_TYPE,
+        unknown_backend_message,
     )
     from oellm.contrib.terrascope_bench.metrics import aggregate
 
     if task != _TASK.name:
         raise ValueError(f"Unknown task {task!r}. Expected {_TASK.name!r}.")
-    if model_flags != TERRASCOPE_MODEL_TYPE:
-        raise RuntimeError(unsupported_model_message(model_path))
+    backend = model_flags or detect_model_flags(model_path)
 
-    terrascope_dir, script = _inference_script(env)
+    max_new_tokens = None
+    if backend == TERRASCOPE_MODEL_TYPE:
+        terrascope_dir, script = _inference_script(env)
+        command = _terrascope_command(script, model_path)
+        cwd: Path | None = terrascope_dir
+    elif backend == VLM_MODEL_TYPE:
+        max_new_tokens = _read_max_new_tokens(env)
+        command = _vlm_command(model_path, max_new_tokens)
+        cwd = None
+    else:
+        raise RuntimeError(unknown_backend_message(model_path, model_flags))
+
     limit = _read_limit(env)
     num_gpus = _read_num_gpus(env)
     parquet = _resolve_parquet(env)
@@ -143,9 +172,8 @@ def run(
     with tempfile.TemporaryDirectory(prefix="terrascope_bench_") as tmp_dir:
         shards = _write_shards(parquet, Path(tmp_dir), num_gpus, limit)
         _run_shards(
-            script=script,
-            terrascope_dir=terrascope_dir,
-            model_path=model_path,
+            command=command,
+            cwd=cwd,
             shards=shards,
             env=env,
             log_dir=log_dir,
@@ -160,9 +188,24 @@ def run(
 
     _check_responses(records, log_dir)
     metrics = aggregate(records)
+    if max_new_tokens is not None:
+        metrics["max_new_tokens"] = max_new_tokens
+        metrics["n_hit_token_limit"] = sum(
+            bool(r.get("hit_token_limit")) for r in records
+        )
+        if metrics["n_hit_token_limit"]:
+            logger.warning(
+                "%d/%d replies were cut off at %s=%d before finishing; they are "
+                "scored as they are",
+                metrics["n_hit_token_limit"],
+                len(records),
+                MAX_NEW_TOKENS_VAR,
+                max_new_tokens,
+            )
     logger.info(
-        "TerraScope-Bench %s: avg_accuracy=%.4f accuracy=%.4f over %d questions",
+        "TerraScope-Bench %s (%s backend): avg_accuracy=%.4f accuracy=%.4f over %d questions",
         model_path,
+        backend,
         metrics["avg_accuracy"],
         metrics["accuracy"],
         metrics["n_samples"],
@@ -172,7 +215,7 @@ def run(
     result_json = {
         "model_name_or_path": model_path,
         "results": {task: metrics},
-        "configs": {task: {"num_fewshot": n_shot, "limit": limit}},
+        "configs": {task: {"num_fewshot": n_shot, "limit": limit, "backend": backend}},
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w") as f:
@@ -180,11 +223,55 @@ def run(
     logger.info("Results written to %s", output_path)
 
 
+def _terrascope_command(script: Path, model_path: str) -> Callable[[_Shard], list[str]]:
+    """TerraScope's own infer_terrascope_bench.py on one shard."""
+
+    def command(shard: _Shard) -> list[str]:
+        return [
+            sys.executable,
+            str(script),
+            "--model-path",
+            model_path,
+            "--benchmark-parquet",
+            str(shard.parquet),
+            "--output-json",
+            str(shard.output_json),
+            "--filter-task-type",
+            "None",
+            "--device",
+            "cuda:0",
+        ]
+
+    return command
+
+
+def _vlm_command(model_path: str, max_new_tokens: int) -> Callable[[_Shard], list[str]]:
+    """The vlm backend (oellm.contrib.terrascope_bench.vlm) on one shard."""
+
+    def command(shard: _Shard) -> list[str]:
+        return [
+            sys.executable,
+            "-m",
+            "oellm.contrib.terrascope_bench.vlm",
+            "--model-path",
+            model_path,
+            "--benchmark-parquet",
+            str(shard.parquet),
+            "--output-json",
+            str(shard.output_json),
+            "--max-new-tokens",
+            str(max_new_tokens),
+        ]
+
+    return command
+
+
 def _inference_script(env: dict[str, str]) -> tuple[Path, Path]:
     raw = env.get("TERRASCOPE_DIR", "").strip()
     if not raw:
         raise RuntimeError(
-            "TERRASCOPE_DIR must be set to the TerraScope/ folder of a clone of "
+            "TerraScope checkpoints need TERRASCOPE_DIR, set to the TerraScope/ "
+            "folder of a clone of "
             "https://github.com/shuyansy/Earth-Observation-VLMs. Add it to "
             "clusters.yaml for this cluster."
         )
@@ -208,6 +295,23 @@ def _read_limit(env: dict[str, str]) -> int | None:
     except ValueError:
         raise ValueError(f"LIMIT must be an integer, got {raw!r}") from None
     return value if value > 0 else None
+
+
+def _read_max_new_tokens(env: dict[str, str]) -> int:
+    from oellm.contrib.terrascope_bench.vlm import DEFAULT_MAX_NEW_TOKENS
+
+    raw = env.get(MAX_NEW_TOKENS_VAR, "").strip()
+    if not raw:
+        return DEFAULT_MAX_NEW_TOKENS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(
+            f"{MAX_NEW_TOKENS_VAR} must be an integer, got {raw!r}"
+        ) from None
+    if value < 1:
+        raise ValueError(f"{MAX_NEW_TOKENS_VAR} must be >= 1, got {value}")
+    return value
 
 
 def _read_num_gpus(env: dict[str, str]) -> int:
@@ -262,9 +366,7 @@ def _write_shards(
     table = pq.read_table(parquet)
     missing = [c for c in _REQUIRED_COLUMNS if c not in table.column_names]
     if missing:
-        raise ValueError(
-            f"{parquet} lacks the column(s) {missing} that infer_terrascope_bench.py reads."
-        )
+        raise ValueError(f"{parquet} lacks the column(s) {missing} that inference reads.")
     if limit is not None:
         table = table.slice(0, limit)
     total = table.num_rows
@@ -318,14 +420,13 @@ def _gpu_devices(env: dict[str, str], count: int) -> list[str]:
 
 def _run_shards(
     *,
-    script: Path,
-    terrascope_dir: Path,
-    model_path: str,
+    command: Callable[[_Shard], list[str]],
+    cwd: Path | None,
     shards: list[_Shard],
     env: dict[str, str],
     log_dir: Path,
 ) -> None:
-    """Run the inference script on every shard in parallel and wait for all.
+    """Run *command* on every shard in parallel and wait for all.
 
     Each shard sees one GPU (``CUDA_VISIBLE_DEVICES``) and gets its own
     ``HF_MODULES_CACHE``: transformers copies the checkpoint's remote code
@@ -340,9 +441,8 @@ def _run_shards(
         for shard, device in zip(shards, devices, strict=True):
             running.append(
                 _start_shard(
-                    script=script,
-                    terrascope_dir=terrascope_dir,
-                    model_path=model_path,
+                    command=command,
+                    cwd=cwd,
                     shard=shard,
                     device=device,
                     env=env,
@@ -384,33 +484,19 @@ def _run_shards(
 
 def _start_shard(
     *,
-    script: Path,
-    terrascope_dir: Path,
-    model_path: str,
+    command: Callable[[_Shard], list[str]],
+    cwd: Path | None,
     shard: _Shard,
     device: str,
     env: dict[str, str],
     log_dir: Path,
     num_shards: int,
 ) -> tuple[_Shard, subprocess.Popen, IO[str], Path]:
-    """Launch infer_terrascope_bench.py on one shard, with its output in a log file."""
+    """Launch the inference command on one shard, with its output in a log file."""
     shard_env = dict(env)
     shard_env["CUDA_VISIBLE_DEVICES"] = device
     shard_env["HF_MODULES_CACHE"] = str(shard.modules_cache)
-    cmd = [
-        sys.executable,
-        str(script),
-        "--model-path",
-        model_path,
-        "--benchmark-parquet",
-        str(shard.parquet),
-        "--output-json",
-        str(shard.output_json),
-        "--filter-task-type",
-        "None",
-        "--device",
-        "cuda:0",
-    ]
+    cmd = command(shard)
     log_path = log_dir / f"shard_{shard.index}.log"
     logger.info(
         "Starting shard %d/%d on GPU %s (%d questions, log %s): %s",
@@ -426,7 +512,7 @@ def _start_shard(
         proc = subprocess.Popen(
             cmd,
             env=shard_env,
-            cwd=str(terrascope_dir),
+            cwd=str(cwd) if cwd is not None else None,
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
@@ -488,8 +574,8 @@ def _collect_records(shards: list[_Shard]) -> list[dict]:
 def _check_responses(records: list[dict], log_dir: Path) -> None:
     """Fail when inference failed on every question instead of reporting 0.
 
-    The inference script stores an empty response when the model call raises
-    (e.g. a model without TerraScope's grounding API, or CUDA out of memory).
+    Both backends store an empty response when the model call raises (e.g.
+    CUDA out of memory).
     Isolated empty responses count as wrong answers, as in the original
     evaluation; a run with no response at all is a failed run, not a score.
     """
