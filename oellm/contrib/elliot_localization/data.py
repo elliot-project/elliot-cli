@@ -149,6 +149,41 @@ def _rex_point_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:
     return rows
 
 
+def _rex_ocr_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:
+    """Rex-Omni ``_annotations/box_eval/<dataset>.jsonl`` for OCR: the row's
+    transcriptions, at most ten per query.
+
+    As the evaluator's full-suite manifest builder (``expand`` in
+    ``build_full_localization.py``) builds OCR queries: each row's
+    transcriptions (the keys of ``gt``), in order, are split into chunks of
+    ten; each chunk is one query whose ``categories`` and ``gt`` hold only
+    those transcriptions, and a query without boxes is skipped.
+    """
+    rows = []
+    with (source_dir / benchmark.annotations).open(encoding="utf-8") as handle:
+        for source_row, line in enumerate(handle):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            row.pop("predict", None)
+            labels = list(row["gt"])
+            for offset in range(0, len(labels), 10):
+                chunk = labels[offset : offset + 10]
+                gt = {label: row["gt"][label] for label in chunk}
+                if not any(gt.values()):
+                    continue
+                rows.append(
+                    dict(
+                        row,
+                        categories=chunk,
+                        gt=gt,
+                        source_row=source_row,
+                        query=offset // 10,
+                    )
+                )
+    return rows
+
+
 def _screenspot_v2(benchmark: Benchmark, source_dir: Path) -> list[dict]:
     """Desktop, mobile, then web; boxes are ``[x, y, w, h]`` in the source."""
     rows = []
@@ -195,6 +230,7 @@ def _screenspot_pro(benchmark: Benchmark, source_dir: Path) -> list[dict]:
 BUILDERS = {
     "rex_box_jsonl": _rex_box_jsonl,
     "rex_point_jsonl": _rex_point_jsonl,
+    "rex_ocr_jsonl": _rex_ocr_jsonl,
     "screenspot_v2": _screenspot_v2,
     "screenspot_pro": _screenspot_pro,
 }
@@ -217,8 +253,8 @@ def build_records(benchmark: Benchmark, source_dir: Path, image_root: Path) -> l
                 f"expected {benchmark.dataset!r}"
             )
         record = dict(row)
-        # Point queries carry their annotation row and query number; other
-        # builders return exactly one query per annotation row.
+        # Point and OCR queries carry their annotation row and query number;
+        # other builders return exactly one query per annotation row.
         source_row = record.setdefault("source_row", index)
         query = record.pop("query", None)
         sample_id = f"{benchmark.protocol}:{benchmark.dataset}:{source_row:06d}"

@@ -27,6 +27,9 @@ SCREENSPOT_PRO_REPO = "likaixin/ScreenSpot-Pro"
 SCREENSPOT_PRO_REVISION = "210e78d3844251110bff86c95835ebd37a6930fa"
 
 
+_F1 = "F1@mean"  # mean F1 over IoU 0.5:0.95, Rex-Omni's box metric
+
+
 @dataclass(frozen=True)
 class Benchmark:
     task: str  # elliot-cli task name
@@ -64,6 +67,23 @@ def _box(task, dataset, images, family, metric, description) -> Benchmark:
     )
 
 
+def _ocr(task, dataset, images, description) -> Benchmark:
+    """A Rex-Omni OCR benchmark: boxes for supplied transcriptions, ten per query."""
+    return Benchmark(
+        task=task,
+        dataset=dataset,
+        repo=EVALDATA_REPO,
+        revision=EVALDATA_REVISION,
+        files=(f"_annotations/box_eval/{dataset}.jsonl", images),
+        images=images,
+        builder="rex_ocr_jsonl",
+        protocol="box",
+        family="ocr_localization",
+        metric=_F1,
+        description=description,
+    )
+
+
 def _point(task, dataset, images, description) -> Benchmark:
     """A Rex-Omni point benchmark: one query per mask category of each row."""
     return Benchmark(
@@ -80,8 +100,6 @@ def _point(task, dataset, images, description) -> Benchmark:
         description=description,
     )
 
-
-_F1 = "F1@mean"  # mean F1 over IoU 0.5:0.95, Rex-Omni's box metric
 
 BENCHMARKS: dict[str, Benchmark] = {
     b.task: b
@@ -145,6 +163,31 @@ BENCHMARKS: dict[str, Benchmark] = {
             "document_layout",
             _F1,
             "M6Doc, document layout element detection (Rex-Omni protocol, F1@mean).",
+        ),
+        _ocr(
+            "loc_ocr_totaltext",
+            "TotalText",
+            "totaltext.tar.gz",
+            "TotalText, a box for each supplied word (Rex-Omni protocol, F1@mean).",
+        ),
+        _ocr(
+            "loc_ocr_sroie",
+            "SROIE",
+            "sroie.tar.gz",
+            "SROIE receipts, a box for each supplied text line "
+            "(Rex-Omni protocol, F1@mean).",
+        ),
+        _ocr(
+            "loc_ocr_ic15",
+            "IC15",
+            "ic15.tar.gz",
+            "ICDAR 2015, a box for each supplied word (Rex-Omni protocol, F1@mean).",
+        ),
+        _ocr(
+            "loc_ocr_hiertext",
+            "HierText",
+            "hiertext.tar.gz",
+            "HierText, a box for each supplied text line (Rex-Omni protocol, F1@mean).",
         ),
         _point(
             "loc_point_coco",

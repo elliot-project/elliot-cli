@@ -93,7 +93,43 @@ def record_key(r):
     return key + (tuple(r["categories"]),) if r["benchmark_protocol"] == "point" else key
 
 
-by_key = {record_key(r): r for recs in records.values() for r in recs}
+def is_ocr(r):
+    return r["benchmark_family"] == "ocr_localization"
+
+
+by_key = {record_key(r): r for recs in records.values() for r in recs if not is_ocr(r)}
+# OCR rows give one query per ten transcriptions of an annotation row.
+ocr_chunks = {}
+for recs in records.values():
+    for r in recs:
+        if is_ocr(r):
+            ocr_chunks.setdefault(record_key(r), []).append(r)
+
+
+def compare_ocr(m):
+    """The 850 manifest sampled at most ten transcriptions of an OCR row (and
+    kept Rex-Omni's unused 'predict' field); the full manifest splits all of
+    them into queries of ten. Every sampled transcription must be in one of
+    those queries with the same boxes; the other fields are the same."""
+    chunks = ocr_chunks[record_key(m)]
+    merged = {k: v for c in chunks for k, v in c["gt"].items()}
+    diffs = sum(merged.get(k) != v for k, v in m["gt"].items())
+    skip = {
+        "selection_stratum",
+        "image_file",
+        "source_annotation",
+        "predict",
+        "gt",
+        "categories",
+        "target_count",
+        "sample_id",
+    }
+    diffs += sum(chunks[0].get(k) != v for k, v in m.items() if k not in skip)
+    diffs += not set(m["categories"]) <= set(merged)
+    image = Path(chunks[0]["image_file"]).relative_to("/root").as_posix()
+    return diffs + (not Path(m["image_file"]).as_posix().endswith("/" + image))
+
+
 wired = {(b.dataset, b.protocol) for b in BENCHMARKS.values()}
 
 
@@ -101,6 +137,9 @@ def compare_with(rows):
     """Field differences between manifest rows and the rebuilt records."""
     diffs = 0
     for m in rows:
+        if is_ocr(m):
+            diffs += compare_ocr(m)
+            continue
         mine = by_key[record_key(m)]
         # The 850 manifest picked one category per point row and kept every
         # category's masks in gt_mask; the full manifest made one query per

@@ -86,6 +86,13 @@ class TestVendoredCode:
             assert result.returncode == 0, (name, result.stderr)
 
 
+OCR_TASKS = [
+    "loc_ocr_totaltext",
+    "loc_ocr_sroie",
+    "loc_ocr_ic15",
+    "loc_ocr_hiertext",
+]
+
 POINT_TASKS = [
     "loc_point_coco",
     "loc_point_lvis",
@@ -129,10 +136,12 @@ class TestSuiteWiring:
             "loc_box_dense200",
             "loc_box_doclaynet",
             "loc_box_m6doc",
+            *OCR_TASKS,
             *POINT_TASKS,
             "loc_gui_screenspot_v2",
             "loc_gui_screenspot_pro",
         ]
+        assert [t for t, _, _ in expand("localization-ocr")] == OCR_TASKS
         assert [t for t, _, _ in expand("localization-point")] == POINT_TASKS
         assert [t for t, _, _ in expand("localization-gui")] == [
             "loc_gui_screenspot_v2",
@@ -875,6 +884,65 @@ class TestSchedule:
         df = pd.read_csv(jobs)
         assert set(df["eval_suite"]) == {"elliot_localization:qwen35"}
         assert set(df["task_path"]) == {TASK_VAL, TASK_TEST}
+
+
+class TestOcrRecords:
+    """OCR queries as the evaluator's full-suite manifest builder makes them."""
+
+    def test_ten_transcriptions_per_query(self, tmp_path):
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import build_records
+
+        benchmark = get_benchmark("loc_ocr_sroie")
+        gt = {f"line {i}": [[i, i, i + 1, i + 1]] for i in range(23)}
+        gt["empty"] = []
+        rows = [
+            {
+                "image_path": "sroie/a.jpg",
+                "dataset_name": "SROIE",
+                "gt": gt,
+                "predict": {"x": [[0, 0, 1, 1]]},
+                "task_name": "common_object_detection",
+                "categories": ["text line"],
+            },
+            {  # one transcription without boxes: its only query is skipped
+                "image_path": "sroie/b.jpg",
+                "dataset_name": "SROIE",
+                "gt": {"empty": []},
+                "task_name": "common_object_detection",
+                "categories": ["text line"],
+            },
+        ]
+        path = tmp_path / benchmark.annotations
+        path.parent.mkdir(parents=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        records = build_records(benchmark, tmp_path, Path("/img"))
+        assert [r["sample_id"] for r in records] == [
+            "box:SROIE:000000:q0000",
+            "box:SROIE:000000:q0001",
+            "box:SROIE:000000:q0002",
+        ]
+        assert [len(r["categories"]) for r in records] == [10, 10, 4]
+        assert records[2]["categories"] == ["line 20", "line 21", "line 22", "empty"]
+        assert records[0]["gt"] == {f"line {i}": gt[f"line {i}"] for i in range(10)}
+        assert [r["target_count"] for r in records] == [10, 10, 3]
+        assert all("predict" not in r for r in records)
+        assert records[0]["benchmark_family"] == "ocr_localization"
+
+    def test_prompt_lists_the_transcriptions(self, tmp_path):
+        from oellm.contrib.elliot_localization._vendor import tasks
+
+        record = {
+            "dataset_name": "SROIE",
+            "benchmark_family": "ocr_localization",
+            "benchmark_protocol": "box",
+            "categories": ["TOTAL", "CASH"],
+        }
+        assert tasks.build_prompt_for_entry(record, "qwen") == (
+            'Locate every instance of these text items: ["TOTAL", "CASH"]. '
+            "Return a JSON list with bbox_2d and label for each box. "
+            "Use coordinates from 0 to 1000 and the exact text as label."
+        )
 
 
 class TestPointRecords:
