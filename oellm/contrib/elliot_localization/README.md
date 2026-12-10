@@ -192,7 +192,10 @@ for a checkpoint whose path is ambiguous, name the recipe in a jobs CSV.
 On H100 nodes whose CUDA headers are not readable (vLLM cannot JIT-build
 FlashInfer kernels there), set `VLLM_USE_FLASHINFER_SAMPLER=0` and use vLLM's
 Triton GDN prefill kernel (`gdn_prefill_backend: triton`, the A100 default).
-Greedy decoding gives the same answers with either sampler.
+Greedy decoding gives the same answers with either sampler. On nodes where
+`/usr/local/cuda` exists but is not readable, FlashInfer fails already at
+import (it loads `libcudart.so.12` from there); point `CUDA_LIB_PATH` at an
+empty folder.
 
 An unknown model is refused at schedule time. For a checkpoint whose path
 does not name the model, put the recipe in a jobs CSV:
