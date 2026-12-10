@@ -1,7 +1,6 @@
 """Code copied from the Elliot localization evaluator. Do not edit or reformat.
 
-Source: https://github.com/oshapio/elliot-localization-eval at commit
-``5ba66e30e1b217a90aa37513891ca87bcfa83d10``.
+Source commit: ``5ba66e30e1b217a90aa37513891ca87bcfa83d10``.
 
 Every file here is byte-identical to its source except for the substitutions
 listed in ``SOURCES`` below: import lines, which make the copies import each
@@ -22,7 +21,6 @@ attribution notice (``attribution`` below), which the tests check and strip
 before comparing the file with its source.
 """
 
-SOURCE_REPO = "https://github.com/oshapio/elliot-localization-eval"
 SOURCE_COMMIT = "5ba66e30e1b217a90aa37513891ca87bcfa83d10"
 REX_OMNI_REPO = "https://github.com/IDEA-Research/Rex-Omni"
 REX_OMNI_COMMIT = "6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e"

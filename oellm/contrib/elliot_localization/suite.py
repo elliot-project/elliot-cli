@@ -1,7 +1,6 @@
 """Elliot localization contrib suite (plugin protocol in ``oellm/registry.py``).
 
-Runs the Elliot localization evaluator
-(https://github.com/oshapio/elliot-localization-eval) inside elliot-cli. Each
+Runs the Elliot localization evaluator inside elliot-cli. Each
 task is one benchmark from ``benchmarks.py``; the model-specific part
 (prompt family, inference adapter, vLLM settings) is a recipe from
 ``adapter.py``.

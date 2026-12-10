@@ -1,4 +1,4 @@
-"""Parity: elliot-cli plugin vs the original elliot-localization-eval code (CPU only).
+"""Parity: elliot-cli plugin vs the standalone Elliot localization evaluator (CPU only).
 
 Run with the elliot-cli venv:
     uv run python scripts/elliot_localization_parity.py <loc-eval checkout> <data dir> [reference.jsonl ...]

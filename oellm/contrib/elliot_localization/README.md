@@ -1,8 +1,6 @@
 # Elliot localization
 
-The Elliot localization evaluator
-([oshapio/elliot-localization-eval](https://github.com/oshapio/elliot-localization-eval),
-Rex-Omni protocol) as an elliot-cli suite. It scores exactly what the
+The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It scores exactly what the
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
