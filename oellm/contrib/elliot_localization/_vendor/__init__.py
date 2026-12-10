@@ -15,15 +15,21 @@ undoes exactly those substitutions and checks the SHA-256 of the source file,
 so any other change fails the tests. The directory is excluded from ruff in
 ``pyproject.toml`` for the same reason.
 
-``other_metric.py`` is itself a verbatim copy of Rex-Omni's scorer
-(IDEA-Research/Rex-Omni at ``6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e``,
-``evaluation/metrics/other_metric.py``).
+Rex-Omni's own evaluation code is copied verbatim from IDEA-Research/Rex-Omni at
+``6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e`` (the evaluator vendors the same
+files unchanged): ``other_metric.py`` (``evaluation/metrics/``),
+``coco_lvis_metric.py`` (``evaluation/metrics/``),
+``convert_coco_lvis_to_standard_format.py`` (``evaluation/utils/``) and the
+FastEvaluate C/C++ sources in ``fastevaluate/``
+(``evaluation/fastevaluate/fastevaluate/``), which ``../fastevaluate.py``
+builds on first use as Rex-Omni's ``setup.py`` does.
 
-Rex-Omni code, ``other_metric.py`` and the Rex-Omni prompt templates in
-``prompts/rex_omni.py``, is under the IDEA License 1.0 (``LICENSE-Rex-Omni``), which
-permits non-commercial research use only. Those two files start with its
+Rex-Omni code, those files and the Rex-Omni prompt templates in
+``prompts/rex_omni.py``, is under the IDEA License 1.0 (``LICENSE-Rex-Omni``),
+which permits non-commercial research use only. They start with its
 attribution notice (``attribution`` below), which the tests check and strip
-before comparing the file with its source.
+before comparing the file with its source. ``cJSON`` and ``maskApi`` in
+``fastevaluate/`` also keep their own MIT and Simplified BSD notices.
 """
 
 SOURCE_COMMIT = "4e215e80cb234c00a1a6cf5ec372586146954c20"
@@ -35,26 +41,49 @@ REX_OMNI_NOTICE = (
 )
 
 
+REX_OMNI_FILES = {
+    "other_metric.py": "evaluation/metrics/other_metric.py",
+    "coco_lvis_metric.py": "evaluation/metrics/coco_lvis_metric.py",
+    "convert_coco_lvis_to_standard_format.py": (
+        "evaluation/utils/convert_coco_lvis_to_standard_format.py"
+    ),
+    **{
+        f"fastevaluate/{name}": f"evaluation/fastevaluate/fastevaluate/{name}"
+        for name in (
+            "cJSON.c",
+            "cJSON.h",
+            "cocoeval.cpp",
+            "cocoeval.h",
+            "fastevaluate.cpp",
+            "maskApi.c",
+            "maskApi.h",
+        )
+    },
+}
+
+
 def attribution(name: str) -> str:
-    """The header every vendored file starts with."""
-    if name == "other_metric.py":
+    """The header a vendored file starts with ("" for the evaluator's own files)."""
+    if name in REX_OMNI_FILES:
         lines = [
-            f"# Copied from {REX_OMNI_REPO}",
-            f"# at {REX_OMNI_COMMIT},",
-            "# evaluation/metrics/other_metric.py.",
-            f"# {REX_OMNI_NOTICE}",
-            "# Non-commercial research use only; see LICENSE-Rex-Omni in this directory.",
+            f"Copied from {REX_OMNI_REPO}",
+            f"at {REX_OMNI_COMMIT},",
+            f"{REX_OMNI_FILES[name]}.",
+            REX_OMNI_NOTICE,
+            "Non-commercial research use only; see LICENSE-Rex-Omni in the _vendor directory.",
         ]
     elif name == "prompts/rex_omni.py":
         lines = [
-            "# The Rex-Omni prompt templates in this file come from",
-            f"# {REX_OMNI_REPO}.",
-            f"# {REX_OMNI_NOTICE}",
-            "# Non-commercial research use only; see LICENSE-Rex-Omni in the _vendor directory.",
+            "The Rex-Omni prompt templates in this file come from",
+            f"{REX_OMNI_REPO}.",
+            REX_OMNI_NOTICE,
+            "Non-commercial research use only; see LICENSE-Rex-Omni in the _vendor directory.",
         ]
     else:
         return ""
-    return "\n".join(lines) + "\n\n"
+    comment = "//" if name.endswith((".c", ".cpp", ".h")) else "#"
+    return "\n".join(f"{comment} {line}" for line in lines) + "\n\n"
+
 
 # vendored file -> (path in the source repo, source SHA-256, [(original, replacement)])
 SOURCES = {'tasks.py': ('evals_localization/tasks.py',
@@ -313,4 +342,32 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                             'a96bcbac9af3bec4b8e945119653dcec4d1c7b4802ce0668f742ce7dd77121df',
                             [('from kinds import detection, pointing\n',
                               'from ..kinds import detection, pointing\n'),
-                             ('from scorers import rex_f1\n', 'from ..scorers import rex_f1\n')])}
+                             ('from scorers import rex_f1\n', 'from ..scorers import rex_f1\n')]),
+ 'coco_lvis_metric.py': ('evals_localization/vendor/rex_omni/metrics/coco_lvis_metric.py',
+                         'ea77f5bf3c950d3933c7aca891c76229743936a7e931673afdbba581d5176a7e',
+                         [('import fastevaluate as fe\n',
+                           'from ..fastevaluate import fastevaluate as fe\n')]),
+ 'convert_coco_lvis_to_standard_format.py': ('evals_localization/vendor/rex_omni/utils/convert_coco_lvis_to_standard_format.py',
+                                             '5f5e5b58bbca0981c7bb202d35efbb4376761ce1c403070723d524caa076b689',
+                                             []),
+ 'fastevaluate/cJSON.c': ('evals_localization/vendor/fastevaluate/fastevaluate/cJSON.c',
+                          'de63e951ce3bc9b6938c7635575a6c90c3b364595b0b0f4c5ae8f9c83a43c17d',
+                          []),
+ 'fastevaluate/cJSON.h': ('evals_localization/vendor/fastevaluate/fastevaluate/cJSON.h',
+                          'c01a8ca5609bb2c956dd1ae836d5d926ec68153ecebc5a75ea0febc2e076da8d',
+                          []),
+ 'fastevaluate/cocoeval.cpp': ('evals_localization/vendor/fastevaluate/fastevaluate/cocoeval.cpp',
+                               'fc271896d2278ee01c56618d0999575e044d822208eed0cdbbf00767fadaf363',
+                               []),
+ 'fastevaluate/cocoeval.h': ('evals_localization/vendor/fastevaluate/fastevaluate/cocoeval.h',
+                             '53811406c06bfa907f1aec59756a7f5349bc959886f96401ff1e256eb479b93b',
+                             []),
+ 'fastevaluate/fastevaluate.cpp': ('evals_localization/vendor/fastevaluate/fastevaluate/fastevaluate.cpp',
+                                   'ba6aa248de057c03a5d3f63fbfbc97ec2a73bb6b6f4f4180831b842b7a88dc5f',
+                                   []),
+ 'fastevaluate/maskApi.c': ('evals_localization/vendor/fastevaluate/fastevaluate/maskApi.c',
+                            '758ceb636eb5700cc6ce39adfeca7359a492539b3124c44801d5e1fb4ea31964',
+                            []),
+ 'fastevaluate/maskApi.h': ('evals_localization/vendor/fastevaluate/fastevaluate/maskApi.h',
+                            'e4ac18f235054532c5040a143596a1dc5be090a801e9e0a1760b68dd59c4b36f',
+                            [])}

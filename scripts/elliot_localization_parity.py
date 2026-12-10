@@ -12,6 +12,13 @@ rows for a benchmark in the table is compared with the rebuilt record.
 
 The venv also needs the scorer's dependencies (numpy, pycocotools, shapely, tqdm).
 
+COCO and LVIS boxes are scored with the official AP by FastEvaluate against the
+official ground truth. With ``ELLIOT_LOC_EVALDATA_DIR`` set to an extracted
+Rex-Omni EvalData directory (holding ``coco/instances_val2017.json`` and
+``missing_annotaitons/lvis_v1_val_with_filename2.json``), both sides score them
+with the FastEvaluate build of ``fastevaluate.py`` (setuptools and a C++
+compiler needed); without it those two checks are reported as SKIP.
+
 Checks, on every query of every benchmark in ``benchmarks.py``:
   A. records the plugin builds == rows of the original 850 manifest (same source_row),
      and == every row of the optional reference manifests
@@ -41,12 +48,21 @@ DATA = Path(sys.argv[2]).resolve()
 # inference-loop check alone writes several hundred MB).
 TMP_ROOT = Path(tempfile.mkdtemp(prefix="elliot_loc_parity_"))
 atexit.register(shutil.rmtree, TMP_ROOT, ignore_errors=True)
-os.environ["EVAL_DATA"] = tempfile.mkdtemp(
-    dir=TMP_ROOT
-)  # paths.py wants an existing EvalData dir
-sys.modules["fastevaluate"] = types.ModuleType(
-    "fastevaluate"
-)  # C++ ext, unused on this path
+EVALDATA = os.environ.get("ELLIOT_LOC_EVALDATA_DIR", "").strip()
+if EVALDATA:
+    os.environ["EVAL_DATA"] = EVALDATA
+    # The evaluator imports Rex-Omni's FastEvaluate as `fastevaluate`; both sides
+    # use the same build of the same (hash-checked) sources.
+    from oellm.contrib.elliot_localization.fastevaluate import fastevaluate as _fe
+
+    sys.modules["fastevaluate"] = _fe
+else:
+    os.environ["EVAL_DATA"] = tempfile.mkdtemp(
+        dir=TMP_ROOT
+    )  # paths.py wants an existing EvalData dir
+    sys.modules["fastevaluate"] = types.ModuleType(
+        "fastevaluate"
+    )  # C++ ext, unused without the official ground truth
 for p in [
     LOC / "evaluator",
     LOC / "evals_localization",
@@ -71,6 +87,7 @@ from oellm.contrib.elliot_localization.benchmarks import BENCHMARKS  # noqa: E40
 assert orig_run is not p_run and orig_parse is not p_parse
 
 failures = []
+skipped = []
 
 
 def check(name, ok, detail=""):
@@ -372,6 +389,13 @@ for b in BENCHMARKS.values():
         for r in outputs["plugin"]
         if r["benchmark_dataset"] == ds and r["benchmark_protocol"] == b.protocol
     ]
+    official = b.protocol == "box" and ds in p_metrics.FASTEVAL_DATASETS
+    if official and not EVALDATA:
+        print(
+            f"SKIP  E scores identical ({b.protocol}/{ds})  needs ELLIOT_LOC_EVALDATA_DIR"
+        )
+        skipped.append(f"{b.protocol}/{ds}")
+        continue
     od = tmp / f"orig_scores_{b.protocol}_{ds}"
     od.mkdir()
     o_metrics = orig_score.score_group(
@@ -384,7 +408,12 @@ for b in BENCHMARKS.values():
     }
     pd = tmp / f"plugin_scores_{b.protocol}_{ds}"
     pd.mkdir()
-    (group,) = p_metrics.score([dict(r) for r in rows], pd)["datasets"].values()
+    official_gt = (
+        p_metrics.official_gt_path(ds, b.protocol, [EVALDATA]) if EVALDATA else None
+    )
+    (group,) = p_metrics.score([dict(r) for r in rows], pd, official_gt)[
+        "datasets"
+    ].values()
     p = {
         "primary": group["primary_metric"],
         "metrics": group["metrics"],
@@ -396,5 +425,10 @@ for b in BENCHMARKS.values():
         f"{b.metric}={p['metrics'][b.metric]:.6f}  n={len(rows)}",
     )
 
-print("\nALL PARITY CHECKS PASSED" if not failures else f"\nFAILED: {failures}")
+if failures:
+    print(f"\nFAILED: {failures}")
+elif skipped:
+    print(f"\nALL PARITY CHECKS PASSED, except SKIPPED: {skipped}")
+else:
+    print("\nALL PARITY CHECKS PASSED")
 sys.exit(1 if failures else 0)

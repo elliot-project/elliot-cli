@@ -43,6 +43,9 @@ class Benchmark:
     family: str  # benchmark_family, as recorded in the original manifests
     metric: str  # headline metric reported to elliot-cli
     description: str
+    # dataset_name its annotation rows carry, where it differs from ``dataset``
+    # (LVIS rows say LVIS_fullval; the evaluator names them after the file)
+    row_dataset: str | None = None
 
     @property
     def annotations(self) -> str:
@@ -50,14 +53,17 @@ class Benchmark:
         return f"_annotations/{self.protocol}_eval/{self.dataset}.jsonl"
 
 
-def _box(task, dataset, images, family, metric, description) -> Benchmark:
+def _box(
+    task, dataset, images, family, metric, description, extra_files=(), row_dataset=None
+) -> Benchmark:
     """A Rex-Omni box benchmark: one query per row of its annotation file."""
     return Benchmark(
         task=task,
         dataset=dataset,
+        row_dataset=row_dataset,
         repo=EVALDATA_REPO,
         revision=EVALDATA_REVISION,
-        files=(f"_annotations/box_eval/{dataset}.jsonl", images),
+        files=(f"_annotations/box_eval/{dataset}.jsonl", images, *extra_files),
         images=images,
         builder="rex_box_jsonl",
         protocol="box",
@@ -163,6 +169,26 @@ BENCHMARKS: dict[str, Benchmark] = {
             "document_layout",
             _F1,
             "M6Doc, document layout element detection (Rex-Omni protocol, F1@mean).",
+        ),
+        _box(
+            "loc_box_coco",
+            "COCO",
+            "coco.tar.gz",
+            "common_detection",
+            _F1,
+            "COCO val2017, detection of the categories present in each image "
+            "(Rex-Omni protocol, F1 from the official COCO evaluation by FastEvaluate).",
+        ),
+        _box(
+            "loc_box_lvis",
+            "LVIS",
+            "coco.tar.gz",
+            "common_detection",
+            _F1,
+            "LVIS v1 val, detection of the categories present in each image "
+            "(Rex-Omni protocol, F1 from the official LVIS evaluation by FastEvaluate).",
+            extra_files=("missing_annotaitons/lvis_v1_val_with_filename2.json",),
+            row_dataset="LVIS_fullval",
         ),
         _ocr(
             "loc_ocr_totaltext",

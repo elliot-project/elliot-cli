@@ -70,6 +70,10 @@ TASK_GROUPS: dict = {
             [t for t in TASKS if t.name.startswith("loc_box_refcocog_")],
             "RefCOCOg val + test, box referring (Rex-Omni protocol, Acc@IoU0.5).",
         ),
+        "localization-coco-lvis": _group_for(
+            [t for t in TASKS if t.name in ("loc_box_coco", "loc_box_lvis")],
+            "COCO + LVIS box detection (Rex-Omni protocol, official AP by FastEvaluate).",
+        ),
         "localization-ocr": _group_for(
             [t for t in TASKS if t.name.startswith("loc_ocr_")],
             "TotalText, SROIE, IC15 and HierText: a box for each supplied "

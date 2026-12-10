@@ -68,16 +68,23 @@ class TestVendoredCode:
         folder = Path(_vendor.__file__).parent
         on_disk = {
             p.relative_to(folder).as_posix()
-            for p in folder.rglob("*.py")
-            if p != folder / "__init__.py"
+            for p in folder.rglob("*")
+            if p.is_file()
+            and p.suffix in (".py", ".c", ".cpp", ".h")
+            and p != folder / "__init__.py"
         }
         assert on_disk == set(_vendor.SOURCES)
 
     def test_every_vendored_module_imports_first(self):
         """The copies import each other as a package, whichever is loaded first."""
         for name in sorted(_vendor_sources()):
-            if name in ("run.py", "baseline_vllm.py", "other_metric.py"):
-                continue  # need the GPU/scoring dependencies
+            if not name.endswith(".py") or name in (
+                "run.py",
+                "baseline_vllm.py",
+                "other_metric.py",
+                "coco_lvis_metric.py",
+            ):
+                continue  # C sources; GPU/scoring dependencies; builds FastEvaluate
             module = name.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
             code = f"import oellm.contrib.elliot_localization._vendor.{module}"
             result = subprocess.run(
@@ -136,12 +143,18 @@ class TestSuiteWiring:
             "loc_box_dense200",
             "loc_box_doclaynet",
             "loc_box_m6doc",
+            "loc_box_coco",
+            "loc_box_lvis",
             *OCR_TASKS,
             *POINT_TASKS,
             "loc_gui_screenspot_v2",
             "loc_gui_screenspot_pro",
         ]
         assert [t for t, _, _ in expand("localization-ocr")] == OCR_TASKS
+        assert [t for t, _, _ in expand("localization-coco-lvis")] == [
+            "loc_box_coco",
+            "loc_box_lvis",
+        ]
         assert [t for t, _, _ in expand("localization-point")] == POINT_TASKS
         assert [t for t, _, _ in expand("localization-gui")] == [
             "loc_gui_screenspot_v2",
@@ -502,7 +515,9 @@ class TestScoring:
         """RefCOCOg names Acc@IoU0.5 for its boxes, not for its points."""
         from oellm.contrib.elliot_localization import metrics
 
-        with patch.object(metrics, "rex_score", side_effect=lambda _: {"F1@0.5": 0.5}):
+        with patch.object(
+            metrics, "rex_score", side_effect=lambda _path, coco_gt=None: {"F1@0.5": 0.5}
+        ):
             box = metrics.score_group([_row("a", [0.0, 0.0, 10.0, 10.0])], tmp_path)
             point = metrics.score_group(
                 [dict(_row("b", [5.0, 5.0]), benchmark_protocol="point")], tmp_path
@@ -884,6 +899,131 @@ class TestSchedule:
         df = pd.read_csv(jobs)
         assert set(df["eval_suite"]) == {"elliot_localization:qwen35"}
         assert set(df["task_path"]) == {TASK_VAL, TASK_TEST}
+
+
+class TestCocoLvis:
+    """COCO/LVIS boxes: official AP by Rex-Omni's FastEvaluate."""
+
+    def test_lvis_rows_are_named_after_their_file(self, tmp_path):
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import build_records
+
+        benchmark = get_benchmark("loc_box_lvis")
+        path = tmp_path / benchmark.annotations
+        path.parent.mkdir(parents=True)
+        row = {
+            "image_path": "coco/val2017/a.jpg",
+            "categories": ["cat"],
+            "gt": {"cat": [[0, 0, 1, 1]]},
+            "dataset_name": "LVIS_fullval",
+            "task_name": "common_object_detection",
+        }
+        path.write_text(json.dumps(row) + "\n")
+        (record,) = build_records(benchmark, tmp_path, Path("/img"))
+        assert record["dataset_name"] == record["benchmark_dataset"] == "LVIS"
+        assert record["sample_id"] == "box:LVIS:000000"
+        assert "missing_annotaitons/lvis_v1_val_with_filename2.json" in benchmark.files
+
+    def test_official_ground_truth_is_found_for_boxes_only(self, tmp_path):
+        from oellm.contrib.elliot_localization.metrics import official_gt_path
+
+        images, repo = tmp_path / "images", tmp_path / "repo"
+        (images / "coco").mkdir(parents=True)
+        (images / "coco/instances_val2017.json").write_text("{}")
+        (repo / "missing_annotaitons").mkdir(parents=True)
+        (repo / "missing_annotaitons/lvis_v1_val_with_filename2.json").write_text("{}")
+        roots = (images, repo)
+        assert (
+            official_gt_path("COCO", "box", roots)
+            == images / "coco/instances_val2017.json"
+        )
+        assert official_gt_path("LVIS", "box", roots) == (
+            repo / "missing_annotaitons/lvis_v1_val_with_filename2.json"
+        )
+        assert official_gt_path("COCO", "point", roots) is None
+        assert official_gt_path("Dense200", "box", roots) is None
+        with pytest.raises(FileNotFoundError):
+            official_gt_path("COCO", "box", (repo,))
+
+    def test_ground_truth_as_prediction_scores_one(self, tmp_path, monkeypatch):
+        """The evaluator's own selftest: GT boxes as predictions give F1 = 1."""
+        pytest.importorskip("setuptools")
+        monkeypatch.setenv("ELLIOT_LOC_FASTEVAL_DIR", str(tmp_path / "build"))
+        from oellm.contrib.elliot_localization import metrics
+
+        gt = {
+            "images": [
+                {"id": 1, "file_name": "val2017/a.jpg", "width": 100, "height": 100},
+                {"id": 2, "file_name": "val2017/b.jpg", "width": 100, "height": 100},
+            ],
+            "categories": [{"id": 1, "name": "cat"}, {"id": 2, "name": "traffic_light"}],
+            "annotations": [
+                {
+                    "id": 1,
+                    "image_id": 1,
+                    "category_id": 1,
+                    "bbox": [10, 10, 30, 40],
+                    "area": 1200,
+                    "iscrowd": 0,
+                },
+                {
+                    "id": 2,
+                    "image_id": 1,
+                    "category_id": 2,
+                    "bbox": [50, 50, 20, 20],
+                    "area": 400,
+                    "iscrowd": 0,
+                },
+                {
+                    "id": 3,
+                    "image_id": 2,
+                    "category_id": 1,
+                    "bbox": [0, 0, 60, 60],
+                    "area": 3600,
+                    "iscrowd": 0,
+                },
+            ],
+        }
+        gt_path = tmp_path / "instances.json"
+        gt_path.write_text(json.dumps(gt))
+
+        def row(name, boxes):
+            return {
+                "image_path": f"coco/val2017/{name}",
+                "dataset_name": "COCO",
+                "task_name": "common_object_detection",
+                "benchmark_dataset": "COCO",
+                "benchmark_family": "common_detection",
+                "benchmark_protocol": "box",
+                "categories": list(boxes),
+                "gt": boxes,
+                "predictions": boxes,
+                "extracted_predictions": boxes,
+                "status": "ok",
+            }
+
+        rows = [
+            row(
+                "a.jpg", {"cat": [[10, 10, 40, 50]], "traffic light": [[50, 50, 70, 70]]}
+            ),
+            row("b.jpg", {"cat": [[0, 0, 60, 60]]}),
+        ]
+        metrics_ = metrics.score_group(rows, tmp_path, gt_path)
+        assert metrics_ == pytest.approx(
+            {"F1@0.5": 1.0, "F1@0.95": 1.0, "F1@mean": 1.0}, abs=1e-9
+        )
+
+    def test_fastevaluate_is_built_once(self, tmp_path, monkeypatch):
+        pytest.importorskip("setuptools")
+        monkeypatch.setenv("ELLIOT_LOC_FASTEVAL_DIR", str(tmp_path))
+        from oellm.contrib.elliot_localization import fastevaluate
+
+        first = fastevaluate.load()
+        (built,) = tmp_path.glob("*/fastevaluate*")
+        stamp = built.stat().st_mtime_ns
+        second = fastevaluate.load()
+        assert built.stat().st_mtime_ns == stamp
+        assert callable(first.evaluate) and callable(second.evaluate)
 
 
 class TestOcrRecords:
