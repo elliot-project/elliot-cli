@@ -15,6 +15,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
 | BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
+| TerraScope-Bench | `image-terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks). TerraScope runs with its own inference script; other VLMs with the paper's baseline protocol. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
 
@@ -122,3 +123,35 @@ that holds the answer and the zero-shot prompt of Chen et al. 2025
 (arXiv:2509.10129), and must reply with the answer and its `[x, y, w, h]` box
 on a 0–1000 scale. The task stages 19 of the 49 test shards (3.4 GB) of the
 pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md).
+
+### TerraScope-Bench
+
+**Metrics:** `avg_accuracy` (primary: mean over task types, the paper's "Avg."), `accuracy` (over all questions), `acc_CA` / `acc_AQ` / `acc_CR` / `acc_BRD` / `acc_DM`
+
+```bash
+oellm-eval schedule \
+  --models sy1998/TerraScope \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-venv
+
+oellm-eval schedule \
+  --models Qwen/Qwen2.5-VL-7B-Instruct \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-vlm-venv
+```
+
+The backend is picked per model. TerraScope checkpoints run TerraScope's own
+inference script, which needs `TERRASCOPE_DIR` (the `TerraScope/` folder of
+an Earth-Observation-VLMs clone) and a venv with TerraScope's pinned stack.
+Any other model that loads with `AutoModelForImageTextToText` runs the
+paper's protocol for its baselines, in a venv with a recent transformers. The
+paper's baseline scripts were not released, so these numbers are close to,
+but not identical with, the paper's baseline rows.
+
+Two differences from the paper's numbers:
+
+- Five of the paper's six sub-tasks are released, so `avg_accuracy` is not
+  comparable to the paper's six-task average.
+- Mask IoU is not reported, because no ground-truth masks are released.
+
+See the full [TerraScope-Bench README](terrascope_bench/README.md).
