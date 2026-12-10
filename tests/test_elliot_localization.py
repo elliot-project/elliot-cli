@@ -86,6 +86,17 @@ class TestVendoredCode:
             assert result.returncode == 0, (name, result.stderr)
 
 
+POINT_TASKS = [
+    "loc_point_coco",
+    "loc_point_lvis",
+    "loc_point_dense200",
+    "loc_point_visdrone",
+    "loc_point_humanref",
+    "loc_point_refcocog_val",
+    "loc_point_refcocog_test",
+]
+
+
 class TestSuiteWiring:
     def test_registered_with_the_registry(self):
         from oellm import registry
@@ -118,9 +129,11 @@ class TestSuiteWiring:
             "loc_box_dense200",
             "loc_box_doclaynet",
             "loc_box_m6doc",
+            *POINT_TASKS,
             "loc_gui_screenspot_v2",
             "loc_gui_screenspot_pro",
         ]
+        assert [t for t, _, _ in expand("localization-point")] == POINT_TASKS
         assert [t for t, _, _ in expand("localization-gui")] == [
             "loc_gui_screenspot_v2",
             "loc_gui_screenspot_pro",
@@ -475,6 +488,18 @@ class TestScoring:
             "predicted_targets": 1,
             "ground_truth_targets": 2,
         }
+
+    def test_accuracy_is_added_to_referring_boxes_only(self, tmp_path):
+        """RefCOCOg names Acc@IoU0.5 for its boxes, not for its points."""
+        from oellm.contrib.elliot_localization import metrics
+
+        with patch.object(metrics, "rex_score", side_effect=lambda _: {"F1@0.5": 0.5}):
+            box = metrics.score_group([_row("a", [0.0, 0.0, 10.0, 10.0])], tmp_path)
+            point = metrics.score_group(
+                [dict(_row("b", [5.0, 5.0]), benchmark_protocol="point")], tmp_path
+            )
+        assert box == {"F1@0.5": 0.5, "Acc@IoU0.5": 1.0}
+        assert point == {"F1@0.5": 0.5}
 
     def test_rex_scorer_on_ground_truth_is_perfect(self, tmp_path):
         """The evaluator's own selftest: GT as prediction scores F1 = 1 at every IoU."""
@@ -850,3 +875,51 @@ class TestSchedule:
         df = pd.read_csv(jobs)
         assert set(df["eval_suite"]) == {"elliot_localization:qwen35"}
         assert set(df["task_path"]) == {TASK_VAL, TASK_TEST}
+
+
+class TestPointRecords:
+    """Point queries as the evaluator's full-suite manifest builder makes them."""
+
+    def _build(self, tmp_path, rows):
+        from oellm.contrib.elliot_localization.benchmarks import get_benchmark
+        from oellm.contrib.elliot_localization.data import build_records
+
+        benchmark = get_benchmark("loc_point_visdrone")
+        path = tmp_path / benchmark.annotations
+        path.parent.mkdir(parents=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return build_records(benchmark, tmp_path, Path("/img"))
+
+    def test_one_query_per_mask_category(self, tmp_path):
+        mask = {"size": [4, 4], "counts": "abc"}
+        rows = [
+            {
+                "image_path": "visdrone/a.jpg",
+                "categories": ["car", "person"],
+                "gt": {"car": [[0, 0, 1, 1]], "person": [[1, 1, 2, 2]]},
+                "gt_mask": {"car": [mask, mask], "person": [mask], "bus": []},
+                "dataset_name": "VisDrone",
+                "task_name": "pointing",
+            },
+            {  # no masks: skipped, as in the evaluator
+                "image_path": "visdrone/b.jpg",
+                "categories": ["car"],
+                "gt": {"car": [[0, 0, 1, 1]]},
+                "gt_mask": {},
+                "dataset_name": "VisDrone",
+                "task_name": "pointing",
+            },
+        ]
+        records = self._build(tmp_path, rows)
+        assert [r["sample_id"] for r in records] == [
+            "point:VisDrone:000000:q0000",
+            "point:VisDrone:000000:q0001",
+        ]
+        car, person = records
+        assert car["categories"] == ["car"]
+        assert car["gt"] == car["gt_mask"] == {"car": [mask, mask]}
+        assert car["target_count"] == 2 and car["source_row"] == 0
+        assert person["gt"] == {"person": [mask]} and person["target_count"] == 1
+        assert car["benchmark_protocol"] == "point"
+        assert car["benchmark_family"] == "pointing"
+        assert car["image_file"] == "/img/visdrone/a.jpg"

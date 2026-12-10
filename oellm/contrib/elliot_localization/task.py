@@ -70,6 +70,11 @@ TASK_GROUPS: dict = {
             [t for t in TASKS if t.name.startswith("loc_box_refcocog_")],
             "RefCOCOg val + test, box referring (Rex-Omni protocol, Acc@IoU0.5).",
         ),
+        "localization-point": _group_for(
+            [t for t in TASKS if t.name.startswith("loc_point_")],
+            "Pointing on COCO, LVIS, Dense200, VisDrone, HumanRef and RefCOCOg "
+            "(Rex-Omni protocol, F1@0.5).",
+        ),
         "localization-gui": _group_for(
             [t for t in TASKS if t.name.startswith("loc_gui_")],
             "ScreenSpot-v2 + ScreenSpot-Pro GUI grounding (click accuracy).",

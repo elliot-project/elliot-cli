@@ -111,6 +111,44 @@ def _rex_box_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
+def _rex_point_jsonl(benchmark: Benchmark, source_dir: Path) -> list[dict]:
+    """Rex-Omni ``_annotations/point_eval/<dataset>.jsonl``: one query per mask category.
+
+    As the evaluator's full-suite manifest builder (``expand`` in
+    ``build_full_localization.py``) builds point queries: rows without masks
+    are skipped, each mask category of a row becomes one query whose ``gt``
+    and ``gt_mask`` hold only that category's masks, and a query without
+    masks is skipped. ``dataset_name`` is the file's name, as the builder's
+    ``normalize_record`` sets it (LVIS rows say ``LVIS_fullval``).
+    """
+    rows = []
+    with (source_dir / benchmark.annotations).open(encoding="utf-8") as handle:
+        for source_row, line in enumerate(handle):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            row.pop("predict", None)
+            masks = row.get("gt_mask")
+            if not isinstance(masks, dict) or not masks:
+                continue
+            for query, label in enumerate(masks):
+                if not masks[label]:
+                    continue
+                selected = {label: masks[label]}
+                rows.append(
+                    dict(
+                        row,
+                        categories=[label],
+                        gt=selected,
+                        gt_mask=selected,
+                        dataset_name=benchmark.dataset,
+                        source_row=source_row,
+                        query=query,
+                    )
+                )
+    return rows
+
+
 def _screenspot_v2(benchmark: Benchmark, source_dir: Path) -> list[dict]:
     """Desktop, mobile, then web; boxes are ``[x, y, w, h]`` in the source."""
     rows = []
@@ -156,6 +194,7 @@ def _screenspot_pro(benchmark: Benchmark, source_dir: Path) -> list[dict]:
 
 BUILDERS = {
     "rex_box_jsonl": _rex_box_jsonl,
+    "rex_point_jsonl": _rex_point_jsonl,
     "screenspot_v2": _screenspot_v2,
     "screenspot_pro": _screenspot_pro,
 }
@@ -178,12 +217,18 @@ def build_records(benchmark: Benchmark, source_dir: Path, image_root: Path) -> l
                 f"expected {benchmark.dataset!r}"
             )
         record = dict(row)
+        # Point queries carry their annotation row and query number; other
+        # builders return exactly one query per annotation row.
+        source_row = record.setdefault("source_row", index)
+        query = record.pop("query", None)
+        sample_id = f"{benchmark.protocol}:{benchmark.dataset}:{source_row:06d}"
+        if query is not None:
+            sample_id += f":q{query:04d}"
         record.update(
-            source_row=index,
             benchmark_dataset=benchmark.dataset,
             benchmark_family=benchmark.family,
             benchmark_protocol=benchmark.protocol,
-            sample_id=f"{benchmark.protocol}:{benchmark.dataset}:{index:06d}",
+            sample_id=sample_id,
             target_count=sum(len(boxes) for boxes in row["gt"].values()),
             image_file=str(image_root / row["image_path"]),
         )
