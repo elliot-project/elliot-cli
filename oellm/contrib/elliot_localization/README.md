@@ -193,6 +193,7 @@ directory (the layout `download_evaldata.sh` creates) instead.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ELLIOT_LOC_BATCH_SIZE` | 64 | Requests per vLLM `generate` call |
+| `ELLIOT_LOC_MAX_NUM_SEQS` | recipe's (16 for `qwen35`) | Sequences one vLLM engine decodes at once |
 | `ELLIOT_LOC_MAX_NEW_TOKENS` | 4096 | Generation budget |
 | `ELLIOT_LOC_RETRY_MAX_NEW_TOKENS` | 0 | Rerun answers that hit the budget with this one (0 = off) |
 | `ELLIOT_LOC_EVALDATA_DIR` | unset | Use an existing EvalData directory |
@@ -201,6 +202,12 @@ The defaults are those of the evaluator's launchers
 (`orchestration/vllm_benchmark.sbatch`, `run_shard.sh`), which produced the
 published numbers. With greedy decoding, the same vLLM version and the same
 batch size give the same answers; a different batch size can change a few.
+
+The defaults keep a 2B model far below what a GPU can serve: each GPU decodes
+16 answers at a time and waits for the slowest answer of every 64. For
+throughput, raise both, e.g. `ELLIOT_LOC_MAX_NUM_SEQS=128
+ELLIOT_LOC_BATCH_SIZE=1024`; scores can then move slightly against runs made
+with the defaults (see above).
 
 ## Same results as the standalone evaluator
 

@@ -290,6 +290,15 @@ class TestRecipes:
             "model_path": "/models/Qwen3.5-2B",
         }
 
+    def test_max_num_seqs_can_be_raised_per_job(self):
+        from oellm.contrib.elliot_localization.adapter import recipe_config
+
+        env = {"ELLIOT_LOC_MAX_NUM_SEQS": "128"}
+        assert recipe_config("qwen35", "/m/Qwen3.5-2B", env)["max_num_seqs"] == 128
+        assert recipe_config("qwen35", "/m/Qwen3.5-2B", {})["max_num_seqs"] == 16
+        with pytest.raises(ValueError, match="positive integer"):
+            recipe_config("qwen35", "/m/Qwen3.5-2B", {"ELLIOT_LOC_MAX_NUM_SEQS": "0"})
+
 
 class TestPromptsAndParsing:
     """Pinned to the evaluator's output; a change here changes scores.

@@ -35,15 +35,29 @@ RECIPES: dict[str, dict] = {
 }
 
 
-def recipe_config(recipe: str, model_path: str) -> dict:
-    """The adapter config for *recipe*, as the evaluator's JSON configs hold it."""
+def recipe_config(
+    recipe: str, model_path: str, env: dict[str, str] | None = None
+) -> dict:
+    """The adapter config for *recipe*, as the evaluator's JSON configs hold it.
+
+    ``ELLIOT_LOC_MAX_NUM_SEQS`` in *env* replaces the recipe's ``max_num_seqs``
+    (sequences one vLLM engine decodes at once); the config, override included,
+    is recorded with the results."""
     if recipe not in RECIPES:
         raise ValueError(f"Unknown recipe {recipe!r}. Known recipes: {sorted(RECIPES)}")
-    return {
+    config = {
         **RECIPES[recipe]["config"],
         "name": f"{recipe}:{Path(model_path).name}",
         "model_path": model_path,
     }
+    value = (env or {}).get("ELLIOT_LOC_MAX_NUM_SEQS", "").strip()
+    if value:
+        if not value.isdigit() or int(value) < 1:
+            raise ValueError(
+                f"ELLIOT_LOC_MAX_NUM_SEQS must be a positive integer, got {value!r}"
+            )
+        config["max_num_seqs"] = int(value)
+    return config
 
 
 class LocalizationModelAdapter:

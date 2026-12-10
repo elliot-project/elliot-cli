@@ -147,7 +147,7 @@ def run(
 
     from oellm.contrib.elliot_localization._vendor import SOURCE_COMMIT
 
-    adapter_config = recipe_config(recipe, model_path)
+    adapter_config = recipe_config(recipe, model_path, env)
     groups = shard_plan(env, adapter_config)
     workdir = work_dir(
         output_path,
