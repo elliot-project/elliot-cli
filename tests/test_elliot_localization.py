@@ -1251,16 +1251,19 @@ class TestExtraBenchmarks:
         ((rle,),) = record["gt"].values()
         assert rle["size"] == [6, 8] and isinstance(rle["counts"], str)
 
-    def test_scores_follow_each_rows_own_metric(self, tmp_path):
+    def test_scores_follow_each_benchmarks_scorers(self, tmp_path):
         pytest.importorskip("pycocotools")
         import numpy as np
         from pycocotools import mask as mask_utils
 
         from oellm.contrib.elliot_localization import metrics
 
+        # RefCOCO names accuracy_at_iou05 only; RefCOCOg adds Rex-Omni's F1.
         refcoco = [
             dict(
                 _row("a", [0.0, 0.0, 10.0, 10.0]),
+                dataset_name="RefCOCO_val",
+                benchmark_dataset="RefCOCO_val",
                 evaluation={"metric": "referring_accuracy"},
             )
         ]

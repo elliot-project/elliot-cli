@@ -1,6 +1,6 @@
 """Code copied from the Elliot localization evaluator. Do not edit or reformat.
 
-Source commit: ``4e215e80cb234c00a1a6cf5ec372586146954c20``.
+Source commit: ``1f8deef7ad``.
 
 The layout follows the source: ``kinds/`` (how each kind of question is asked,
 read and scored), ``prompts/`` (how each prompt family is worded) and
@@ -16,7 +16,7 @@ so any other change fails the tests. The directory is excluded from ruff in
 ``pyproject.toml`` for the same reason.
 
 Rex-Omni's own evaluation code is copied verbatim from IDEA-Research/Rex-Omni at
-``6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e`` (the evaluator vendors the same
+``046fa4661c8f3f1b12cbb4e5ce832f30fd7ff442`` (the evaluator vendors the same
 files unchanged): ``other_metric.py`` (``evaluation/metrics/``),
 ``coco_lvis_metric.py`` (``evaluation/metrics/``),
 ``convert_coco_lvis_to_standard_format.py`` (``evaluation/utils/``) and the
@@ -32,7 +32,7 @@ before comparing the file with its source. ``cJSON`` and ``maskApi`` in
 ``fastevaluate/`` also keep their own MIT and Simplified BSD notices.
 """
 
-SOURCE_COMMIT = "4e215e80cb234c00a1a6cf5ec372586146954c20"
+SOURCE_COMMIT = "046fa4661c8f3f1b12cbb4e5ce832f30fd7ff442"
 REX_OMNI_REPO = "https://github.com/IDEA-Research/Rex-Omni"
 REX_OMNI_COMMIT = "6508981c1e0c3fbb2dbe7b962a4bb745005f3e2e"
 REX_OMNI_NOTICE = (
@@ -87,7 +87,7 @@ def attribution(name: str) -> str:
 
 # vendored file -> (path in the source repo, source SHA-256, [(original, replacement)])
 SOURCES = {'tasks.py': ('evals_localization/tasks.py',
-              '136b01be9d19c933eb02e43a12681124ddf24e15d3e63661e334701e18cbc49b',
+              'de23214ef70ba7abd62eb45fa666432a0b7965d8e6028b384ac788819f800933',
               [('import benchmarks\n', 'from . import benchmarks\n'),
                ('import kinds\n', 'from . import kinds\n'),
                ('import output_formats\n', 'from . import output_formats\n'),
@@ -109,7 +109,7 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                               ('import prompts\n', 'from . import prompts\n'),
                               ('import tasks as T\n', 'from . import tasks as T\n')]),
  'scorers.py': ('evals_localization/scorers.py',
-                '0a46c50c61aaeaa50c2515f397a82ec98f302766c049be19df52bf201f16bd53',
+                '216f4ad26e1cca448436fd0bf7887e6d22d76e7281aefa284f5ffd3f8704e770',
                 [('    from kinds import referring\n', '    from .kinds import referring\n'),
                  ('    from kinds import gui\n', '    from .kinds import gui\n')]),
  'other_metric.py': ('evals_localization/vendor/rex_omni/metrics/other_metric.py',
@@ -257,14 +257,14 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                                 ('from task_types import TaskType\n',
                                  'from ..task_types import TaskType\n')]),
  'benchmarks/__init__.py': ('evals_localization/benchmarks/__init__.py',
-                            '090eea108a80d43b79736948ee1d1949ae8254319ad8157ea6e8363ba180adb3',
+                            '1bcee104059efab6b080bb00abef462035ca1337e663dffeac42c6b8fffb8cd1',
                             []),
  'benchmarks/ap10k.py': ('evals_localization/benchmarks/ap10k.py',
                          'ec08cca3b2896de4440b0943cc0e910be4f160b0aae7fe18622396e2af523935',
                          [('from kinds import keypoint\n', 'from ..kinds import keypoint\n'),
                           ('from scorers import rex_f1\n', 'from ..scorers import rex_f1\n')]),
  'benchmarks/base.py': ('evals_localization/benchmarks/base.py',
-                        '0a2e4eac374ee723e10db3c6952a4e9fda23e3f586c8a5c3c04a10010787fd51',
+                        '51584f868bbe783e204d6be97a4527f85bd9729318c9628b3332d86ad791bed1',
                         []),
  'benchmarks/coco.py': ('evals_localization/benchmarks/coco.py',
                         '70d59efb03b32433f1ca767a3a4e5d7414aa85cdddd9c39399b02c57b60800ee',
@@ -309,17 +309,29 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                          'e80ab1f3c5263760f18a744ed926987530e50a65c30b793e004237fc82c3ae25',
                          [('from kinds import detection\n', 'from ..kinds import detection\n'),
                           ('from scorers import rex_f1\n', 'from ..scorers import rex_f1\n')]),
+ 'benchmarks/odinw13.py': ('evals_localization/benchmarks/odinw13.py',
+                           '661ff303950f8787e236e45424e86e8995967d05f42fad9fa87e4bc0744b2221',
+                           [('from kinds import detection\n', 'from ..kinds import detection\n'),
+                            ('from scorers import fixed_confidence_ap\n',
+                             'from ..scorers import fixed_confidence_ap\n')]),
  'benchmarks/refcoco.py': ('evals_localization/benchmarks/refcoco.py',
-                           '3835eacd25264ef51593ed71e3560d0c4d19d404c8e69418c32872489cd8e9a4',
+                           '79f0f85d12e4bbbdf795edd0076c3d1be88cf6c1628092d8e9f1e62436b806f8',
                            [('from kinds import referring\n', 'from ..kinds import referring\n'),
-                            ('from scorers import accuracy_at_iou05, rex_f1\n',
-                             'from ..scorers import accuracy_at_iou05, rex_f1\n')]),
+                            ('from scorers import accuracy_at_iou05\n',
+                             'from ..scorers import accuracy_at_iou05\n')]),
  'benchmarks/refcocog.py': ('evals_localization/benchmarks/refcocog.py',
                             '5d40615fcfb9d2493e4f95fa926f40bb2a7a649ac6600702f7a529bb4a8df58b',
                             [('from kinds import pointing, referring\n',
                               'from ..kinds import pointing, referring\n'),
                              ('from scorers import accuracy_at_iou05, rex_f1\n',
                               'from ..scorers import accuracy_at_iou05, rex_f1\n')]),
+ 'benchmarks/refspatial.py': ('evals_localization/benchmarks/refspatial.py',
+                              '3e635a5728e0ee570dc31228e547b11c45ff19f9a024467e50df8475e56aabe4',
+                              [('from kinds import pointing\n', 'from ..kinds import pointing\n'),
+                               ('from prompts import FAMILIES\n',
+                                'from ..prompts import FAMILIES\n'),
+                               ('from scorers import mask_hit_accuracy\n',
+                                'from ..scorers import mask_hit_accuracy\n')]),
  'benchmarks/screenspot_pro.py': ('evals_localization/benchmarks/screenspot_pro.py',
                                   '17c15cdd93b6e2731faed4750157f0a475c77b105409caf80bc65ad792650ce7',
                                   [('from kinds import gui\n', 'from ..kinds import gui\n'),
@@ -343,9 +355,6 @@ SOURCES = {'tasks.py': ('evals_localization/tasks.py',
                             [('from kinds import detection, pointing\n',
                               'from ..kinds import detection, pointing\n'),
                              ('from scorers import rex_f1\n', 'from ..scorers import rex_f1\n')]),
- 'protocol_metrics.py': ('evaluator/scoring/protocol_metrics.py',
-                         '1151351e4eb6c9b500fa229c54ba2d2f3888126d8797905da792504a4b27b543',
-                         []),
  'coco_lvis_metric.py': ('evals_localization/vendor/rex_omni/metrics/coco_lvis_metric.py',
                          'ea77f5bf3c950d3933c7aca891c76229743936a7e931673afdbba581d5176a7e',
                          [('import fastevaluate as fe\n',

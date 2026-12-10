@@ -5,20 +5,17 @@ evaluator's own (``_vendor/kinds/gui.py``, ``_vendor/kinds/referring.py``).
 The other function bodies are copied from the source repository (see
 ``_vendor/__init__.py`` for the commit) and must stay identical to it:
 
-- ``diagnostics``, ``primary_metric`` and the branches of ``score_group`` for
-  rows that carry their own evaluation metric (RefCOCO/RefCOCO+, ODinW13,
-  RefSpatialBench; their metrics are the vendored ``protocol_metrics.py``):
-  ``evaluator/score.py``
+- ``diagnostics``, ``primary_metric`` and ``score_group`` (``score_group`` and
+  ``_standard_score``): ``evaluator/score.py``
 - ``IOU_SWEEP``, ``om_summary`` (``_om_summary``), ``subset_gt``
   (``_subset_gt``), ``convert_to_fasteval_tsv``, ``fasteval_summary``
   (``_fasteval_summary``) and the FastEvaluate and Rex-Omni branches of
   ``score`` (here ``rex_score``): ``evals_localization/eval.py``
 
 COCO and LVIS boxes are scored with the official AP by Rex-Omni's FastEvaluate
-(``fastevaluate.py``) against the official ground truth; every other box and
-point benchmark by Rex-Omni's ``other_metric``. Which datasets use FastEvaluate,
-and which add Acc@IoU0.5, is read from the vendored benchmark files
-(``_vendor/benchmarks/``).
+(``fastevaluate.py``) against the official ground truth; other box and point
+benchmarks by Rex-Omni's ``other_metric``, or the scorers their benchmark file
+names (``_vendor/benchmarks/``, ``_vendor/scorers.py``).
 """
 
 from __future__ import annotations
@@ -220,42 +217,49 @@ def rex_score(answers_path: Path, coco_gt=None):
 
 
 def score_group(rows, output_dir: Path, official_gt: Path | None = None):
-    """Score one dataset under one protocol, as ``score.py::score_group`` does.
+    """Score one dataset under one protocol, as ``score.py::score_group`` does:
+    the dataset's benchmark may score its own way, else ``_standard_score``.
 
     ``official_gt`` is the COCO/LVIS ground-truth file of a FastEvaluate box
     benchmark (``official_gt_path``)."""
+    benchmark = benchmark_for(rows[0]["benchmark_dataset"])
+    return benchmark.score(
+        rows, lambda: _standard_score(rows, output_dir, official_gt, benchmark)
+    )
+
+
+def _standard_score(rows, output_dir, official_gt, benchmark):
+    """The scorers the benchmark names for the protocol, as
+    ``score.py::_standard_score``. ``rex_f1`` and ``official_ap`` run through
+    ``rex_score`` (Rex-Omni's scorers, FastEvaluate built here); the others are
+    the vendored ones as they are."""
     protocol = rows[0]["benchmark_protocol"]
     dataset = rows[0]["benchmark_dataset"]
-    spec = rows[0].get("evaluation") or {}
-    if spec.get("metric") == "referring_accuracy":
-        return {"Acc@IoU0.5": referring_accuracy(rows)}
-    if spec.get("metric") in ("refspatial_accuracy", "coco_ap"):
-        from oellm.contrib.elliot_localization._vendor.protocol_metrics import (
-            odinw_metrics,
-            refspatial_accuracy,
-        )
-
-        if any((r.get("evaluation") or {}).get("metric") != spec["metric"] for r in rows):
-            raise ValueError("Mixed metric definitions within one dataset")
-        return (
-            refspatial_accuracy(rows)
-            if spec["metric"] == "refspatial_accuracy"
-            else odinw_metrics(rows)
-        )
-    if protocol == "gui":
-        return gui_accuracy(rows)
-    if protocol not in ("box", "point"):
-        raise NotImplementedError(f"{protocol}/{dataset} is not scored by this suite yet")
-    path = output_dir / f"{protocol}__{dataset}.answer.jsonl"
-    _write_jsonl(path, rows)
-    with (
-        contextlib.redirect_stdout(io.StringIO()),
-        contextlib.redirect_stderr(io.StringIO()),
-    ):
-        metrics = rex_score(path, coco_gt=official_gt if protocol == "box" else None)
-    declared = benchmark_for(dataset).protocol(protocol)
-    if declared and scorers.accuracy_at_iou05 in declared.scorers:
-        metrics["Acc@IoU0.5"] = referring_accuracy(rows)
+    declared = benchmark.protocol(protocol)
+    run = (
+        declared.scorers
+        if declared
+        else ((scorers.gui_hit_rate,) if protocol == "gui" else (scorers.rex_f1,))
+    )
+    metrics = {}
+    for scorer in run:
+        if scorer is scorers.rex_f1 or isinstance(scorer, scorers.official_ap):
+            path = output_dir / f"{protocol}__{dataset}.answer.jsonl"
+            _write_jsonl(path, rows)
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                metrics.update(
+                    rex_score(
+                        path,
+                        coco_gt=official_gt
+                        if isinstance(scorer, scorers.official_ap)
+                        else None,
+                    )
+                )
+        else:
+            metrics.update(scorer(rows, None))
     return metrics
 
 

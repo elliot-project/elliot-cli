@@ -10,7 +10,9 @@ A benchmark says, for each kind of data it has, which kind of question it is
     box = Protocol(detection, official_ap("coco/instances_val2017.json"))
 
 Where it does something of its own, it overrides prompt(), parse() or score();
-each receives standard, the behaviour its Protocol gives, to call or replace.
+each receives standard, the behaviour its Protocol gives, to call or replace. A
+benchmark with a score over all its datasets (ODinW13, RefSpatialBench) defines
+summary().
 """
 
 
@@ -57,3 +59,9 @@ class Benchmark:
         """Metrics for all rows of one protocol. standard() runs the Protocol's
         scorers (scorers.py)."""
         return standard()
+
+    def summary(self, results):
+        """Scores over the whole benchmark, as {name: {...}}, from the scored
+        results of its datasets ({"<protocol>/<dataset>": result} as in
+        scores.json). Most benchmarks have none."""
+        return {}
