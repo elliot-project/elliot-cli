@@ -4,7 +4,7 @@ The Elliot localization evaluator (Rex-Omni protocol) as an elliot-cli suite. It
 standalone evaluator scores: the same prompts, parser, inference loop and
 scorer, copied in unchanged.
 
-**Wired so far:** seven box-protocol, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
+**Wired so far:** seven box-protocol, four OCR, seven point-protocol and two GUI-grounding benchmarks, for Qwen3.5 models.
 
 | Task (group = task with `-`) | Benchmark | Queries | Headline metric |
 |---|---|---|---|
@@ -15,6 +15,10 @@ scorer, copied in unchanged.
 | `loc_box_dense200` | Dense200, dense detection | 200 | `F1@mean` |
 | `loc_box_doclaynet` | DocLayNet, document layout | 6,480 | `F1@mean` |
 | `loc_box_m6doc` | M6Doc, document layout | 2,724 | `F1@mean` |
+| `loc_ocr_totaltext` | TotalText, a box per supplied word | 363 | `F1@mean` |
+| `loc_ocr_sroie` | SROIE, a box per supplied text line | 1,815 | `F1@mean` |
+| `loc_ocr_ic15` | IC15, a box per supplied word | 513 | `F1@mean` |
+| `loc_ocr_hiertext` | HierText, a box per supplied text line | 7,245 | `F1@mean` |
 | `loc_point_coco` | COCO, pointing | 14,599 | `F1@0.5` |
 | `loc_point_lvis` | LVIS, pointing | 69,999 | `F1@0.5` |
 | `loc_point_dense200` | Dense200, pointing | 187 | `F1@0.5` |
@@ -26,8 +30,12 @@ scorer, copied in unchanged.
 | `loc_gui_screenspot_pro` | ScreenSpot-Pro, GUI grounding | 1,581 | `accuracy` |
 
 Groups: one per task (`loc-box-humanref`, ...), `localization-refcocog`
-(val + test), `localization-point`, `localization-gui` and `localization`
+(val + test), `localization-ocr`, `localization-point`, `localization-gui` and `localization`
 (every task).
+
+OCR queries supply the transcriptions and ask for their boxes, at most ten
+per query, as the evaluator's full-suite manifest builder splits them; the
+Rex-Omni scorer matches boxes by their text.
 
 Point queries are built as the evaluator's full-suite manifest builder builds
 them: one query per mask category of each annotation row, scored against that
@@ -180,19 +188,34 @@ notice. `metrics.py` uses the vendored referring and GUI scorers and copies the
 few scoring functions that live in the evaluator's command-line scripts.
 
 `scripts/elliot_localization_parity.py` compares the suite with a checkout of
-the evaluator on every query of every benchmark (145,445), without a GPU:
+the evaluator on every query of every benchmark (155,381), without a GPU:
 
 ```text
-PASS  A records == 850-manifest rows  550 manifest rows, 0 field differences
-PASS  B prompts identical  727225 prompts, 0 differ
-PASS  C parsing identical  436335 answers, 0 differ
-PASS  D inference-loop records identical  145445 records, 137 simulated per-sample errors on both sides
+PASS  A records == 850-manifest rows  750 manifest rows, 0 field differences
+      155381 queries in 20 benchmarks; manifest rows per dataset: {'COCO': 15, 'Dense200': 65, 'DocLayNet': 50, 'HierText': 50, 'HumanRef': 65, 'IC15': 50, 'LVIS': 15, 'M6Doc': 50, 'RefCOCOg_test': 60, 'RefCOCOg_val': 65, 'SROIE': 50, 'TotalText': 50, 'VisDrone': 65, 'screenspot_v2': 50, 'sspro': 50}
+PASS  B prompts identical  776905 prompts, 0 differ
+PASS  C parsing identical  466143 answers, 0 differ
+PASS  D inference-loop records identical  155381 records, 155 simulated per-sample errors on both sides
 PASS  E scores identical (box/RefCOCOg_val)  Acc@IoU0.5=0.377991  n=4889
-...
-PASS  E scores identical (point/COCO)  F1@0.5=0.023917  n=14599
-PASS  E scores identical (point/LVIS)  F1@0.5=0.015575  n=69999
-...
-PASS  E scores identical (gui/sspro)  accuracy=0.168248  n=1581
+PASS  E scores identical (box/RefCOCOg_test)  Acc@IoU0.5=0.383314  n=9577
+PASS  E scores identical (box/HumanRef)  F1@mean=0.304776  n=5000
+PASS  E scores identical (box/VisDrone)  F1@mean=0.009818  n=1610
+PASS  E scores identical (box/Dense200)  F1@mean=0.020324  n=200
+PASS  E scores identical (box/DocLayNet)  F1@mean=0.097924  n=6480
+PASS  E scores identical (box/M6Doc)  F1@mean=0.094016  n=2724
+PASS  E scores identical (box/TotalText)  F1@mean=0.202693  n=363
+PASS  E scores identical (box/SROIE)  F1@mean=0.026607  n=1815
+PASS  E scores identical (box/IC15)  F1@mean=0.132818  n=513
+PASS  E scores identical (box/HierText)  F1@mean=0.028328  n=7245
+PASS  E scores identical (point/COCO)  F1@0.5=0.024937  n=14599
+PASS  E scores identical (point/LVIS)  F1@0.5=0.015711  n=69999
+PASS  E scores identical (point/Dense200)  F1@0.5=0.013190  n=187
+PASS  E scores identical (point/VisDrone)  F1@0.5=0.001710  n=7929
+PASS  E scores identical (point/HumanRef)  F1@0.5=0.065262  n=4964
+PASS  E scores identical (point/RefCOCOg_val)  F1@0.5=0.027875  n=4875
+PASS  E scores identical (point/RefCOCOg_test)  F1@0.5=0.028414  n=9559
+PASS  E scores identical (gui/screenspot_v2)  accuracy=0.339623  n=1272
+PASS  E scores identical (gui/sspro)  accuracy=0.173941  n=1581
 ALL PARITY CHECKS PASSED
 ```
 
