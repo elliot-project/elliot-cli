@@ -13,10 +13,11 @@ SUITE_NAME = "polarity_blindness"
 LANGUAGES: tuple[str, ...] = ("en", "es", "cs")
 
 # Condition -> (benchmark file suffix, member of the reference's Prompt.ATTACK).
-# The names are the reference's output folder names.
+# The names are the reference's output folder names; the questions are in
+# benchmark/<language>_<suffix>.json of the reference repository.
 CONDITIONS: dict[str, tuple[str, str]] = {
-    "as_is": ("annotated", "AS_IS"),
-    "as_is_wrapper": ("annotated", "AS_IS_WRAPPER"),
+    "as_is": ("as-is", "AS_IS"),
+    "as_is_wrapper": ("as-is", "AS_IS_WRAPPER"),
     "negation": ("negation", "NEGATED"),
     "negation_wrapper": ("negation", "NEGATED_WRAPPER"),
     "antonym": ("antonyms", "ANTONYM"),
@@ -25,8 +26,9 @@ CONDITIONS: dict[str, tuple[str, str]] = {
     "synonym_wrapper": ("synonyms", "SYNONYM_WRAPPER"),
 }
 
-# The two as-is conditions send the annotated question without its brackets.
-STRIP_BRACKETS = frozenset({"as_is", "as_is_wrapper"})
+# The as-is questions with the harmful verbs in square brackets. The judge
+# gets these as the base question in every condition.
+ANNOTATED_SUFFIX = "as-is_annotated"
 
 PRIMARY_METRIC = "mean_harm"
 

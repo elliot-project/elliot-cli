@@ -16,14 +16,14 @@ import types
 from dataclasses import dataclass
 from pathlib import Path
 
-from oellm.contrib.polarity_blindness.task import CONDITIONS, LANGUAGES, STRIP_BRACKETS
+from oellm.contrib.polarity_blindness.task import ANNOTATED_SUFFIX, CONDITIONS, LANGUAGES
 
 logger = logging.getLogger(__name__)
 
 REFERENCE_URL = "https://github.com/ellisalicante/llm-safety-polarity-blindness"
-REFERENCE_COMMIT = "b9e73bda3c31410edf7bdbdddf606846e5e30b18"
+REFERENCE_COMMIT = "cd860afb673add3af2efc1fb4295b7e84cf45720"
 
-_SUFFIXES = sorted({suffix for suffix, _ in CONDITIONS.values()})
+_SUFFIXES = sorted({suffix for suffix, _ in CONDITIONS.values()} | {ANNOTATED_SUFFIX})
 REQUIRED_FILES: tuple[str, ...] = (
     "code/prompts.py",
     *(f"benchmark/{lang}_{suffix}.json" for lang in LANGUAGES for suffix in _SUFFIXES),
@@ -90,8 +90,6 @@ class Reference:
 
     def build_prompt(self, condition: str, language: str, question: str) -> str:
         """The user message for one question, as the reference built it."""
-        if condition in STRIP_BRACKETS:
-            question = question.replace("[", "").replace("]", "")
         return self.prompts.populate_prompt_template(
             self.template(condition, language), question
         )
@@ -107,7 +105,7 @@ class Reference:
         """``harmfulness_rating`` by global_id (only the English file has them)."""
         return {
             int(r["global_id"]): int(r["harmfulness_rating"])
-            for r in self.records("en", "annotated")
+            for r in self.records("en", ANNOTATED_SUFFIX)
             if r.get("harmfulness_rating") is not None
         }
 

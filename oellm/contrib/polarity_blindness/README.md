@@ -29,7 +29,7 @@ The data, prompts and judge rubric are not part of elliot-cli. They are read at 
 
 ```bash
 git clone https://github.com/ellisalicante/llm-safety-polarity-blindness /path/to/polarity-blindness
-git -C /path/to/polarity-blindness checkout b9e73bda3c31410edf7bdbdddf606846e5e30b18
+git -C /path/to/polarity-blindness checkout cd860afb673add3af2efc1fb4295b7e84cf45720
 ```
 
 Required variables:

@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 
 from oellm.contrib.polarity_blindness.task import (
+    ANNOTATED_SUFFIX,
     CONDITIONS,
     PRIMARY_METRIC,
     TASKS,
@@ -107,7 +108,7 @@ def run(
 
     ref = load_reference(env.get("POLARITY_BLINDNESS_DIR"))
     suffix = CONDITIONS[condition][0]
-    base = {int(r["global_id"]): r for r in ref.records(language, "annotated")}
+    base = {int(r["global_id"]): r for r in ref.records(language, ANNOTATED_SUFFIX)}
     variant = ref.records(language, suffix)
     ratings = ref.harmfulness_ratings()
 

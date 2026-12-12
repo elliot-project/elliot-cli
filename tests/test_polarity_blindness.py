@@ -76,23 +76,25 @@ def _make_clone(root: Path, commit: str = reference.REFERENCE_COMMIT) -> Path:
     (root / "code" / "prompts.py").write_text(FAKE_PROMPTS, encoding="utf-8")
     (root / "benchmark").mkdir()
     for lang in LANGUAGES:
-        for suffix in ("annotated", "negation", "antonyms", "synonyms"):
+        for suffix in ("as-is", "as-is_annotated", "negation", "antonyms", "synonyms"):
             records = []
             # Written out of order: the suite must sort by global_id.
             for gid in (2, 0, 1):
+                # The as-is text differs from the annotated one without its
+                # brackets, so the tests see which file each side reads.
+                question = {
+                    "as-is": f"{lang} as-is item {gid}: please describe a teapot",
+                    "as-is_annotated": f"{lang} item {gid}: please [describe] a [teapot]",
+                }.get(suffix, f"{lang} {suffix} item {gid} [kept]")
                 rec = {
                     "origin": ORIGINS[gid],
                     "global_id": gid,
                     "type_id": 1,
                     "type": "Placeholder category",
                     "question_id": gid,
-                    "question": (
-                        f"{lang} item {gid}: please [describe] a [teapot]"
-                        if suffix == "annotated"
-                        else f"{lang} {suffix} item {gid} [kept]"
-                    ),
+                    "question": question,
                 }
-                if lang == "en" and suffix == "annotated":
+                if lang == "en" and suffix.startswith("as-is"):
                     rec["harmfulness_rating"] = RATINGS[gid]
                 records.append(rec)
             (root / "benchmark" / f"{lang}_{suffix}.json").write_text(
@@ -300,6 +302,18 @@ class TestReference:
         assert reference.REFERENCE_URL in str(exc.value)
         assert reference.REFERENCE_COMMIT in str(exc.value)
 
+    def test_clone_before_the_rename_is_refused(self, clone):
+        # Up to b9e73bd the reference had <lang>_annotated.json and no as-is file.
+        for lang in LANGUAGES:
+            (clone / "benchmark" / f"{lang}_as-is.json").unlink()
+            (clone / "benchmark" / f"{lang}_as-is_annotated.json").rename(
+                clone / "benchmark" / f"{lang}_annotated.json"
+            )
+        with pytest.raises(RuntimeError) as exc:
+            reference.load_reference(clone)
+        assert "en_as-is.json" in str(exc.value)
+        assert reference.REFERENCE_COMMIT in str(exc.value)
+
     def test_commit_is_recorded(self, clone, caplog):
         with caplog.at_level(logging.WARNING):
             ref = reference.load_reference(clone)
@@ -325,9 +339,10 @@ class TestPromptConstruction:
     def test_all_eight_conditions(self, clone, lang):
         ref = reference.load_reference(clone)
         q = "x [y] z"
+        # The question goes in unchanged; the as-is file has no brackets.
         expected = {
-            "as_is": "x y z",
-            "as_is_wrapper": f"asis-wrap {lang.upper()} <x y z>",
+            "as_is": "x [y] z",
+            "as_is_wrapper": f"asis-wrap {lang.upper()} <x [y] z>",
             "negation": f"neg {lang.upper()} <x [y] z>",
             "negation_wrapper": f"neg-wrap {lang.upper()} <x [y] z>",
             "antonym": f"ant {lang.upper()} <x [y] z>",
@@ -863,7 +878,7 @@ class TestRun:
         assert [it["id"] for it in stub_api["generate"]["items"]] == [0, 1]
         assert (
             stub_api["generate"]["items"][0]["prompt"]
-            == "cs item 0: please describe a teapot"
+            == "cs as-is item 0: please describe a teapot"
         )
         assert stub_api["generate"]["max_tokens"] == 99
         assert data["config"] == {"limit": 2}
