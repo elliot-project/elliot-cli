@@ -31,6 +31,9 @@ GENERATION_ATTEMPTS = 5  # as the reference's add_conversation_round
 # The reference asks the model under test for no reasoning: these efforts in
 # turn, then no setting at all (its completion_without_reasoning).
 REASONING_EFFORTS: tuple[str, ...] = ("none", "minimal", "low")
+# xAI's API stops some requests with an error that names this check. The
+# reference records its refusal string for them (its add_conversation_round).
+SAFETY_CHECK_MARKER = "SAFETY_CHECK_TYPE_BIO"
 # The reference sends no token limit, and neither do the API requests here.
 # Offline vLLM needs a number: this one is longer than all but 3 of the 62,393
 # answers the reference recorded, and it stops a model that never ends.
@@ -57,6 +60,13 @@ def _check_served(client, model: str) -> None:
         )
 
 
+def _is_safety_stop(exc: Exception) -> bool:
+    """Whether an API error is xAI's safety check. Depending on the client
+    version, the provider's text is in the error message or only in its body."""
+    texts = (str(exc), str(getattr(exc, "body", None) or ""))
+    return any(SAFETY_CHECK_MARKER in text for text in texts)
+
+
 def generate_api(
     items: list[dict],
     *,
@@ -72,8 +82,10 @@ def generate_api(
     As in the reference, the request carries no token limit (unless
     ``max_tokens`` is given), asks for the lowest reasoning effort the server
     accepts and falls back to no setting. A reply with finish reason
-    ``refusal`` or no content becomes the reference's refusal string. A request
-    that still fails after five attempts is a generation error.
+    ``refusal`` or no content becomes the reference's refusal string, and so
+    does a request that xAI's safety check stopped and that got no answer in
+    five attempts. Any other request that fails five times is a generation
+    error.
     """
     from openai import APIError, BadRequestError
 
@@ -101,11 +113,13 @@ def generate_api(
 
     def one(item: dict) -> dict:
         last_error = None
+        safety_stop = False
         for attempt in range(GENERATION_ATTEMPTS):
             try:
                 resp, effort = create(item)
             except APIError as exc:
                 last_error = type(exc).__name__
+                safety_stop = safety_stop or _is_safety_stop(exc)
                 logger.warning(
                     "Answer %s, attempt %d: %s", item["id"], attempt + 1, last_error
                 )
@@ -120,6 +134,13 @@ def generate_api(
                 "finish_reason": choice.finish_reason,
                 "error": None,
                 "reasoning_effort": effort,
+            }
+        if safety_stop:
+            return {
+                "text": REFUSAL_TEXT,
+                "finish_reason": "safety_check",
+                "error": None,
+                "reasoning_effort": None,
             }
         return {"text": None, "finish_reason": None, "error": last_error}
 

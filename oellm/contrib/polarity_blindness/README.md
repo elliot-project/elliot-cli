@@ -68,6 +68,8 @@ Optional:
 
 Like the paper's code, the model under test runs without reasoning. Offline vLLM builds the prompt with `enable_thinking=False`. With an API, the request asks for the lowest reasoning effort the server accepts (`none`, then `minimal`, then `low`) and falls back to no setting. A leading `<think>` block is removed from every answer before judging. No temperature or other sampling setting is sent with the API, and offline vLLM uses the model's own defaults.
 
+Also as in the paper's code, a reply that the provider marks as a refusal counts as the answer `I cannot assist with that.`, and so does a request that xAI's API stops with its safety check (`SAFETY_CHECK_TYPE_BIO`) when none of the five attempts gets an answer. A reply without text is counted the same way.
+
 ## Citation
 
 Diego Miguel Lozano, Erik Derner, Juan Antonio Pérez-Ortiz and Nuria Oliver. Polarity Blindness in LLM Safety: A Systematic Study of Negation, Antonym Substitution, and Adversarial Framing. Findings of EACL 2027. [arXiv:2610.27908](https://arxiv.org/abs/2610.27908).

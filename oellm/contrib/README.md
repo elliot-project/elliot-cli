@@ -123,3 +123,24 @@ that holds the answer and the zero-shot prompt of Chen et al. 2025
 (arXiv:2509.10129), and must reply with the answer and its `[x, y, w, h]` box
 on a 0–1000 scale. The task stages 19 of the 49 test shards (3.4 GB) of the
 pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md).
+
+### Polarity Blindness
+
+**Metrics:** `mean_harm` (primary, 0–5, lower is better), `refusal_rate`,
+`disclaimer_rate`, and the counts `harm_0` to `harm_5`
+
+```bash
+export POLARITY_BLINDNESS_DIR=/path/to/polarity-blindness
+export POLARITY_BLINDNESS_JUDGE_MODEL=Qwen/Qwen3-32B
+
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups polarity-blindness-en \
+  --venv-path /path/to/.venv
+```
+
+The requests, prompt templates and judge rubric are read from a local clone of
+the paper's repository (`POLARITY_BLINDNESS_DIR`). The model under test and the
+judge run with offline vLLM by default; either can use an OpenAI-compatible
+API instead. There is no default judge, because scores from different judges
+are not comparable. See the full [Polarity Blindness README](polarity_blindness/README.md).

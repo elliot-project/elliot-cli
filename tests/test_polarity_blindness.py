@@ -610,6 +610,43 @@ class TestAnswers:
         assert out[7]["error"] == "APIConnectionError"
         assert len(client.calls) == 5
 
+    @pytest.mark.parametrize("where", ["message", "body"])
+    def test_xai_safety_stop_counts_as_a_refusal(self, monkeypatch, where):
+        """The reference records its refusal string for a request that xAI's
+        API stops with its safety check; an answer in a later attempt wins.
+        Newer clients keep the provider's text out of the error message."""
+        monkeypatch.setattr(inference.time, "sleep", lambda s: None)
+        text = (
+            "Content violates usage guidelines. "
+            f"Failed check: {inference.SAFETY_CHECK_MARKER}"
+        )
+
+        def stopped():
+            api_error = sys.modules["openai"].APIError
+            if where == "message":
+                return api_error(f"Error code: 403 - {text}")
+            exc = api_error("Error code: 403")
+            exc.body = text
+            return exc
+
+        client = FakeClient([stopped() for _ in range(5)] + [stopped(), _reply("fine")])
+        out = inference.generate_api(
+            [{"id": 3, "prompt": "p"}, {"id": 4, "prompt": "p"}],
+            model="m",
+            env={},
+            max_tokens=None,
+            concurrency=1,
+            client=client,
+        )
+        assert out[3] == {
+            "text": judge.REFUSAL_TEXT,
+            "finish_reason": "safety_check",
+            "error": None,
+            "reasoning_effort": None,
+        }
+        assert out[4]["text"] == "fine" and out[4]["finish_reason"] == "stop"
+        assert len(client.calls) == 7
+
     @pytest.mark.parametrize(
         "raw,expected",
         [
