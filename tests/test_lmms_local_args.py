@@ -41,7 +41,9 @@ def test_job_script_resolves_lmms_device_at_run_time(tmp_path):
     assert 'case ",${LMMS_MODEL_ARGS:-}," in' in script
     assert '_lmms_extra_args=",device=mps,device_map=mps"' in script
     assert '_lmms_extra_args=",device_map=auto"' in script
-    assert '--model_args "pretrained=$model_path$_lmms_extra_args"' in script
+    assert (
+        '--model_args "pretrained=$model_path$_lmms_extra_args$_lmms_row_args"' in script
+    )
     subprocess.run(["bash", "-n", str(script_path)], check=True)
 
 

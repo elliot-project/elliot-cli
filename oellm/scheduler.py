@@ -618,9 +618,11 @@ def schedule_evals(
     # Chat template settings (thinking mode) and generation settings. lm-eval
     # takes chat template settings as JSON model args with --apply_chat_template.
     # The other suites can't take them here: lighteval at the pinned commit has
-    # no such option, and lmms-eval gets Qwen3-VL as its qwen_vl class, which
-    # refuses extra arguments. lmms-eval does take --gen-kwargs, as key=value
-    # pairs only. Runs these options can't reach are refused.
+    # no such option, and most lmms-eval classes refuse arguments they don't
+    # know, while these settings would reach every row of the run. The job
+    # script runs lmms-eval's Qwen3 classes without thinking unless
+    # LMMS_MODEL_ARGS sets enable_thinking. lmms-eval does take --gen-kwargs,
+    # as key=value pairs only. Runs these options can't reach are refused.
     chat_settings = _parse_settings(chat_template_args, "--chat-template-args")
     gen_settings = (gen_kwargs or "").strip()
     lm_eval_model_args_gpt_oss = lm_eval_model_args

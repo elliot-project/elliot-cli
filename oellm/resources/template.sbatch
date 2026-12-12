@@ -53,6 +53,8 @@ export LMMS_EVAL_DATASETS_CACHE="$HF_DATASETS_CACHE"
 # lm-eval's code tasks (mbpp, humaneval) run the generated code, which needs
 # --confirm_run_unsafe_code and, for HF's code_eval metric, this variable.
 export HF_ALLOW_CODE_EVAL=1
+export HF_XET_CACHE="$HF_HOME/xet_cache"
+export TRITON_CACHE_DIR="$HF_HOME/triton_cache"
 
 # Neither harness caches under HF_HOME on its own. lighteval hardcodes
 # ~/.cache/huggingface/lighteval and never reads HF_HOME, which fills the user's
@@ -328,28 +330,58 @@ do
             # lmms-eval is used for image/video/audio benchmarks.
             # Adapter class is encoded in eval_suite as "lmms_eval:<adapter>" by the oellm CLI.
             _lmms_adapter="${{eval_suite#*:}}"
+            # Qwen3-VL and Qwen3.5-family models answer without thinking, as in
+            # lm-eval runs: lmms-eval tasks allow short answers only, and with
+            # thinking on the answer is cut off mid-thought. Qwen3.6 and Qwen3.8
+            # think by default. To turn it on, set enable_thinking=True in
+            # LMMS_MODEL_ARGS and raise max_new_tokens with --gen-kwargs.
+            _lmms_row_args=""
+            case "$_lmms_adapter" in
+                qwen3_vl|qwen3_5)
+                    case ",${{LMMS_MODEL_ARGS:-}}," in
+                        *,enable_thinking=*) ;;
+                        *) _lmms_row_args=",enable_thinking=False" ;;
+                    esac
+                    ;;
+            esac
+            # In lmms-eval 0.7.2 these tasks set up an OpenAI judge client as
+            # they load and stop without a key, although their scores never
+            # call the judge. A placeholder lets them load; a real key is kept.
+            _lmms_placeholder_key=""
+            case "$task_path" in
+                mmmu_val|ami_test|mathvision_test|wenet_speech_test_meeting|wenet_speech_test_net)
+                    if [ -z "${{OPENAI_API_KEY:-}}" ]; then
+                        export OPENAI_API_KEY="unused-placeholder"
+                        _lmms_placeholder_key=1
+                    fi
+                    ;;
+            esac
             OUTPUT_JSON="{evals_dir}/$(openssl rand -hex 5).json"
             # lmms-eval turns this path into a directory: <id>.json/<model>/<ts>_results.json
             EVAL_OUT_DIR="$OUTPUT_JSON"
             EVAL_OUT_PAT="*.json"
 
-            # lmms-eval adapters default to device=cuda. LMMS_MODEL_ARGS (k=v,...)
-            # is appended verbatim; a --local run on macOS defaults to MPS.
-            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
-                case ",${{LMMS_MODEL_ARGS:-}}," in
-                    *,device_map=*) _lmms_extra_args=",${{LMMS_MODEL_ARGS:-}}" ;;
-                    *) _lmms_extra_args=",device_map=auto,${{LMMS_MODEL_ARGS:-}}" ;;
-                esac
-            elif [ "$(uname -s)" = "Darwin" ]; then
-                _lmms_extra_args=",device=mps,device_map=mps"
-            else
-                _lmms_extra_args=",device_map=auto"
-            fi
-
-            # LLaVA adapters need model_name to avoid a missing-import bug in lmms-eval
-            if [[ "$_lmms_adapter" == "llava_onevision" || "$_lmms_adapter" == "llava_vid" || "$_lmms_adapter" == "video_llava" ]]; then
-                _lmms_extra_args=",model_name=$(basename "$model_path")"
-            fi
+            # Device: all GPUs of the node (MPS for a --local run on macOS),
+            # unless LMMS_MODEL_ARGS sets device_map. kimi_audio, minicpm_v and
+            # qwen_vl stop on a device_map argument, and video_llava with
+            # device_map=auto leaves the model on the CPU, so those four keep
+            # their own defaults.
+            _lmms_extra_args=""
+            case ",${{LMMS_MODEL_ARGS:-}}," in
+                *,device_map=*) ;;
+                *)
+                    case "$_lmms_adapter" in
+                        kimi_audio|minicpm_v|qwen_vl|video_llava) ;;
+                        *)
+                            if [ "$(uname -s)" = "Darwin" ]; then
+                                _lmms_extra_args=",device=mps,device_map=mps"
+                            else
+                                _lmms_extra_args=",device_map=auto"
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
 
             # Qwen2-VL / Qwen2.5-VL: cap frames-per-video to fit on a 64GB
             # A100. lmms-eval defaults to 32 which OOMs on long-form video
@@ -359,14 +391,28 @@ do
                 _lmms_extra_args+=",max_num_frames=${{MAX_NUM_FRAMES:-8}}"
             fi
 
+            # llava_onevision needs the model name; llava_vid stops on it
+            if [ "$_lmms_adapter" = "llava_onevision" ]; then
+                _lmms_extra_args+=",model_name=$(basename "$model_path")"
+            fi
+
+            # extra model arguments (comma-separated key=value) come last
+            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
+                _lmms_extra_args+=",${{LMMS_MODEL_ARGS:-}}"
+            fi
+
             run_python -m lmms_eval \
                 --model "$_lmms_adapter" \
-                --model_args "{lmms_eval_model_args}" \
+                --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
                 --output_path "$OUTPUT_JSON" \
                 ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags}
             rc=$?
+            # remove the placeholder before the next row
+            if [ -n "$_lmms_placeholder_key" ]; then
+                unset OPENAI_API_KEY
+            fi
             ;;
         evalchemy)
             EVALCHEMY_WORK_DIR="{evalchemy_dir}"
