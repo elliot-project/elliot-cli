@@ -258,7 +258,8 @@ class _Task:
     suite: str | None = None
     languages: list[str] = field(default_factory=list)
     revisions: list[str] = field(default_factory=lambda: ["main"])
-    hf_models: list[str] | None = None
+    # a model repo id, or {"repo_id": ..., "patterns": [...]} to stage only some files
+    hf_models: list[str | dict] | None = None
     hf_dataset_files: list[dict] | None = None
 
 
@@ -736,15 +737,14 @@ def _collect_dataset_specs(group_names: Iterable[str]) -> list[DatasetSpec]:
     return [by_key[k] for k in order]
 
 
-def _collect_hf_model_repos(group_names: Iterable[str]) -> list[str]:
-    """Return deduplicated HF model repo IDs declared in task ``hf_models`` fields."""
-    repos: list[str] = []
-    seen: set[str] = set()
+def _collect_hf_model_repos(group_names: Iterable[str]) -> list[str | dict]:
+    """Return the deduplicated ``hf_models`` entries of the tasks: repo IDs or
+    ``{"repo_id", "patterns"}`` dicts."""
+    repos: list[str | dict] = []
     for _suite, t in _select_tasks(group_names):
-        for repo_id in t.hf_models or []:
-            if repo_id not in seen:
-                seen.add(repo_id)
-                repos.append(repo_id)
+        for entry in t.hf_models or []:
+            if entry not in repos:
+                repos.append(entry)
     return repos
 
 
@@ -833,11 +833,11 @@ def _lookup_dataset_specs_for_tasks(task_names: Iterable[str]) -> list[DatasetSp
     return specs
 
 
-def _build_task_aux_map() -> dict[str, tuple[list[str], list[dict]]]:
+def _build_task_aux_map() -> dict[str, tuple[list[str | dict], list[dict]]]:
     """Map task name → (hf_models, hf_dataset_files) from all task groups."""
     data = _load_task_groups_data()
     parsed = _parse_task_groups(list(data.get("task_groups", {}).keys()))
-    aux: dict[str, tuple[list[str], list[dict]]] = {}
+    aux: dict[str, tuple[list[str | dict], list[dict]]] = {}
     for _, group in parsed.items():
         if isinstance(group, TaskGroup):
             for t in group.tasks:
@@ -846,7 +846,7 @@ def _build_task_aux_map() -> dict[str, tuple[list[str], list[dict]]]:
     return aux
 
 
-def _lookup_hf_model_repos_for_tasks(task_names: Iterable[str]) -> list[str]:
+def _lookup_hf_model_repos_for_tasks(task_names: Iterable[str]) -> list[str | dict]:
     """``hf_models`` pre-download repos for individual task names.
 
     Mirrors :func:`_collect_hf_model_repos` for tasks scheduled without a
@@ -855,14 +855,12 @@ def _lookup_hf_model_repos_for_tasks(task_names: Iterable[str]) -> list[str]:
     rows failed on the air-gapped compute node.
     """
     aux = _build_task_aux_map()
-    repos: list[str] = []
-    seen: set[str] = set()
+    repos: list[str | dict] = []
     for name in task_names:
         models, _files = aux.get(str(name).strip(), ([], []))
-        for repo_id in models:
-            if repo_id not in seen:
-                seen.add(repo_id)
-                repos.append(repo_id)
+        for entry in models:
+            if entry not in repos:
+                repos.append(entry)
     return repos
 
 

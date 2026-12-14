@@ -360,8 +360,8 @@ class TestClipBenchmarkSuites:
             assert METRIC_NATIVE_SCALE[key] == 1.0
         assert "Corpus_Mean_CED" not in METRIC_NATIVE_SCALE
 
-        assert len(_expand_task_groups(["clip-benchmark-image"])) == 41
-        assert len(_expand_task_groups(["clip-benchmark-audio"])) == 104
+        assert len(_expand_task_groups(["image-clip-benchmark"])) == 41
+        assert len(_expand_task_groups(["audio-clip-benchmark"])) == 104
 
     def test_parse_results_isolates_suites(self):
         from oellm.contrib.clip_benchmark_audio import suite as audio_suite

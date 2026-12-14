@@ -14,8 +14,8 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | UrbanCars | `spurious-urbancars` | Two-attribute spurious robustness (background + co-occurring object, 8 groups, worst-group). Separate suite so its required data directory is checked before submission. | [ACM MM 2026](https://github.com/gsarridis/vlm-spurious-robustness) | [gsarridis/vlm-spurious-robustness](https://github.com/gsarridis/vlm-spurious-robustness) |
 | DocVQA 2026 | `image-docvqa2026` | Reasoning questions over multi-page documents in eight domains (business reports, comics, engineering drawings, infographics, maps, science papers, posters, slides). Scored with the competition's own strict number/unit/date matcher and ANLS fallback. | [ICDAR 2026](https://www.docvqa.org/challenges/2026) | [VLR-CVC/DocVQA2026](https://github.com/VLR-CVC/DocVQA2026) |
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
-| CLIP_benchmark (Image) | `clip-benchmark-image` (+ `-core` / `-retrieval` / `-imagenet` / `-vtab`) | 41 public WebDataset image benchmarks for OpenCLIP dual encoders: zero-shot classification, ImageNet robustness, VTAB, and image-text retrieval. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
-| CLIP_benchmark (Audio) | `clip-benchmark-audio` (+ `-maeb` / `-mseb` / `-hear` / `-smoke`) | 104 audio embedding tasks for CLAP and CLAP2 dual encoders across MAEB (30), MSEB (57), and HEAR (17), staged offline from `laion/clap-benchmark`. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
+| CLIP_benchmark (Image) | `image-clip-benchmark` (+ `-core` / `-retrieval` / `-imagenet` / `-vtab`) | 41 public WebDataset image benchmarks for OpenCLIP dual encoders: zero-shot classification, ImageNet robustness, VTAB, and image-text retrieval. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
+| CLIP_benchmark (Audio) | `audio-clip-benchmark` (+ `-maeb` / `-mseb` / `-hear` / `-smoke`) | 104 audio embedding tasks for CLAP and CLAP2 dual encoders across MAEB (30), MSEB (57), and HEAR (17), staged offline from `laion/clap-benchmark`. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
 
 ### RegionDial-Bench
 
@@ -113,7 +113,7 @@ Runs offline vLLM (`vllm.LLM`) by default, or queries an external OpenAI-compati
 ```bash
 oellm-eval schedule \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
-  --task-groups clip-benchmark-image-core \
+  --task-groups image-clip-benchmark-core \
   --venv-path ~/clip-image-venv
 ```
 
@@ -126,7 +126,7 @@ Evaluates OpenCLIP-family dual encoders on the 41 `clip-benchmark/wds_*` WebData
 ```bash
 oellm-eval schedule \
   --models laion/clap2-xxs-audioxl-s1B \
-  --task-groups clip-benchmark-maeb \
+  --task-groups audio-clip-benchmark-maeb \
   --venv-path ~/clip-audio-venv
 ```
 

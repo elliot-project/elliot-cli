@@ -46,11 +46,11 @@ class TestImageRegistry:
     def test_task_groups_expansion_and_staging(self):
         merged = get_all_task_groups()
         for group_name, expected in (
-            ("clip-benchmark-image", 41),
-            ("clip-benchmark-image-core", len(CORE_TASK_NAMES)),
-            ("clip-benchmark-image-retrieval", 3),
-            ("clip-benchmark-image-imagenet", 7),
-            ("clip-benchmark-image-vtab", 20),
+            ("image-clip-benchmark", 41),
+            ("image-clip-benchmark-core", len(CORE_TASK_NAMES)),
+            ("image-clip-benchmark-retrieval", 3),
+            ("image-clip-benchmark-imagenet", 7),
+            ("image-clip-benchmark-vtab", 20),
         ):
             assert group_name in merged["task_groups"]
             expanded = _expand_task_groups([group_name])
@@ -59,7 +59,7 @@ class TestImageRegistry:
 
         repos = {
             s["repo_id"]
-            for s in _collect_hf_dataset_files(["clip-benchmark-image-retrieval"])
+            for s in _collect_hf_dataset_files(["image-clip-benchmark-retrieval"])
         }
         assert repos == {
             "clip-benchmark/wds_mscoco_captions",
@@ -183,7 +183,7 @@ class TestImageParseCollectSchedule:
         ):
             schedule_evals(
                 models="laion/CLIP-ViT-B-32-laion2B-s34B-b79K",
-                task_groups="clip-benchmark-image-retrieval",
+                task_groups="image-clip-benchmark-retrieval",
                 skip_checks=True,
                 venv_path=str(Path(sys.prefix)),
                 dry_run=True,

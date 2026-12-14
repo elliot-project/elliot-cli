@@ -431,19 +431,26 @@ def _process_model_paths(models: Iterable[str]) -> dict[str, str | None]:
     return revisions
 
 
-def _pre_download_hf_model_repos(repo_ids: list[str]) -> None:
-    """Download auxiliary HF model repos (e.g. SAM2) required by contrib suites."""
+def _pre_download_hf_model_repos(repo_ids: list[str | dict]) -> None:
+    """Download auxiliary HF model repos (e.g. SAM2) required by contrib suites.
+
+    An entry is a repo id, or ``{"repo_id": ..., "patterns": [...]}`` to download only
+    the matching files.
+    """
     from huggingface_hub import snapshot_download
 
     console = get_console()
     with console.status(
         f"Downloading auxiliary models… {len(repo_ids)} repos", spinner="dots"
     ) as status:
-        for idx, repo_id in enumerate(repo_ids, 1):
+        for idx, entry in enumerate(repo_ids, 1):
+            spec = entry if isinstance(entry, dict) else {"repo_id": entry}
+            repo_id = spec["repo_id"]
             status.update(f"Downloading '{repo_id}' ({idx}/{len(repo_ids)})")
             try:
                 snapshot_download(
                     repo_id=repo_id,
+                    allow_patterns=spec.get("patterns"),
                     cache_dir=Path(os.getenv("HF_HOME")) / "hub"
                     if "HF_HOME" in os.environ
                     else None,

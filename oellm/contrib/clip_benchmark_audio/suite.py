@@ -12,6 +12,7 @@ from pathlib import Path
 
 from oellm.contrib.clip_benchmark_audio.adapter import ClipBenchmarkAudioAdapter
 from oellm.contrib.clip_benchmark_audio.task import (
+    AUX_HF_MODELS,
     CLIP_BENCHMARK_AUDIO_TASKS,
     SMOKE_TASK_NAMES,
     SUITE_NAME,
@@ -32,7 +33,11 @@ _HEAR_SKIP_KEYS = frozenset({"epoch", "time_in_min"})
 
 
 def _entry(spec: AudioTaskSpec) -> dict:
-    return {"task": spec.name, "hf_dataset_files": spec.hf_dataset_files}
+    return {
+        "task": spec.name,
+        "hf_dataset_files": spec.hf_dataset_files,
+        "hf_models": list(AUX_HF_MODELS),
+    }
 
 
 def _build_task_groups() -> dict:
@@ -41,33 +46,33 @@ def _build_task_groups() -> dict:
     return {
         "task_metrics": {t.name: t.primary_metric for t in CLIP_BENCHMARK_AUDIO_TASKS},
         "task_groups": {
-            "clip-benchmark-audio": {
+            "audio-clip-benchmark": {
                 **g,
                 "description": "All 104 CLIP_benchmark audio tasks (MAEB + MSEB + HEAR).",
                 "tasks": [_entry(t) for t in CLIP_BENCHMARK_AUDIO_TASKS],
             },
-            "clip-benchmark-maeb": {
+            "audio-clip-benchmark-maeb": {
                 **g,
                 "description": "MAEB: 30 audio embedding tasks via MTEB.",
                 "tasks": [
                     _entry(t) for t in CLIP_BENCHMARK_AUDIO_TASKS if t.subset == "maeb"
                 ],
             },
-            "clip-benchmark-mseb": {
+            "audio-clip-benchmark-mseb": {
                 **g,
                 "description": "MSEB: 57 English sound embedding tasks.",
                 "tasks": [
                     _entry(t) for t in CLIP_BENCHMARK_AUDIO_TASKS if t.subset == "mseb"
                 ],
             },
-            "clip-benchmark-hear": {
+            "audio-clip-benchmark-hear": {
                 **g,
                 "description": "HEAR: 17 audio representation tasks via heareval.",
                 "tasks": [
                     _entry(t) for t in CLIP_BENCHMARK_AUDIO_TASKS if t.subset == "hear"
                 ],
             },
-            "clip-benchmark-audio-smoke": {
+            "audio-clip-benchmark-smoke": {
                 **g,
                 "description": "Fast 3-task audio smoke suite (1 MAEB, 1 MSEB, 1 HEAR).",
                 "tasks": [_entry(by_name[n]) for n in SMOKE_TASK_NAMES],

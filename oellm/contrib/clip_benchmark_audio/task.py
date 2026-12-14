@@ -8,6 +8,26 @@ from dataclasses import dataclass
 SUITE_NAME = "clip_benchmark_audio"
 TASK_NAME_PREFIX = "clip_benchmark_audio_"
 CLAP_BENCHMARK_REPO = "laion/clap-benchmark"
+# The revision CLIP_benchmark 1.7.1 reads (clip_benchmark.datasets.audio_data.REVISION;
+# the README pins that version). Jobs run offline, so the plugin must pre-download this
+# exact revision (the HF cache keeps one snapshot per revision).
+CLAP_BENCHMARK_REVISION = "c3a9ff049e79521e23ec3917432f707011ed0962"
+# HF models CLIP_benchmark loads besides the evaluated one: roberta-base, the text model
+# of LAION-CLAP (OpenCLIP config CLAP-HTSAT-tiny-Roberta-base), for laion/clap-htsat-*.
+# OpenCLIP reads only its config and tokenizer (weights come from the CLAP checkpoint),
+# and snapshot_download of the whole renamed repo fails (Xet token 404).
+AUX_HF_MODELS: tuple[dict, ...] = (
+    {
+        "repo_id": "roberta-base",
+        "patterns": [
+            "config.json",
+            "vocab.json",
+            "merges.txt",
+            "tokenizer.json",
+            "tokenizer_config.json",
+        ],
+    },
+)
 
 _MAEB_SPECS: tuple[tuple[str, str], ...] = (
     ("BeijingOpera", "beijing_opera"),
@@ -97,10 +117,12 @@ class AudioTaskSpec:
 
     @property
     def hf_dataset_files(self) -> list[dict]:
+        # the whole split directory (tars, files/, schemas/), as CLIP_benchmark reads it
         return [
             {
                 "repo_id": CLAP_BENCHMARK_REPO,
-                "patterns": [f"{self.subset}/{self.split}/*.tar"],
+                "revision": CLAP_BENCHMARK_REVISION,
+                "patterns": [f"{self.subset}/{self.split}/*"],
             }
         ]
 

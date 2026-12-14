@@ -84,17 +84,17 @@ def _build_task_groups() -> dict:
     return {
         "task_metrics": {t.name: t.primary_metric for t in CLIP_BENCHMARK_IMAGE_TASKS},
         "task_groups": {
-            "clip-benchmark-image": {
+            "image-clip-benchmark": {
                 **g,
                 "description": "All 41 CLIP_benchmark image WebDataset tasks.",
                 "tasks": [_entry(t) for t in CLIP_BENCHMARK_IMAGE_TASKS],
             },
-            "clip-benchmark-image-core": {
+            "image-clip-benchmark-core": {
                 **g,
                 "description": "7 fast CLIP_benchmark image tasks (CIFAR-10/100, Pets, Flowers, DTD, Flickr8k, ImageNetV2).",
                 "tasks": [_entry(by_name[n]) for n in CORE_TASK_NAMES],
             },
-            "clip-benchmark-image-retrieval": {
+            "image-clip-benchmark-retrieval": {
                 **g,
                 "description": "CLIP_benchmark image-text retrieval (MSCOCO, Flickr8k, Flickr30k).",
                 "tasks": [
@@ -103,7 +103,7 @@ def _build_task_groups() -> dict:
                     if t.family == "retrieval"
                 ],
             },
-            "clip-benchmark-image-imagenet": {
+            "image-clip-benchmark-imagenet": {
                 **g,
                 "description": "CLIP_benchmark ImageNet + robustness (1k, V2, Sketch, A, R, O, ObjectNet).",
                 "tasks": [
@@ -112,7 +112,7 @@ def _build_task_groups() -> dict:
                     if t.family == "imagenet"
                 ],
             },
-            "clip-benchmark-image-vtab": {
+            "image-clip-benchmark-vtab": {
                 **g,
                 "description": "CLIP_benchmark 20 VTAB classification tasks.",
                 "tasks": [

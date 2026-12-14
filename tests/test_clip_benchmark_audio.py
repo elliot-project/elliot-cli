@@ -15,6 +15,8 @@ import pytest
 from oellm.contrib.clip_benchmark_audio import suite as audio_suite
 from oellm.contrib.clip_benchmark_audio.adapter import ClipBenchmarkAudioAdapter
 from oellm.contrib.clip_benchmark_audio.task import (
+    AUX_HF_MODELS,
+    CLAP_BENCHMARK_REVISION,
     CLIP_BENCHMARK_AUDIO_TASKS,
     SMOKE_TASK_NAMES,
     SUITE_NAME,
@@ -26,6 +28,7 @@ from oellm.registry import get_all_task_groups, get_suite
 from oellm.results import _normalize_to_100
 from oellm.task_groups import (
     _collect_hf_dataset_files,
+    _collect_hf_model_repos,
     _expand_task_groups,
     _lookup_hf_dataset_files_for_tasks,
 )
@@ -66,11 +69,11 @@ class TestAudioRegistry:
     def test_task_groups_and_per_split_staging(self):
         merged = get_all_task_groups()
         for group_name, expected in (
-            ("clip-benchmark-audio", 104),
-            ("clip-benchmark-maeb", 30),
-            ("clip-benchmark-mseb", 57),
-            ("clip-benchmark-hear", 17),
-            ("clip-benchmark-audio-smoke", len(SMOKE_TASK_NAMES)),
+            ("audio-clip-benchmark", 104),
+            ("audio-clip-benchmark-maeb", 30),
+            ("audio-clip-benchmark-mseb", 57),
+            ("audio-clip-benchmark-hear", 17),
+            ("audio-clip-benchmark-smoke", len(SMOKE_TASK_NAMES)),
         ):
             assert group_name in merged["task_groups"]
             expanded = _expand_task_groups([group_name])
@@ -82,17 +85,22 @@ class TestAudioRegistry:
         ) == [
             {
                 "repo_id": "laion/clap-benchmark",
-                "patterns": ["maeb/beijing_opera/*.tar"],
+                "patterns": ["maeb/beijing_opera/*"],
+                "revision": CLAP_BENCHMARK_REVISION,
             }
         ]
-        smoke_specs = _collect_hf_dataset_files(["clip-benchmark-audio-smoke"])
+        smoke_specs = _collect_hf_dataset_files(["audio-clip-benchmark-smoke"])
         assert len(smoke_specs) == 1
         assert smoke_specs[0]["repo_id"] == "laion/clap-benchmark"
+        assert smoke_specs[0]["revision"] == CLAP_BENCHMARK_REVISION
         assert set(smoke_specs[0]["patterns"]) == {
-            "maeb/beijing_opera/*.tar",
-            "mseb/birdset_NBP/*.tar",
-            "hear/beijing_opera_v1.0_hear2021_full/*.tar",
+            "maeb/beijing_opera/*",
+            "mseb/birdset_NBP/*",
+            "hear/beijing_opera_v1.0_hear2021_full/*",
         }
+        assert _collect_hf_model_repos(["audio-clip-benchmark-smoke"]) == list(
+            AUX_HF_MODELS
+        )
 
     def test_unknown_task_asserts(self):
         with pytest.raises(AssertionError, match="Unknown clip_benchmark_audio task"):
@@ -321,7 +329,7 @@ class TestAudioSubprocessParseCollectSchedule:
         ):
             schedule_evals(
                 models="laion/clap2-xxs-audioxl-s1B,laion/clap-htsat-unfused",
-                task_groups="clip-benchmark-audio-smoke",
+                task_groups="audio-clip-benchmark-smoke",
                 skip_checks=True,
                 venv_path=str(Path(sys.prefix)),
                 dry_run=True,
