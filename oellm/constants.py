@@ -21,12 +21,7 @@ class EvaluationJob:
 # Order matters: more specific patterns must come before general ones.
 # Adapter names must exist in the target venv's lmms-eval; pre-flight checks that.
 LMMS_MODEL_ADAPTERS: list[tuple[list[str], str]] = [
-    ## CVC - UC 6.1 checkpoints
-    (
-        ["qwen3_5", "qwen3.5", "35b-a3b", "2b_instruct", "cvc-", "moe_instruct"],
-        "vllm",
-    ),
-    # ── Audio / speech models (must come before generic "qwen" catch-all) ──
+    # ── Audio / speech models ──
     (["qwen2-audio", "qwen2_audio"], "qwen2_audio"),
     (["qwen2.5-omni", "qwen2_5_omni"], "qwen2_5_omni"),
     (["video-salmonn", "video_salmonn"], "video_salmonn_2"),
@@ -135,6 +130,11 @@ def detect_lmms_model_type(model_path: str) -> str:
     the model type in the checkpoint's config.json decides for the families
     in LMMS_MODEL_TYPE_ADAPTERS, and the name patterns for everything else.
     """
+    import os
+
+    if os.environ.get("LMMS_BACKEND", "").strip().lower() == "vllm":
+        return "vllm"
+
     name = str(model_path).lower()
 
     # Contrib-registered patterns take precedence. Lazy import: the registry

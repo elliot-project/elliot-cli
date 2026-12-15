@@ -628,6 +628,12 @@ def schedule_evals(
         if EvalRunner.canonical_name(str(j.eval_suite).partition(":")[0].lower())
         == "lmms_eval"
     }
+    _adapter = DefaultHFAdapter(
+        trust_remote_code=trust_remote_code, extra_args=quantization_model_args
+    )
+    lm_eval_model_args = _adapter.to_lm_eval_args()
+    lmms_eval_model_args = _adapter.to_lmms_eval_args()
+    evalchemy_model_args = _adapter.to_evalchemy_args()
     if "vllm" in _lmms_adapters_in_run:
         if _lmms_adapters_in_run != {"vllm"}:
             raise ValueError(
@@ -647,21 +653,13 @@ def schedule_evals(
                 if os.environ.get("VLLM_MAX_MODEL_LEN")
                 else None
             ),
+            max_new_tokens=int(os.environ.get("VLLM_MAX_NEW_TOKENS", "16")),
             chat_template=os.environ.get("VLLM_CHAT_TEMPLATE"),
             enforce_eager=os.environ.get("VLLM_ENFORCE_EAGER", "").strip().lower()
             in ("1", "true"),
             extra_args=quantization_model_args,
         )
-        lm_eval_model_args = ""
         lmms_eval_model_args = _vllm_adapter.to_lmms_eval_args()
-        evalchemy_model_args = ""
-    else:
-        _adapter = DefaultHFAdapter(
-            trust_remote_code=trust_remote_code, extra_args=quantization_model_args
-        )
-        lm_eval_model_args = _adapter.to_lm_eval_args()
-        lmms_eval_model_args = _adapter.to_lmms_eval_args()
-        evalchemy_model_args = _adapter.to_evalchemy_args()
     lighteval_trc = "trust_remote_code=True," if trust_remote_code else ""
 
     # Chat template settings (thinking mode) and generation settings. lm-eval

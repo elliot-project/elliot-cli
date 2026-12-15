@@ -123,6 +123,7 @@ class VLLMAdapter(BaseModelAdapter):
         gpu_memory_utilization: float = 0.9,
         max_num_seqs: int = 512,
         max_model_len: int | None = None,
+        max_new_tokens: int | None = 16,
         chat_template: str | None = None,
         enforce_eager: bool = False,
         extra_args: str = "",
@@ -132,6 +133,7 @@ class VLLMAdapter(BaseModelAdapter):
         self._gmu = gpu_memory_utilization
         self._mns = max_num_seqs
         self._mml = max_model_len
+        self._mnt = max_new_tokens
         self._chat_template = chat_template
         self._enforce_eager = enforce_eager
         self._extra = extra_args
@@ -152,6 +154,8 @@ class VLLMAdapter(BaseModelAdapter):
         )
         if self._mml is not None:
             args += f",max_model_len={self._mml}"
+        if self._mnt is not None:
+            args += f",max_new_tokens={self._mnt}"
         if self._chat_template:
             args += f",chat_template={self._chat_template}"
         if self._enforce_eager:

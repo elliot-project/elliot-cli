@@ -9,23 +9,38 @@ from unittest.mock import patch
 from oellm.main import schedule_evals
 
 
-def _schedule_vllm(tmp_path, *, nodes=None, tp=None, gpus_per_node=None):
+def _schedule_vllm(
+    tmp_path,
+    *,
+    nodes=None,
+    tp=None,
+    gpus_per_node=None,
+    max_new_tokens=None,
+    task_groups="image-realworldqa",
+    tasks=None,
+    n_shot=None,
+):
     env = {k: v for k, v in os.environ.items() if k not in ("NODES", "NODELIST")}
     env["EVAL_OUTPUT_DIR"] = str(tmp_path)
+    env["LMMS_BACKEND"] = "vllm"
     if nodes is not None:
         env["NODES"] = str(nodes)
     if tp is not None:
         env["VLLM_TENSOR_PARALLEL_SIZE"] = str(tp)
     if gpus_per_node is not None:
         env["GPUS_PER_NODE"] = str(gpus_per_node)
+    if max_new_tokens is not None:
+        env["VLLM_MAX_NEW_TOKENS"] = str(max_new_tokens)
     with (
         patch("oellm.scheduler._load_cluster_env"),
         patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(
-            models="cvc-qwen3_5-2b",
-            task_groups="image-realworldqa",
+            models="Qwen/Qwen3.5-2B",
+            task_groups=task_groups,
+            tasks=tasks,
+            n_shot=n_shot,
             skip_checks=True,
             venv_path=str(Path(sys.prefix)),
             dry_run=True,
@@ -114,3 +129,38 @@ def test_multinode_vllm_does_not_pack(tmp_path):
     sbatch, script_path = _schedule_vllm(tmp_path, nodes=2, tp=8, gpus_per_node=4)
     assert '[[ "$_lmms_adapter" == "vllm" && "$VLLM_PACK_SIZE" -gt 1 ]]' in sbatch
     subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_mixed_vllm_and_text_tasks_keep_lm_eval_model_args(tmp_path):
+    """Scheduling a vLLM-routed image task together with a text lm_eval task
+    must preserve DefaultHFAdapter's --model_args for lm_eval."""
+    sbatch, script_path = _schedule_vllm(
+        tmp_path,
+        tp=1,
+        task_groups="image-realworldqa",
+        tasks="hellaswag",
+        n_shot=0,
+    )
+    assert 'LM_EVAL_MODEL_ARGS=pretrained="$model_path",trust_remote_code=True' in sbatch
+    assert "model=$model_path,tensor_parallel_size=1" in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_vllm_max_new_tokens_default_and_override(tmp_path):
+    """VLLMAdapter passes a small default max_new_tokens (16) so lmms-eval's
+    max(task_limit, model_limit) respects per-task limits, overridable via
+    VLLM_MAX_NEW_TOKENS."""
+    sbatch_default, _ = _schedule_vllm(tmp_path / "default", tp=1)
+    assert "max_new_tokens=16" in sbatch_default
+
+    sbatch_custom, _ = _schedule_vllm(tmp_path / "custom", tp=1, max_new_tokens=256)
+    assert "max_new_tokens=256" in sbatch_custom
+
+
+def test_vllm_opt_in_does_not_hijack_default_routing(monkeypatch):
+    from oellm.constants import detect_lmms_model_type
+
+    monkeypatch.delenv("LMMS_BACKEND", raising=False)
+    assert detect_lmms_model_type("Qwen/Qwen3.5-2B") != "vllm"
+    monkeypatch.setenv("LMMS_BACKEND", "vllm")
+    assert detect_lmms_model_type("Qwen/Qwen3.5-2B") == "vllm"
