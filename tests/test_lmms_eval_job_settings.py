@@ -1,0 +1,208 @@
+"""Per-row lmms-eval settings in the job script: thinking off for the Qwen3
+classes, and a placeholder OpenAI key for tasks that load an unused judge.
+
+The tests render a real script through `schedule_evals` for several rows in
+one array task and run it against a stub `python`, which records what each
+lmms-eval call received. A row's settings must not leak into the next row.
+"""
+
+import logging
+import os
+import stat
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
+import pytest
+
+from oellm.scheduler import schedule_evals
+
+# stub for `python -m lmms_eval`: logs class, model args, task and the key it
+# sees, then writes a result where lmms-eval would
+HARNESS = """#!/bin/bash
+for arg in "$@"; do
+    case "$prev" in
+        --model) model="$arg" ;;
+        --model_args) model_args="$arg" ;;
+        --tasks) tasks="$arg" ;;
+        --output_path) mkdir -p "$arg/model" && touch "$arg/model/1_results.json" ;;
+    esac
+    prev="$arg"
+done
+printf '%s\\t%s\\t%s\\t%s\\n' "$model" "$model_args" "$tasks" \\
+    "${OPENAI_API_KEY-<unset>}" >> "$LAUNCH_LOG"
+exit 0
+"""
+
+
+@pytest.fixture(autouse=True)
+def _restore_root_logger():
+    # schedule_evals reconfigures the root logger; restore it for later tests
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+def _stub(path: Path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+def _run(
+    tmp_path: Path,
+    rows: list[tuple[str, str, str]],
+    env: dict[str, str],
+    system: str = "Linux",
+):
+    """Run the job script for (model, task, class) rows on `system` (what
+    `uname -s` prints); return each call's (class, model args, task,
+    OPENAI_API_KEY) in the order they ran."""
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "activate").write_text(f'export PATH="{venv}/bin:$PATH"\n')
+    _stub(venv / "bin" / "python", HARNESS)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    _stub(tools / "uname", f"#!/bin/bash\necho {system}\n")
+    jobs = tmp_path / "jobs_in.csv"
+    pd.DataFrame(
+        [
+            {"model_path": m, "task_path": t, "n_shot": 0, "eval_suite": f"lmms_eval:{c}"}
+            for m, t, c in rows
+        ]
+    ).to_csv(jobs, index=False)
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        # keep the rows in the given order (the scheduler shuffles them), so
+        # each test decides which row follows which
+        patch.object(pd.DataFrame, "sample", lambda df, **kw: df),
+        patch.dict(
+            os.environ,
+            {
+                "EVAL_OUTPUT_DIR": str(tmp_path),
+                "HF_HOME": str(tmp_path / "hf_home"),
+                "GPUS_PER_NODE": "1",
+                # the array is sized from QUEUE_LIMIT: 1 runs every row in one task
+                "QUEUE_LIMIT": "1",
+            },
+        ),
+    ):
+        schedule_evals(
+            eval_csv_path=str(jobs),
+            skip_checks=True,
+            venv_path=str(venv),
+            dry_run=True,
+        )
+    script = next(iter(tmp_path.glob("**/submit_evals.sbatch")))
+    log = tmp_path / "launch.log"
+    base = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("OPENAI_API_KEY", "LMMS_MODEL_ARGS")
+    }
+    result = subprocess.run(
+        ["bash", str(script)],
+        env={
+            **base,
+            "PATH": f"{tools}:{base['PATH']}",
+            "SLURM_ARRAY_TASK_ID": "0",
+            "SLURM_ARRAY_JOB_ID": "1",
+            "SLURM_JOB_ID": "1",
+            "LAUNCH_LOG": str(log),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = [line.split("\t") for line in log.read_text().splitlines()]
+    assert len(calls) == len(rows)
+    return calls
+
+
+QWEN = "Qwen/Qwen3.5-2B"
+LLAVA = "llava-hf/llava-interleave-qwen-0.5b-hf"
+
+
+def test_qwen3_classes_answer_without_thinking(tmp_path):
+    calls = _run(
+        tmp_path,
+        [
+            (QWEN, "docvqa_val", "qwen3_vl"),
+            (LLAVA, "realworldqa", "llava_hf"),
+            (QWEN, "chartqa", "qwen3_5"),
+        ],
+        env={},
+    )
+    assert [(cls, args) for cls, args, _, _ in calls] == [
+        ("qwen3_vl", f"pretrained={QWEN},device_map=auto,enable_thinking=False"),
+        # other classes refuse the argument, and the previous row's is undone
+        ("llava_hf", f"pretrained={LLAVA},device_map=auto"),
+        ("qwen3_5", f"pretrained={QWEN},device_map=auto,enable_thinking=False"),
+    ]
+
+
+def test_a_local_mac_run_keeps_mps(tmp_path):
+    calls = _run(
+        tmp_path,
+        [(QWEN, "docvqa_val", "qwen3_vl"), (LLAVA, "realworldqa", "llava_hf")],
+        env={},
+        system="Darwin",
+    )
+    assert [args for _, args, _, _ in calls] == [
+        f"pretrained={QWEN},device=mps,device_map=mps,enable_thinking=False",
+        f"pretrained={LLAVA},device=mps,device_map=mps",
+    ]
+
+
+@pytest.mark.parametrize(
+    "user_args, qwen_args, llava_args",
+    [
+        ("enable_thinking=True", "enable_thinking=True", "enable_thinking=True"),
+        ("dtype=bfloat16", "dtype=bfloat16,enable_thinking=False", "dtype=bfloat16"),
+    ],
+    ids=["thinking-asked-for", "other-settings"],
+)
+def test_lmms_model_args_still_decide(tmp_path, user_args, qwen_args, llava_args):
+    calls = _run(
+        tmp_path,
+        [(QWEN, "docvqa_val", "qwen3_vl"), (LLAVA, "realworldqa", "llava_hf")],
+        env={"LMMS_MODEL_ARGS": user_args},
+    )
+    assert [args for _, args, _, _ in calls] == [
+        f"pretrained={QWEN},device_map=auto,{qwen_args}",
+        f"pretrained={LLAVA},device_map=auto,{llava_args}",
+    ]
+
+
+def test_tasks_that_load_an_unused_judge_get_a_placeholder_key(tmp_path):
+    calls = _run(
+        tmp_path,
+        [
+            (LLAVA, "mmmu_val", "llava_hf"),
+            (LLAVA, "realworldqa", "llava_hf"),
+            (LLAVA, "mathvision_test", "llava_hf"),
+            (LLAVA, "mathvista_testmini_cot", "llava_hf"),
+        ],
+        env={},
+    )
+    assert [(task, key) for _, _, task, key in calls] == [
+        ("mmmu_val", "unused-placeholder"),
+        ("realworldqa", "<unset>"),  # removed again after the row
+        ("mathvision_test", "unused-placeholder"),
+        # its GPT fallback would call the API with the placeholder
+        ("mathvista_testmini_cot", "<unset>"),
+    ]
+
+
+def test_a_real_key_is_never_replaced(tmp_path):
+    calls = _run(
+        tmp_path,
+        [(LLAVA, "mmmu_val", "llava_hf"), (LLAVA, "realworldqa", "llava_hf")],
+        env={"OPENAI_API_KEY": "sk-real"},
+    )
+    assert [key for _, _, _, key in calls] == ["sk-real", "sk-real"]

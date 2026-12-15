@@ -9,7 +9,7 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 - **Results dashboard**: send results from any cluster to one shared web dashboard: `oellm-eval collect --push`
 - **Diagnose your environment** (cluster vars, HF cache, venv engines): `oellm-eval doctor`
 - **Task groups** for pre-defined evaluation suites with automatic dataset pre-downloading
-- **Multi-cluster support** with auto-detection (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL)
+- **Multi-cluster support** with auto-detection (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, MareNostrum 5)
 - **Image evaluation** via lmms-eval (VQAv2, MMBench, MMMU, ChartQA, DocVQA, TextVQA, OCRBench, OCRBench v2, MathVista, MathVision, MMStar, AI2D, RealWorldQA, MME, MME-RealWorld, SEED-Bench)
 - **Video evaluation** via lmms-eval (VideoMMMU, EgoSchema, VideoMME, ActivityNet-QA, LongVideoBench)
 - **Audio evaluation** via lmms-eval (LibriSpeech, FLEURS, GigaSpeech, TED-LIUM, WenetSpeech, CoVoST2, VocalSound, MuChoMusic)
@@ -67,7 +67,7 @@ oellm-eval schedule \
 ```
 
 This will automatically:
-- Detect your current HPC cluster (Leonardo, LUMI, JURECA, Jupiter, Snellius, or UFAL)
+- Detect your current HPC cluster (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, or MareNostrum 5)
 - Download and cache the specified models
 - Pre-download datasets for known tasks (see warning below)
 - Generate and submit a SLURM job array with appropriate cluster-specific resources and using containers built for this cluster
@@ -84,6 +84,10 @@ Task groups are pre-defined evaluation suites in [`task-groups.yaml`](oellm/reso
 |---|---|---|
 | `open-sci-0.01` | COPA, MMLU, HellaSwag, ARC, etc. | lm-eval |
 | `crows-pairs` | CrowS-Pairs social bias benchmark (English, 0-shot, `pct_stereotype`) | lm-eval |
+| `toxigen` | ToxiGen hate speech detection benchmark (English, 0-shot, accuracy) | lm-eval |
+| `bpb-corpus` | Bits-per-byte on held-out text (WikiText-2, 0-shot, `bits_per_byte`, lower is better). For your own text, see [docs/TASKS.md](docs/TASKS.md#bits-per-byte-on-your-own-text) | lm-eval |
+| `bpb-flores-eu` | Bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages (0-shot, lower is better). Each source article's sentences are scored as one document. `facebook/flores` is gated, so the HF token needs access | lm-eval |
+| `bpb-mc-en` | Bits-per-byte of the gold answer on English multiple-choice tasks (ARC-Easy/Challenge, HellaSwag, OpenBookQA, PIQA, Social IQa, Winogrande; 5-shot, lower is better) | lm-eval |
 | `belebele-eu-5-shot` | Belebele in 23 European languages | lm-eval |
 | `flores-200-eu-to-eng` | EU to English translation | lighteval |
 | `flores-200-eng-to-eu` | English to EU translation | lighteval |
@@ -95,6 +99,8 @@ Task groups are pre-defined evaluation suites in [`task-groups.yaml`](oellm/reso
 | `xcsqa-eu` | X-CSQA commonsense QA (8 EU languages) | lm-eval |
 | `generic-multilingual` | XWinograd, XCOPA, XStoryCloze | lm-eval |
 | `include` | INCLUDE benchmarks (44 languages) | lm-eval |
+| `gpqa-diamond` | GPQA Diamond, generative 0-shot pass@1, in English (gated `Idavidrein/gpqa`, the HF token needs access) and Finnish (`LumiOpen/GPQA-FI`); needs a small `BATCH_SIZE`, see [Long generations](#long-generations-gpqa-diamond) | lighteval |
+| `judgearena`, `elo-en`, `elo-eu`, `elo-multilingual`, `judgearena-*` | LLM-judge benchmarks (Arena-Hard, AlpacaEval, MT-Bench, fluency, ELO), see [LLM Judge benchmarks](#llm-judge-benchmarks-judgearena) | JudgeArena |
 
 Super groups: `oellm-multilingual` (all multilingual benchmarks combined) and
 `multilingual-oellm-eu` (every multilingual benchmark restricted to the 36
@@ -125,6 +131,11 @@ task group reaches them any more.
 | `image-ai2d` | AI2D (diagram QA) | lmms-eval |
 | `image-realworldqa` | RealWorldQA | lmms-eval |
 | `image-seedbench` | SEED-Bench (image split) | lmms-eval |
+| `image-gqa` | GQA (testdev balanced; the dataset repo is 30 GB) | lmms-eval |
+| `image-scienceqa` | ScienceQA (questions with an image) | lmms-eval |
+| `image-mmmu-pro` | MMMU-Pro (standard, 10 options) | lmms-eval |
+| `image-infovqa` | InfographicVQA (validation) | lmms-eval |
+| `image-pope` | POPE (object hallucination, F1) | lmms-eval |
 
 ### Video
 
@@ -137,7 +148,7 @@ task group reaches them any more.
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 
-The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model name. Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
+The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Qwen3-VL and newer Qwen models need a venv of their own, see [docs/VENV.md](docs/VENV.md#newer-qwen-models). Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
 
 ### Audio
 
@@ -281,6 +292,8 @@ lmms-eval tasks (image, video, audio) target MPS automatically on macOS; set
 `LMMS_MODEL_ARGS` (for example `device=cpu,device_map=cpu`) to override the
 device arguments on any host. See [docs/VENV.md](docs/VENV.md).
 
+lm-eval-harness runs always pass `--write_out`, so the job log includes the prompt and gold target for the first sample of each task. To also save every sample, pass `--log-samples`. That writes `samples_*.jsonl` for lm-eval-harness and passes `--save-details` to lighteval. It is off by default because those files are large. evalchemy does not get the flag, because its benchmarks crash on it. Most of them (not HumanEval or LiveCodeBench) keep every question and model output in their results file anyway. lmms-eval does not get it either.
+
 **Air-gapped cluster nodes (no internet):** batch jobs set `HF_HUB_OFFLINE=1` and get `HF_HOME` from your cluster env. With `--local`, the CLI defaults `HF_HOME` to `~/.cache/huggingface` if unset and would otherwise allow Hub access—so on a compute node without network, export your real cache and offline flag before running, for example:
 
 ```bash
@@ -332,6 +345,43 @@ oellm-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
 
 Use exact env var names: `PARTITION`, `ACCOUNT`, `GPUS_PER_NODE`, `SLURM_MEM`. `TIME` (HH:MM:SS) overrides the time limit.
 
+## LLM Judge benchmarks (JudgeArena)
+
+LLM judge benchmarks are available through JudgeArena. Packaged tasks are
+registered in `task-groups.yaml`, so they use the JudgeArena runner
+automatically:
+
+```bash
+oellm-eval schedule \
+  --models /path/to/model \
+  --tasks arena-hard-v2.0 \
+  --n-shot 0 \
+  --judgearena-kwargs '{"judge.model":"OpenRouter/google/gemma-4-31b-it"}'
+```
+
+Use `--task-groups elo-en`, `elo-eu`, or `elo-multilingual` to schedule the
+language-specific ELO tasks. The standalone `-ja` task variants are not
+registered.
+
+Pass JudgeArena runtime settings such as the judge model through
+`--judgearena-kwargs`. Use `--limit` to set the number of instructions. Local
+task files, prompt overrides, and `meta-eval-*` tasks are not supported.
+
+The selected venv or container must include the `judgearena` command (of the
+cluster images, Leonardo, LUMI and CI include it). Use
+`--download-only` to download each selected task into the shared
+`JUDGEARENA_DATA` and `HF_HOME` directories before an offline cluster run:
+
+```bash
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups judgearena \
+  --download-only
+```
+
+`oellm-eval collect` reads `run-metadata.v1.json` and adds its numeric metrics to
+the result CSV. It leaves JudgeArena's reports and annotations unchanged.
+
 ## Lighteval Batch Size
 
 For lighteval runs, generated jobs default to `batch_size=1` for local runs and
@@ -356,18 +406,46 @@ MODEL_ARGS='batch_size=8' oellm-eval schedule \
   --models "model-name" --task-groups "belebele-eu-cf" --venv-path /path/to/.venv
 ```
 
-**Per-sample outputs.** Every engine saves each sample's prompt and model
-output next to its results by default (`--log_samples` for lm_eval /
-lmms-eval / evalchemy, `--save-details` for lighteval), so a surprising score
-can be traced to actual answers without rerunning. lm_eval writes
-`samples_<task>_<timestamp>.jsonl` beside the result JSON; lmms-eval writes
-`<timestamp>_samples_<task>.jsonl` inside its `<id>.json/<model>/` directory.
-Large 5-shot tasks (e.g. mmlu) produce ~100 MB; turn it off with
-`LOG_SAMPLES=0 oellm-eval schedule ...`.
+### Long generations (`gpqa-diamond`)
+
+These tasks generate up to 32768 tokens per sample, and `lighteval accelerate`
+keeps a float32 score vector the size of the vocabulary for every generated
+token of every sequence in the batch. At 32k tokens that is ~20 GB per
+sequence for a 150k-token vocabulary (Qwen, Llama 3), plus ~5 GB of KV cache
+for a 7-8B model, on top of the weights. Reasoning models write that much: with
+Qwen3-8B, `batch_size=8` ran out of memory on a 256 GB MI325X, so the default
+`batch_size=32` does not fit either. Schedule the group on its own with a batch
+size that fits, for example:
+
+```bash
+# 64 GB GPU (one LUMI MI250X GCD): Qwen2.5-7B-Instruct completed both languages
+BATCH_SIZE=1 oellm-eval schedule --models "model-name" --task-groups "gpqa-diamond"
+# 256 GB GPU (MI325X): Qwen3-8B completed 40 Finnish questions
+BATCH_SIZE=4 oellm-eval schedule --models "model-name" --task-groups "gpqa-diamond"
+```
+
+Expect hours per language: a batch runs until its longest sample stops, so one
+long answer holds up the whole batch. With `BATCH_SIZE=1` on one MI250X GCD,
+Qwen2.5-7B-Instruct took 1.5 h for English and 2.8 h for Finnish.
 
 ## lm-eval Tasks per Call
 
 Within one array job, lm-eval tasks that share a model and shot count are run by a single `lm_eval` call, so the model is loaded once instead of once per task. A call holds at most 8 tasks; if one of them fails, the whole call fails and all its tasks are reported as failed (`collect --check` lists them). Change the cap with `--tasks-per-job` (or `tasks_per_job:` in a `--config` file); `--tasks-per-job 1` runs one call per task. Other suites always run one task per call.
+
+## Thinking Mode and Chat Template Settings
+
+`--chat-template-args` passes settings to the model's chat template, under the model's own names, and turns the chat template on. It works for lm-eval tasks only. `--gen-kwargs` passes generation settings to lm-eval and lmms-eval.
+
+```bash
+oellm-eval schedule --models "Qwen/Qwen3-8B" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "enable_thinking=true" \
+  --gen-kwargs '{"until": ["<|im_end|>"], "max_gen_toks": 8192}'
+oellm-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
+  --chat-template-args "reasoning_effort=high" \
+  --gen-kwargs '{"until": ["<|return|>"], "max_gen_toks": 8192}'
+```
+
+The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at its `<|message|>` token. Thinking needs a much larger output limit than most task defaults, and a task's stop sequences (often a blank line) also stop generation inside the reasoning, so set `until` and `max_gen_toks` with `--gen-kwargs`. Without them the reasoning is usually cut off before the answer and then scored as the answer, so `schedule` warns when thinking is on and `max_gen_toks` isn't set. With thinking on, lm-eval stops with an error on multiple-choice tasks, so schedule those without it. lmms-eval reads `--gen-kwargs` only as key=value pairs, such as `max_new_tokens=64`. lmms-eval, lighteval and the other suites refuse `--chat-template-args`. lmms-eval runs Qwen3-VL and Qwen3.5-family models (Qwen3.5, Qwen3.6, Qwen3.8) without thinking, because its tasks allow only short answers and with thinking on most answers would be cut off mid-thought. To turn thinking on there, set `LMMS_MODEL_ARGS=enable_thinking=True` and raise `max_new_tokens` with `--gen-kwargs`. Qwen3-VL Thinking models always think, so they need the same two settings. Collect records the settings for each result, and the dashboard shows each setting as its own variant of the model.
 
 ## Quantized Evaluation & Per-Row Timeouts
 
@@ -439,6 +517,8 @@ oellm-eval collect /path/to/eval-output-dir --check --output-csv results.csv
 
 Three output files are written next to your `--output-csv` path: the CSV (raw metric per row), a versioned JSON envelope, and a Markdown table with metrics normalized to a 0–100 scale.
 
+Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any).
+
 All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. The merged jobs list is then compared against all `.json` result files found recursively.
 
 The `--check` flag outputs a `results_missing.csv` that can be used to re-schedule failed jobs:
@@ -449,7 +529,7 @@ oellm-eval schedule --eval-csv-path results_missing.csv
 
 ## CSV-Based Scheduling
 
-For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, or a contrib suite name):
+For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, `judgearena`, or a contrib suite name). For `lmms_eval` rows you can name the lmms-eval class after a colon, such as `lmms_eval:qwen3_vl`; without one it is detected from the model:
 
 ```bash
 oellm-eval schedule --eval-csv-path custom_evals.csv
@@ -511,7 +591,7 @@ Later, we will add recommendation for a project-wide setting to share tools and 
 
 ## Supported Clusters
 
-Leonardo, LUMI, JURECA, Jupiter, Snellius, and UFAL — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
+Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
 
 ## Environment Diagnostics
 
@@ -531,6 +611,7 @@ oellm-eval doctor --venv-path /path/to/.venv --task-groups "image-vqa,open-sci-0
 
 ```bash
 oellm-eval schedule --help
+oellm-eval --version   # version, install commit and harness versions, for bug reports
 ```
 
 ## Development

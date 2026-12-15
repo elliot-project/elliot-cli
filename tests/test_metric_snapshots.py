@@ -123,6 +123,22 @@ SNAPSHOTS: dict[str, dict] = {
     "seedbench": {
         "seedbench/seed_image,none": 0.612,
     },
+    "gqa": {
+        "gqa/exact_match,none": 0.618,
+    },
+    "scienceqa_img": {
+        "scienceqa_img/exact_match,none": 0.705,
+    },
+    "mmmu_pro_standard": {
+        "mmmu_pro_standard/mmmu_acc,none": 0.283,
+    },
+    "infovqa_val": {
+        "infovqa_val/anls,none": 0.521,
+    },
+    "pope": {
+        "pope/pope_accuracy,none": 0.861,
+        "pope/pope_f1_score,none": 0.853,
+    },
     # ── Per-task scale overrides (TASK_METRIC_SCALE_OVERRIDES) ──
     # lm-eval squadv2 wraps the official squad_v2 metric → 0–100 percentages.
     "squadv2": {

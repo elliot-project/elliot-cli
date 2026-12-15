@@ -186,6 +186,130 @@ def _cluster_setting_names() -> set[str]:
     }
 
 
+def _download_judgearena_tasks(
+    tasks: list[str], *, venv_path: str | None, data_dir: Path
+) -> None:
+    """Download JudgeArena-owned inputs through the selected runtime."""
+    if not tasks:
+        return
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["JUDGEARENA_DATA"] = str(data_dir)
+    if hf_home := env.get("HF_HOME"):
+        env["HF_DATASETS_CACHE"] = str(Path(hf_home) / "datasets")
+    command = ["judgearena", "tasks", "download", *sorted(set(tasks))]
+
+    if venv_path:
+        executable = Path(venv_path) / "bin" / "judgearena"
+        if not executable.exists():
+            raise RuntimeError(
+                f"JudgeArena is not installed in the selected environment: {executable}"
+            )
+        command[0] = str(executable)
+    else:
+        eval_base = Path(os.environ["EVAL_BASE_DIR"])
+        hf_home = Path(os.environ["HF_HOME"])
+        image = eval_base / os.environ["EVAL_CONTAINER_IMAGE"]
+        binds = [eval_base, hf_home, data_dir]
+        command = [
+            "singularity",
+            "exec",
+            *shlex.split(os.environ.get("SINGULARITY_ARGS", "")),
+            "--bind",
+            ",".join(f"{path}:{path}" for path in binds),
+            str(image),
+            "env",
+            f"JUDGEARENA_DATA={data_dir}",
+            f"HF_HOME={hf_home}",
+            f"HF_DATASETS_CACHE={hf_home / 'datasets'}",
+            *command,
+        ]
+
+    subprocess.run(command, check=True, env=env)
+
+
+# Where the reasoning text ends, so lm-eval cuts it off before scoring.
+# Qwen3-style models close it with </think>, an ordinary token. gpt-oss opens
+# its final answer with <|message|>, a special token that decoding drops, so
+# lm-eval needs its token id (200008 in the gpt-oss tokenizer).
+_THINK_END = "</think>"
+_GPT_OSS_THINK_END = 200008
+_LM_EVAL_SUITES = {"lm_eval", "lm-eval", "lm-eval-harness"}
+_LMMS_EVAL_SUITES = {"lmms_eval", "lmms-eval"}
+# Names lm-eval accepts for the output limit in --gen_kwargs.
+_MAX_TOKEN_KEYS = (
+    "max_gen_toks",
+    "max_new_tokens",
+    "max_tokens",
+    "max_completion_tokens",
+)
+
+
+def _parse_settings(value: str | dict | None, option: str) -> dict | None:
+    """Settings given as a JSON object or key=value pairs; None when empty.
+
+    Values are read as JSON where they can be (false, 8192, 0.6) and kept as
+    text otherwise (high); True and False are accepted as Python writes them.
+    """
+    if isinstance(value, dict):
+        return dict(value) or None
+    text = (value or "").strip()
+    if not text:
+        return None
+    if text.startswith("{"):
+        try:
+            settings = json.loads(text)
+        except ValueError as e:
+            raise ValueError(f"{option}: not a valid JSON object ({e})") from None
+        if not isinstance(settings, dict):
+            raise ValueError(f"{option}: expected a JSON object")
+        return settings or None
+    settings = {}
+    for part in text.split(","):
+        key, sep, raw = (s.strip() for s in part.partition("="))
+        if not sep or not key:
+            raise ValueError(f"{option}: expected key=value pairs, got {part.strip()!r}")
+        if raw.lower() in ("true", "false"):
+            settings[key] = raw.lower() == "true"
+            continue
+        try:
+            settings[key] = json.loads(raw)
+        except ValueError:
+            settings[key] = raw
+    return settings
+
+
+def _bash_double_quoted(text: str) -> str:
+    """*text* as one double-quoted bash word, taken literally."""
+    for ch in ("\\", '"', "`", "$"):
+        text = text.replace(ch, "\\" + ch)
+    return f'"{text}"'
+
+
+def _lm_eval_chat_model_args(
+    trust_remote_code: bool,
+    quantization: str,
+    settings: dict,
+    think_end_token: str | int | None,
+) -> str:
+    """lm-eval --model_args as JSON, the only form that carries chat_template_args."""
+    args: dict = {"pretrained": "$model_path", "trust_remote_code": trust_remote_code}
+    if quantization:
+        args[f"load_in_{quantization}"] = True
+    # enable_thinking goes on its own: lm-eval checks think_end_token against
+    # it, and its vLLM backend drops it from chat_template_args.
+    chat = {k: v for k, v in settings.items() if k != "enable_thinking"}
+    if chat:
+        args["chat_template_args"] = chat
+    if "enable_thinking" in settings:
+        args["enable_thinking"] = settings["enable_thinking"]
+    if think_end_token is not None:
+        args["think_end_token"] = think_end_token
+    # "$model_path" stays a bash variable, expanded per CSV row.
+    return _bash_double_quoted(json.dumps(args)).replace("\\$model_path", "$model_path")
+
+
 @capture_third_party_output_from_kwarg("verbose")
 def schedule_evals(
     models: str | None = None,
@@ -194,9 +318,11 @@ def schedule_evals(
     n_shot: int | list[int] | None = None,
     eval_csv_path: str | None = None,
     *,
+    judgearena_kwargs: dict[str, object] | None = None,
     max_array_len: int = 128,
     tasks_per_job: int = 8,
     limit: int | None = None,
+    log_samples: bool = False,
     verbose: bool = False,
     download_only: bool = False,
     dry_run: bool = False,
@@ -204,12 +330,15 @@ def schedule_evals(
     trust_remote_code: bool = True,
     venv_path: str | None = None,
     lm_eval_include_path: str | None = None,
+    lighteval_custom_tasks: str | None = None,
     local: bool = False,
     slurm_template_var: str | None = None,
     allow_missing_judge: bool = False,
     nodelist: str | None = None,
     load_in_4bit: bool = False,
     load_in_8bit: bool = False,
+    chat_template_args: str | dict | None = None,
+    gen_kwargs: str | None = None,
 ) -> None:
     """
     Schedule evaluation jobs for a given set of models, tasks, and number of shots.
@@ -225,14 +354,24 @@ def schedule_evals(
               all models in subdirectories will be automatically discovered
             - For each model directory, if it has an `hf/iter_XXXXX` structure, all checkpoints will be expanded
             - This allows passing a single directory containing multiple models to evaluate them all
-        tasks: A string of comma-separated task names (lm_eval) or paths.
-            Requires `n_shot` to be provided. Tasks here are assumed to be lm_eval unless otherwise handled via CSV.
+        tasks: A string of comma-separated task names or paths. The suite is
+            taken from `task-groups.yaml`; unregistered tasks default to lm_eval.
+            Requires `n_shot` to be provided.
         task_groups: A string of comma-separated task group names defined in `task-groups.yaml`.
             Each group expands into concrete (task, n_shots, suite) entries and sets its own shots;
             `n_shot` applies to `tasks` only. Given together, `tasks` and `task_groups` are both scheduled.
         n_shot: An integer or list of integers specifying the number of shots applied to `tasks`.
         eval_csv_path: A path to a CSV file containing evaluation data.
             Warning: exclusive argument. Cannot specify `models`, `tasks`, `task_groups`, or `n_shot` when `eval_csv_path` is provided.
+        judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object.
+            Use names such as `judge.model`. oellm-eval controls the task,
+            candidate model, result folder, and optional sample limit.
+        chat_template_args: Settings passed to the model's chat template
+            (key=value pairs or a JSON object), e.g. "enable_thinking=false".
+            Turns the chat template on; lm-eval tasks only.
+        gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6". lmms-eval
+            reads key=value pairs only.
         max_array_len: The maximum number of jobs to schedule to run concurrently.
             Warning: this is not the number of jobs in the array job. This is determined by the environment variable `QUEUE_LIMIT`.
         tasks_per_job: The maximum number of lm-eval-harness tasks evaluated by a single
@@ -241,7 +380,16 @@ def schedule_evals(
             call if one task raises, so this caps how many tasks a single failure takes
             down; 1 restores one call per task.
         limit: If set, limit the number of samples per task (useful for quick testing).
-            Passes --limit to lm_eval and --max_samples to lighteval.
+            Passes --limit to lm_eval, --max_samples to lighteval, and
+            --generation.n_instructions to JudgeArena. evalchemy's own benchmarks
+            ignore the value: they get --debug, which runs a fixed subset (the first
+            2 questions, 10 for LiveCodeBench).
+        log_samples: If True, save every sample (prompt, model output, and
+            per-sample metrics) instead of only the aggregated scores. Passes
+            --log_samples to lm-eval-harness and --save-details to lighteval,
+            but nothing to evalchemy, whose benchmarks crash on it, or to
+            lmms-eval. Off by default. lm-eval-harness always gets --write_out,
+            which logs each task's first sample either way.
         download_only: If True, only download the datasets and models and exit.
         dry_run: If True, generate the SLURM script but don't submit it to the scheduler.
         skip_checks: If True, skip container image, model validation, and dataset pre-download checks for faster execution.
@@ -255,6 +403,9 @@ def schedule_evals(
         lm_eval_include_path: Path to a directory containing custom lm_eval task YAML definitions.
             Passed as --include_path to lm_eval. Defaults to the bundled custom_lm_eval_tasks
             directory shipped with the package.
+        lighteval_custom_tasks: Path to a Python file of custom lighteval task definitions.
+            Passed as --custom-tasks to lighteval. Defaults to the bundled
+            custom_lighteval_tasks/reasoning/reasoning.py (multilingual GPQA Diamond).
         local: If True, run evaluations directly on the local machine using bash instead of
             submitting to SLURM. Requires --venv-path.
         slurm_template_var: JSON object of template variable overrides. Use exact env var names
@@ -419,7 +570,12 @@ def schedule_evals(
     # insertion-order-dependent for multi-filter engine outputs.
     _tm = _load_task_metrics()
     _unmapped_tasks = sorted(
-        {str(j.task_path) for j in expanded_eval_jobs if str(j.task_path) not in _tm}
+        {
+            str(j.task_path)
+            for j in expanded_eval_jobs
+            # collect keeps every metric JudgeArena reports, so it needs none.
+            if str(j.task_path) not in _tm and str(j.eval_suite) != "judgearena"
+        }
     )
     if _unmapped_tasks:
         _shown = ", ".join(_unmapped_tasks[:10])
@@ -508,6 +664,73 @@ def schedule_evals(
         evalchemy_model_args = _adapter.to_evalchemy_args()
     lighteval_trc = "trust_remote_code=True," if trust_remote_code else ""
 
+    # Chat template settings (thinking mode) and generation settings. lm-eval
+    # takes chat template settings as JSON model args with --apply_chat_template.
+    # The other suites can't take them here: lighteval at the pinned commit has
+    # no such option, and most lmms-eval classes refuse arguments they don't
+    # know, while these settings would reach every row of the run. The job
+    # script runs lmms-eval's Qwen3 classes without thinking unless
+    # LMMS_MODEL_ARGS sets enable_thinking. lmms-eval does take --gen-kwargs,
+    # as key=value pairs only. Runs these options can't reach are refused.
+    chat_settings = _parse_settings(chat_template_args, "--chat-template-args")
+    gen_settings = (gen_kwargs or "").strip()
+    lm_eval_model_args_gpt_oss = lm_eval_model_args
+    lm_eval_extra_flags = lmms_eval_extra_flags = ""
+    if chat_settings or gen_settings:
+        _suites = {
+            str(j.eval_suite).split(":", 1)[0].strip().lower() for j in expanded_eval_jobs
+        }
+        if chat_settings and _suites - _LM_EVAL_SUITES:
+            raise ValueError(
+                "--chat-template-args works for lm-eval tasks only; this run also "
+                f"has {', '.join(sorted(_suites - _LM_EVAL_SUITES))} tasks. "
+                "Schedule those separately."
+            )
+        _other = sorted(_suites - _LM_EVAL_SUITES - _LMMS_EVAL_SUITES)
+        if gen_settings and _other:
+            raise ValueError(
+                "--gen-kwargs works for lm-eval and lmms-eval tasks only; this run "
+                f"also has {', '.join(_other)} tasks. Schedule those separately."
+            )
+        if gen_settings.startswith("{") and _suites & _LMMS_EVAL_SUITES:
+            raise ValueError(
+                "lmms-eval reads --gen-kwargs only as key=value pairs, e.g. "
+                '"max_new_tokens=64,temperature=0"; this run has lmms-eval tasks.'
+            )
+    if chat_settings:
+        thinking = chat_settings.get("enable_thinking")
+        if thinking is not None and not isinstance(thinking, bool):
+            raise ValueError(
+                "--chat-template-args: enable_thinking must be true or false"
+            )
+        lm_eval_model_args = _lm_eval_chat_model_args(
+            trust_remote_code,
+            quantization,
+            chat_settings,
+            _THINK_END if thinking else None,
+        )
+        lm_eval_model_args_gpt_oss = _lm_eval_chat_model_args(
+            trust_remote_code, quantization, chat_settings, _GPT_OSS_THINK_END
+        )
+        lm_eval_extra_flags = "--apply_chat_template"
+        # A thinking model needs room to finish its reasoning. With the task's
+        # own output limit (256 tokens unless the task sets one) the reasoning
+        # is usually cut off before the answer and then scored as the answer.
+        _reasoning = bool(thinking) or any(
+            "gpt-oss" in str(j.model_path).lower() for j in expanded_eval_jobs
+        )
+        if _reasoning and not any(k in gen_settings for k in _MAX_TOKEN_KEYS):
+            logging.warning(
+                "Thinking is on, but --gen-kwargs sets no max_gen_toks. Tasks then "
+                "use their own output limit (256 tokens unless the task sets one), "
+                "which usually cuts the reasoning off before the answer, and the "
+                "reasoning is scored as the answer. Set max_gen_toks with --gen-kwargs."
+            )
+    if gen_settings:
+        _gen_flag = f"--gen_kwargs {_bash_double_quoted(gen_settings)}"
+        lm_eval_extra_flags = f"{lm_eval_extra_flags} {_gen_flag}".strip()
+        lmms_eval_extra_flags = _gen_flag
+
     if not skip_checks:
         # Verify the runtime can actually execute the scheduled suites before
         # any network work: missing engines otherwise fail row-by-row on the
@@ -564,6 +787,52 @@ def schedule_evals(
                 f"args like 'model,revision=...' are not supported."
             )
 
+    if limit and df["eval_suite"].eq("evalchemy").any():
+        logging.warning(
+            "evalchemy benchmarks ignore --limit %s and run their debug subset instead "
+            "(the first 2 questions, 10 for LiveCodeBench).",
+            limit,
+        )
+    judgearena_rows = df["eval_suite"].eq("judgearena")
+    df.loc[judgearena_rows, "n_shot"] = 0
+
+    judgearena_values = judgearena_kwargs or {}
+    owned_args = {
+        "config_path",
+        "generation.n_instructions",
+        "model.name",
+        "run.result_folder",
+        "task",
+        "task_file",
+    }
+    conflicts = owned_args.intersection(judgearena_values)
+    if conflicts:
+        raise ValueError(
+            "oellm-eval controls these JudgeArena arguments: "
+            + ", ".join(sorted(conflicts))
+        )
+
+    if not skip_checks and judgearena_rows.any():
+        local_models = set()
+        for key in ("judge.model", "model.baseline"):
+            model = judgearena_values.get(key)
+            if isinstance(model, str) and model.startswith("VLLM/"):
+                local_models.add(model.removeprefix("VLLM/"))
+        if local_models:
+            _process_model_paths(local_models)
+
+    judgearena_cli_args: list[str] = []
+    for key, value in judgearena_values.items():
+        serialized = value if isinstance(value, str) else json.dumps(value)
+        judgearena_cli_args.extend([f"--{key}", serialized])
+    judgearena_args = shlex.join(judgearena_cli_args).replace("$", "$$")
+
+    eval_base_dir = Path(os.environ.get("EVAL_BASE_DIR", os.environ["EVAL_OUTPUT_DIR"]))
+    judgearena_data_path = Path(
+        os.environ.get("JUDGEARENA_DATA", eval_base_dir / "judgearena-data")
+    )
+    judgearena_data = shlex.quote(str(judgearena_data_path)).replace("$", "$$")
+
     # Ensure that all datasets required by the tasks are cached locally to avoid
     # network access on compute nodes.
     if not skip_checks:
@@ -617,6 +886,12 @@ def schedule_evals(
             _pre_download_hf_model_repos(hf_model_repos)
         if hf_dataset_files:
             _pre_download_hf_dataset_files(hf_dataset_files)
+        if judgearena_rows.any():
+            _download_judgearena_tasks(
+                df.loc[judgearena_rows, "task_path"].unique().tolist(),
+                venv_path=venv_path,
+                data_dir=judgearena_data_path,
+            )
     else:
         logging.info("Skipping dataset pre-download (--skip-checks enabled)")
 
@@ -748,6 +1023,18 @@ def schedule_evals(
 
     slurm_mem = _resolve_slurm_mem()
     additional_model_args = _resolve_additional_model_args(local)
+    lighteval_custom_tasks_path = str(
+        Path(
+            lighteval_custom_tasks
+            or os.environ.get("LIGHTEVAL_CUSTOM_TASKS")
+            or str(
+                files("oellm.resources")
+                / "custom_lighteval_tasks"
+                / "reasoning"
+                / "reasoning.py"
+            )
+        ).resolve()
+    )
 
     logging.info("Evaluation planning:")
     logging.info(f"   Total evaluations: {total_evals}")
@@ -777,13 +1064,16 @@ def schedule_evals(
         "time_limit": time_limit,
         "slurm_mem": slurm_mem,
         "lighteval_model_args": additional_model_args,
+        "lighteval_custom_tasks": lighteval_custom_tasks_path,
         "max_num_frames": os.environ.get("MAX_NUM_FRAMES"),
         "lmms_model_args": os.environ.get("LMMS_MODEL_ARGS"),
         "limit": limit,
         "venv_path": venv_path,
         "hf_hub_offline": _resolve_hf_hub_offline(local),
-        "log_samples": bool(_resolve_log_samples()),
+        "log_samples": bool(log_samples),
         "quantization": quantization or None,
+        "chat_template_args": chat_settings,
+        "gen_kwargs": gen_settings or None,
         "row_timeout": os.environ.get("ROW_TIMEOUT"),
         "tasks_per_job": max(1, tasks_per_job),
         "trust_remote_code": trust_remote_code,
@@ -813,6 +1103,7 @@ def schedule_evals(
         time_limit=time_limit,  # Dynamic time limit
         slurm_mem=slurm_mem,
         limit=limit if limit else "",  # Sample limit for quick testing
+        log_samples="true" if log_samples else "",
         venv_path=venv_path or "",
         lm_eval_include_path=str(
             Path(
@@ -821,17 +1112,22 @@ def schedule_evals(
                 or str(files("oellm.resources") / "custom_lm_eval_tasks")
             ).resolve()
         ),
+        lighteval_custom_tasks=lighteval_custom_tasks_path,
         hf_hub_offline=_resolve_hf_hub_offline(local),
         additional_model_args=additional_model_args,
         evalchemy_dir=os.environ.get("EVALCHEMY_DIR", "/opt/evalchemy"),
+        judgearena_args=judgearena_args,
+        judgearena_data=judgearena_data,
         quantization=quantization,
         lm_eval_model_args=lm_eval_model_args,
         lmms_eval_model_args=lmms_eval_model_args,
+        lm_eval_model_args_gpt_oss=lm_eval_model_args_gpt_oss,
+        lm_eval_extra_flags=lm_eval_extra_flags,
+        lmms_eval_extra_flags=lmms_eval_extra_flags,
         evalchemy_model_args=evalchemy_model_args,
         lighteval_trc=lighteval_trc,
         lm_eval_trc="1" if trust_remote_code else "",
         lm_eval_batch_size=_resolve_lm_eval_batch_size(local),
-        log_samples=_resolve_log_samples(),
         vllm_multinode="1" if vllm_multinode else "",
     )
 
@@ -842,6 +1138,14 @@ def schedule_evals(
     # them).
     if not os.environ.get("ACCOUNT"):
         sbatch_script = sbatch_script.replace("#SBATCH --account=$ACCOUNT\n", "")
+    if not os.environ.get("QOS"):
+        sbatch_script = sbatch_script.replace("#SBATCH --qos=$QOS\n", "")
+    if not os.environ.get("CPUS_PER_TASK"):
+        sbatch_script = sbatch_script.replace(
+            "#SBATCH --cpus-per-task=$CPUS_PER_TASK\n", ""
+        )
+    if slurm_mem.lower() == "none":
+        sbatch_script = sbatch_script.replace(f"#SBATCH --mem={slurm_mem}\n", "")
     if not os.environ.get("NODES"):
         sbatch_script = sbatch_script.replace("#SBATCH --nodes=$NODES\n", "")
         sbatch_script = sbatch_script.replace("#SBATCH --ntasks-per-node=1\n", "")

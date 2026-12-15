@@ -6,6 +6,7 @@ import json
 import logging
 import shlex
 import subprocess
+from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -46,6 +47,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "mme_realworld_score": 1.0,
     "average": 1.0,  # MMStar headline = mean of per-category accuracies
     "seed_image": 1.0,  # SEED-Bench image submetric
+    "pope_f1_score": 1.0,
+    "gpqa_pass@k:k=1": 1.0,  # gpqa-diamond (custom lighteval task)
     # ── 0–100 scale (no scaling needed) ──
     "gpt_eval_score": 100.0,
     "llm_as_judge_eval": 100.0,
@@ -75,6 +78,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "gIoU": 1.0,
     "meteor": 1.0,
     "string_match": 1.0,
+    "equiv_pass@1": 1.0,
+    "syntax_pass@1": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
@@ -94,6 +99,26 @@ TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("air_bench_chat_music", "gpt_eval"): 10.0,
     ("air_bench_chat_speech", "gpt_eval"): 10.0,
     ("air_bench_chat_mixed", "gpt_eval"): 10.0,
+    # lmms-eval 45c766f: these speech-recognition tasks report the error rate
+    # as a percentage already. Their aggregation returns the corpus WER times
+    # 100, and WenetSpeech's per-sample MER is a percentage too. voxpopuli_en
+    # and ami_test average a 0–1 rate per sample and keep the default, and so
+    # do the AudioBench tasks.
+    ("librispeech_dev_clean", "wer"): 100.0,
+    ("librispeech_dev_other", "wer"): 100.0,
+    ("librispeech_test_clean", "wer"): 100.0,
+    ("librispeech_test_other", "wer"): 100.0,
+    ("fleurs_en", "wer"): 100.0,
+    ("fleurs_cmn_hans_cn", "wer"): 100.0,
+    ("fleurs_yue_hant_hk", "wer"): 100.0,
+    ("gigaspeech_test", "wer"): 100.0,
+    ("tedlium_dev_test", "wer"): 100.0,
+    ("common_voice_15_en", "wer"): 100.0,
+    ("common_voice_15_fr", "wer"): 100.0,
+    ("common_voice_15_zh-CN", "wer"): 100.0,
+    ("people_speech_val", "wer"): 100.0,
+    ("wenet_speech_test_meeting", "mer"): 100.0,
+    ("wenet_speech_test_net", "mer"): 100.0,
 }
 
 # Counters in engine output, never scores.
@@ -199,6 +224,21 @@ def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
         seen.add(key)
         pairs.append((key, float(value)))
     return pairs
+
+
+def _flatten_numeric_metrics(value: object, prefix: str = "") -> list[tuple[str, float]]:
+    """Flatten numeric dictionary leaves while leaving large arrays untouched."""
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, (int, float)):
+        return [(prefix, float(value))] if prefix else []
+    if not isinstance(value, dict):
+        return []
+    metrics: list[tuple[str, float]] = []
+    for key, child in value.items():
+        name = f"{prefix}.{key}" if prefix else str(key)
+        metrics.extend(_flatten_numeric_metrics(child, name))
+    return metrics
 
 
 def _split_task_and_nshot(name: str) -> tuple[str, int | None]:
@@ -382,6 +422,150 @@ def _quantization(data: dict) -> str | None:
     return None
 
 
+# Stop sequences belong to the task's prompt format, not to the sampling settings.
+_STOP_SEQUENCE_KEYS = frozenset(
+    {"until", "stop", "stop_sequence", "stop_sequences", "stop_tokens"}
+)
+
+
+def _clean_generation(settings: object) -> dict | None:
+    """Sampling settings without stop sequences and unset values; None if nothing is left."""
+    if not isinstance(settings, dict):
+        return None
+    kept = {
+        key: value
+        for key, value in settings.items()
+        if key not in _STOP_SEQUENCE_KEYS and value is not None
+    }
+    return kept or None
+
+
+def _task_generation(data: dict, task: str) -> dict | None:
+    """Sampling settings the engine recorded for *task*.
+
+    An empty dict when the engine marks the task as not generating text
+    (multiple choice, log-likelihood); None when nothing was recorded.
+    """
+    configs = data.get("configs")
+    config = configs.get(task) if isinstance(configs, dict) else None
+    if isinstance(config, dict):  # lm-eval, lmms-eval
+        if config.get("output_type") not in (None, "generate_until"):
+            return {}
+        return _clean_generation(config.get("generation_kwargs"))
+    tasks = data.get("config_tasks")
+    config = tasks.get(task) if isinstance(tasks, dict) else None
+    if isinstance(config, dict):  # lighteval
+        categories = [
+            str(metric.get("category", ""))
+            for metric in config.get("metrics") or []
+            if isinstance(metric, dict)
+        ]
+        if not categories:
+            return None
+        if not any("GENERATIVE" in category for category in categories):
+            return {}
+        general = data.get("config_general")
+        model_config = general.get("model_config") if isinstance(general, dict) else None
+        parameters = (
+            model_config.get("generation_parameters")
+            if isinstance(model_config, dict)
+            else None
+        )
+        settings = dict(parameters) if isinstance(parameters, dict) else {}
+        settings["generation_size"] = config.get("generation_size")
+        return _clean_generation(settings)
+    return None
+
+
+def _subtasks_generation(data: dict, group: str, group_subtasks: dict) -> dict | None:
+    """Sampling settings of *group*: the ones its generating subtasks share.
+
+    An empty dict when no subtask generates text; None when the generating
+    subtasks differ or nothing was recorded.
+    """
+    leaves: list[dict | None] = []
+    pending = list(group_subtasks.get(group, []))
+    seen: set[str] = set()
+    while pending:
+        task = pending.pop()
+        if task in seen:
+            continue
+        seen.add(task)
+        if task in group_subtasks:
+            pending.extend(group_subtasks[task])
+            continue
+        leaves.append(_task_generation(data, task))
+    found = {json.dumps(s, sort_keys=True): s for s in leaves if s}
+    if len(found) == 1:
+        return next(iter(found.values()))
+    if not found and leaves and all(s == {} for s in leaves):
+        return {}
+    return None
+
+
+def _model_arg(value: object) -> object:
+    """A model argument as the engine passed it: "True" and "false" become booleans."""
+    if isinstance(value, str) and value.lower() in ("true", "false"):
+        return value.lower() == "true"
+    return value
+
+
+def _chat_template_args(data: dict) -> dict | None:
+    """Settings passed to the model's chat template, as the engine recorded them.
+
+    lm-eval records its model arguments as a dict; chat_template_args and
+    enable_thinking only count when it applied the chat template (top-level
+    chat_template). lmms-eval records a "key=value,..." string and applies the
+    chat template itself; its Qwen3-VL models take enable_thinking. None when
+    nothing was passed.
+    """
+    config = data.get("config")
+    model_args = config.get("model_args") if isinstance(config, dict) else None
+    if isinstance(model_args, dict):
+        if not data.get("chat_template"):
+            return None
+        passed = model_args.get("chat_template_args")
+        settings = dict(passed) if isinstance(passed, dict) else {}
+    elif isinstance(model_args, str):
+        model_args = dict(
+            part.split("=", 1) for part in model_args.split(",") if "=" in part
+        )
+        settings = {}
+    else:
+        return None
+    if model_args.get("enable_thinking") is not None:
+        settings["enable_thinking"] = _model_arg(model_args["enable_thinking"])
+    return settings or None
+
+
+def _setting_value(value: object) -> str:
+    """A setting as the dashboard shows it: 0.0 reads 0, true stays lowercase."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return json.dumps(int(value))
+    return json.dumps(value)
+
+
+def settings_text(generation: dict | None, chat_template_args: dict | None = None) -> str:
+    """Run settings in words: "temperature=0.6", "not used" or "not recorded"."""
+
+    def pairs(settings: dict) -> str:
+        return ", ".join(
+            f"{key}={_setting_value(value)}" for key, value in sorted(settings.items())
+        )
+
+    if generation is None:
+        text = "not recorded"
+    elif not generation:
+        text = "not used"
+    else:
+        text = pairs(generation)
+    if chat_template_args:
+        text += f"; chat template {pairs(chat_template_args)}"
+    return text
+
+
 # lmms-eval's default timezone for "date"; the job script doesn't pass --timezone.
 _LMMS_EVAL_TZ = timezone(timedelta(hours=8))
 
@@ -518,7 +702,13 @@ def collect_results(
             return []
         return [(metric_name if metric_name is not None else "", performance)]
 
-    def _emit(model: str, task: str, n_shot, pairs: list[tuple[str, float]]) -> None:
+    def _emit(
+        model: str,
+        task: str,
+        n_shot,
+        pairs: list[tuple[str, float]],
+        generation: dict | None = None,
+    ) -> None:
         if check and pairs:
             key = (model, task, n_shot)
             completed_jobs[key] = completed_jobs.get(key, False) or (
@@ -538,6 +728,8 @@ def collect_results(
                 "quantization": file_ctx["quantization"],
                 "evaluated_at": file_ctx["evaluated_at"],
                 "run": file_ctx["run_dir"].name if file_ctx["run_dir"] else None,
+                "generation": generation,
+                "chat_template_args": file_ctx["chat_template_args"],
             }
             rows.append(row)
             if file_ctx["run_dir"] is not None:
@@ -574,7 +766,21 @@ def collect_results(
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
             evaluated_at=_evaluated_at(data, json_file),
+            chat_template_args=_chat_template_args(data),
         )
+
+        # JudgeArena writes reports and annotations next to its metadata file;
+        # only the metadata file is a result, and every numeric metric in it
+        # is kept (JudgeArena tasks declare no primary metric).
+        if data.get("schema_version") == "judgearena-run-metadata/v1":
+            run_config = data["run"]
+            _emit(
+                run_config["model"]["name"].removeprefix("VLLM/"),
+                run_config["task"],
+                0,
+                _flatten_numeric_metrics(data["results"].get("metrics", {})),
+            )
+            continue
 
         # First-chance: a contrib suite may claim this file outright via its
         # parse_results() protocol member and own the format end-to-end.
@@ -676,7 +882,13 @@ def collect_results(
                     n_shot = parsed_n
                 _g_pairs = _metric_pairs(group_name, group_results)
                 if _g_pairs:
-                    _emit(model_name, group_name, n_shot, _g_pairs)
+                    _emit(
+                        model_name,
+                        group_name,
+                        n_shot,
+                        _g_pairs,
+                        _subtasks_generation(data, orig_group_name, group_subtasks_map),
+                    )
                 else:
                     # Metric-less aggregate: descend into child groups so
                     # aggregating children are still collected.
@@ -736,6 +948,9 @@ def collect_results(
                 subtasks = group_subtasks_map.get(task_name_clean, [])
                 if not subtasks:
                     continue
+                generation = _subtasks_generation(
+                    data, task_name_clean, group_subtasks_map
+                )
                 if fetch_all_metrics:
                     per_metric: dict[str, list[float]] = {}
                     children_present = 0
@@ -773,9 +988,10 @@ def collect_results(
                     )
             else:
                 pairs = _metric_pairs(task_name_clean, task_results)
+                generation = _task_generation(data, task_name)
 
             if pairs:
-                _emit(model_name, task_name_clean, n_shot, pairs)
+                _emit(model_name, task_name_clean, n_shot, pairs, generation)
             else:
                 # Log missing metrics — for lmms-eval tasks this often means
                 # llm_as_judge_eval is null (no judge LLM configured) or the
@@ -799,9 +1015,10 @@ def collect_results(
         return
 
     if rows:
-        # One row per (model, task, n_shot, metric): a full evaluation beats a
-        # --limit run, then the newest wins. Dedup the list, not a DataFrame,
-        # so None in performance_normalized doesn't become NaN.
+        # One row per (model, task, n_shot, metric, sampling settings): a full
+        # evaluation beats a --limit run, then the newest wins. Runs with
+        # different sampling settings are kept apart. Dedup the list, not a
+        # DataFrame, so None in performance_normalized doesn't become NaN.
         _deduped: dict[tuple, tuple[tuple, dict]] = {}
         for _i, _row in enumerate(rows):
             _key = (
@@ -809,6 +1026,8 @@ def collect_results(
                 _row.get("task"),
                 _row.get("n_shot"),
                 _row.get("metric_name"),
+                json.dumps(_row.get("generation"), sort_keys=True),
+                json.dumps(_row.get("chat_template_args"), sort_keys=True),
             )
             _rank = (_row.get("limit") is None, _row.get("evaluated_at") or "", _i)
             if _key not in _deduped:
@@ -855,6 +1074,15 @@ def collect_results(
             run_provenance.append(_prov)
 
         df = pd.DataFrame(rows)
+        # The CSV holds the sampling settings as JSON text ({} = not used).
+        df["generation"] = [
+            json.dumps(settings, sort_keys=True) if settings is not None else None
+            for settings in df["generation"]
+        ]
+        df["chat_template_args"] = [
+            json.dumps(settings, sort_keys=True) if settings is not None else None
+            for settings in df["chat_template_args"]
+        ]
         df.to_csv(output_csv, index=False)
         logging.info(f"Results saved to {output_csv}")
 
@@ -948,7 +1176,7 @@ def collect_results(
 # Structured output: versioned JSON and Markdown report
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = "1.3"
+SCHEMA_VERSION = "1.4"
 
 
 def _collector_git_commit() -> str | None:
@@ -984,7 +1212,11 @@ def write_results_json(
     extensible `metadata` namespace (future additive fields — e.g. safety /
     compliance metadata — land there without a schema migration). Schema v1.3
     adds per-row `run`, `limit`, `quantization` and `evaluated_at`, and `runs`
-    lists only the runs those rows came from.
+    lists only the runs those rows came from. Schema v1.4 adds per-row
+    `generation`, the sampling settings the engine recorded for the task (an
+    empty object when the task doesn't generate text, null when the engine
+    recorded none), and `chat_template_args`, the settings passed to the
+    model's chat template (null when not recorded).
     """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1003,6 +1235,8 @@ def write_results_json(
                 "quantization": row.get("quantization"),
                 "evaluated_at": row.get("evaluated_at"),
                 "run": row.get("run"),
+                "generation": row.get("generation"),
+                "chat_template_args": row.get("chat_template_args"),
             }
         )
 
@@ -1029,12 +1263,21 @@ def write_results_markdown(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    # Rows that differ only in their settings get a column that tells them apart.
+    keys = Counter(
+        (r.get("model_name"), r.get("task"), r.get("n_shot"), r.get("metric_name"))
+        for r in rows
+    )
+    show_settings = any(n > 1 for n in keys.values())
     lines = [
-        "| Model | Task | N-shot | Metric | Performance (0–100) |",
-        "|-------|------|--------|--------|---------------------|",
+        "| Model | Task | N-shot | Metric | Performance (0–100) |"
+        + (" Sampling settings |" if show_settings else ""),
+        "|-------|------|--------|--------|---------------------|"
+        + ("-------------------|" if show_settings else ""),
     ]
     has_raw_fallback = False
     has_lower_is_better = False
+    has_bits_per_byte = False
     has_limited = False
     for row in rows:
         model = row.get("model_name", "")
@@ -1053,7 +1296,13 @@ def write_results_markdown(
             has_limited = True
         if any(k in metric.lower() for k in ("wer", "mer", "cer")):
             has_lower_is_better = True
-        lines.append(f"| {model} | {task} | {n_shot} | {metric} | {perf_cell} |")
+        if metric.split(",")[0] == "bits_per_byte":
+            has_bits_per_byte = True
+        line = f"| {model} | {task} | {n_shot} | {metric} | {perf_cell} |"
+        if show_settings:
+            settings = settings_text(row.get("generation"), row.get("chat_template_args"))
+            line += f" {settings} |"
+        lines.append(line)
 
     # Only emit footnotes that apply to this report.
     footnotes = []
@@ -1063,6 +1312,8 @@ def write_results_markdown(
         footnotes.append("> `†` = test run with --limit, not a full evaluation.")
     if has_lower_is_better:
         footnotes.append("> WER/MER/CER are lower-is-better.")
+    if has_bits_per_byte:
+        footnotes.append("> bits_per_byte is lower-is-better.")
     if footnotes:
         lines.append("")
         lines.extend(footnotes)

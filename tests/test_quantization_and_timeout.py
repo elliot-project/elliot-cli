@@ -60,13 +60,13 @@ class TestQuantizationScheduling:
             n_shot=0,
             load_in_4bit=True,
         )
-        # lm_eval once, evalchemy twice (hf + vllm branches), lmms_eval five times: the
-        # {lmms_eval_model_args} string is rendered once to extract
-        # tensor_parallel_size for GPU-packing, once for the multinode
-        # torchrun branch, twice for the single-node GPU-packing branch
-        # (venv + container sub-branches), and once for the plain
+        # lm_eval twice (default + gpt-oss branch), evalchemy twice (hf + vllm
+        # branches), lmms_eval five times: {lmms_eval_model_args} is rendered
+        # once to extract tensor_parallel_size for GPU-packing, once for the
+        # multinode torchrun branch, twice for the single-node GPU-packing
+        # branch (venv + container sub-branches), and once for the plain
         # run_python branch.
-        assert sbatch.count(",load_in_4bit=True") == 8
+        assert sbatch.count(",load_in_4bit=True") == 9
         assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 
@@ -218,5 +218,7 @@ class TestAdapterRenderedModelArgs:
         assert "trust_remote_code=True" not in sbatch
         assert 'pretrained="$model_path",trust_remote_code=False' in sbatch
         assert 'LM_EVAL_TRC=""' in sbatch
-        assert "model_name=$model_path,batch_size" in sbatch
+        assert (
+            "model_name=$model_path,cache_dir=$LIGHTEVAL_CACHE_DIR,batch_size" in sbatch
+        )
         assert prov["trust_remote_code"] is False

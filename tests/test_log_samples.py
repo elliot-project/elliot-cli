@@ -33,9 +33,11 @@ def test_can_be_disabled(monkeypatch, value):
 
 def test_every_engine_call_gets_the_flag(tmp_path, monkeypatch):
     monkeypatch.delenv("LOG_SAMPLES", raising=False)
-    script = _schedule(tmp_path, monkeypatch, models="org/m", tasks="hellaswag", n_shot=0)
+    script = _schedule(
+        tmp_path, monkeypatch, models="org/m", tasks="hellaswag", n_shot=0, log_samples=True
+    )
     sbatch = script.read_text()
-    assert 'LOG_SAMPLES="1"' in sbatch
+    assert 'LOG_SAMPLES="true"' in sbatch
     # lm_eval + 4 lmms_eval launch paths (evalchemy crashes with it); lighteval venv + container.
     assert sbatch.count("${LOG_SAMPLES:+--log_samples}") == 5
     assert sbatch.count("${LOG_SAMPLES:+--save-details}") == 2

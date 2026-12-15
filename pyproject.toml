@@ -1,7 +1,7 @@
 [project]
 name = "oellm-eval"
-version = "0.2.0"
-description = "OpenEuroLLM CLI"
+version = "0.4.0b1"
+description = "OpenEuroLLM Evaluation CLI"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -20,6 +20,7 @@ dev = [
     "pytest-timeout>=2.3.1",
     "pre-commit",
     "Levenshtein",
+    "anls_star>=2,<3",
 ]
 # Text-evaluation engine base (lm-eval-harness + dependencies).  Pair with
 # ``image`` / ``audio`` for a "general" venv that runs text + multimodal
@@ -31,8 +32,10 @@ text = [
     # task-groups.yaml follow it (0.4.13 renamed and moved some).
     "lm-eval==0.4.12",
     "latex2sympy2_extended",  # required by the polymath tasks
+    "word2number",  # required by the polymath scorer
     "torch",
-    "transformers",
+    # 5.20 removed transformers.data.metrics, which lm-eval tasks still import.
+    "transformers<5.20",
     "accelerate",
 ]
 # NOTE: lmms-eval is NOT a pip dep — its wheel drops `_default_template_yaml`
@@ -40,6 +43,9 @@ text = [
 image = [
     # transformers 4.50+ fast llava_onevision processor crashes on images=[].
     "transformers>=4.45,<4.50",
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     # Phi-4-multimodal trust_remote_code modeling imports backoff.
     "backoff",
     # lmms-eval's qwen2_vl / qwen2_5_vl adapters do a top-level `import decord`
@@ -56,8 +62,18 @@ docvqa2026 = [
     "transformers>=4.45,<4.50",
     "pillow",
 ]
+boundingdocs = [
+    "anls_star>=2,<3",
+    "pyarrow",
+    "torch",
+    "transformers>=4.45,<4.50",
+    "pillow",
+]
 video = [
     "transformers>=4.45,<4.50",
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     "backoff",
     # PyAV 14 renamed AVError to OSError; torchvision still uses the old name.
     "av<14",
@@ -67,11 +83,17 @@ video = [
 ]
 # HPC Singularity image must also include ffmpeg for non-WAV decode.
 audio = [
+    # filelock 4.3 removed filelock._api, which lmms-eval loads at the start
+    # of every evaluation.
+    "filelock<4.3",
     "soundfile",
     "librosa",
     "numba>=0.61",
     "llvmlite>=0.44",
     "jiwer",
+    # lmms-eval's speech-recognition tasks import editdistance to compute the
+    # word error rate; lmms-eval lists it only under its own audio extra.
+    "editdistance",
 ]
 # AudioBench contrib plugin.  AudioBench itself is not pip-installable
 # (no build backend upstream, bare imports), so AUDIOBENCH_DIR in
@@ -96,6 +118,8 @@ spurious-robustness = [
     # CelebA and ImageNet are read as HF parquet; UrbanCars is a local image tree.
     "datasets<4.0.0",
 ]
+# NotSoTiny contrib plugin: inference through any OpenAI-compatible endpoint.
+notsotiny = ["openai>=1.0"]
 # Evalchemy reasoning suite — uses a forked lm-eval that cannot coexist
 # with mainline lm-eval (different fork at the same import path).  Install
 # in its own venv: ``uv pip install '.[evalchemy]'``.  Pinned versions are
@@ -160,6 +184,10 @@ conflicts = [
     ],
     [
         { extra = "docvqa2026" },
+        { extra = "evalchemy" },
+    ],
+    [
+        { extra = "boundingdocs" },
         { extra = "evalchemy" },
     ],
 ]

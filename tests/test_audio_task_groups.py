@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from oellm.results import TASK_METRIC_SCALE_OVERRIDES, _normalize_to_100
 from oellm.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
@@ -15,6 +16,9 @@ from oellm.task_groups import (
 )
 
 AUDIO_TASK_GROUP = "audio-understanding"
+
+# Metric names of the error rates collect treats as 0–1 by default.
+ERROR_RATES = ("wer", "mer")
 
 # Tasks in the curated audio-understanding suite. All must be *leaf* tasks in
 # lmms-eval (no group names that expand to subtasks at runtime) and must use
@@ -187,6 +191,64 @@ class TestAudioTaskGroupExpansion:
             f"audio-understanding contains judge-model tasks: {judge_tasks}. "
             "Move them to an individual audio-* group."
         )
+
+
+# How lmms-eval reports each error-rate task in task-groups.yaml, read from its
+# source at the commit docs/VENV.md installs (45c766f). "percent": the task's
+# aggregation returns the corpus WER times 100, or for WenetSpeech the
+# per-sample MER is a percentage. "rate": a 0–1 rate, averaged over samples.
+ERROR_RATE_REPORTED_AS = {
+    "librispeech_dev_clean": "percent",
+    "librispeech_dev_other": "percent",
+    "librispeech_test_clean": "percent",
+    "librispeech_test_other": "percent",
+    "fleurs_en": "percent",
+    "fleurs_cmn_hans_cn": "percent",
+    "fleurs_yue_hant_hk": "percent",
+    "gigaspeech_test": "percent",
+    "tedlium_dev_test": "percent",
+    "common_voice_15_en": "percent",
+    "common_voice_15_fr": "percent",
+    "common_voice_15_zh-CN": "percent",
+    "people_speech_val": "percent",
+    "wenet_speech_test_meeting": "percent",
+    "wenet_speech_test_net": "percent",
+    "voxpopuli_en": "rate",
+    "ami_test": "rate",
+}
+
+
+class TestErrorRateScales:
+    """lmms-eval reports word and mixed error rates on two scales under the
+    same metric name. Collect scales a metric named wer or mer from 0–1 to a
+    percentage unless the task has an override, so a task that already reports
+    a percentage and has none shows up 100 times too large."""
+
+    def test_every_error_rate_task_has_a_checked_scale(self):
+        in_yaml = {
+            task for task, metric in primary_metric_map().items() if metric in ERROR_RATES
+        }
+        assert in_yaml == set(ERROR_RATE_REPORTED_AS), (
+            "Tasks scored by wer or mer in task-groups.yaml and the checked list "
+            "differ. Read in the lmms-eval source whether a new task reports a "
+            "percentage or a 0–1 rate, add it to ERROR_RATE_REPORTED_AS, and "
+            "give a percentage a scale of 100 in TASK_METRIC_SCALE_OVERRIDES."
+        )
+
+    @pytest.mark.parametrize("task, reported_as", sorted(ERROR_RATE_REPORTED_AS.items()))
+    def test_error_rate_is_normalized_once(self, task, reported_as):
+        metric = primary_metric_map()[task]
+        reported = 5.3 if reported_as == "percent" else 0.053
+        assert _normalize_to_100(reported, f"{metric},none", task) == pytest.approx(5.3)
+
+    def test_only_percent_tasks_have_an_override(self):
+        with_override = {
+            task
+            for (task, metric), scale in TASK_METRIC_SCALE_OVERRIDES.items()
+            if metric in ERROR_RATES and scale == 100.0
+        }
+        percent = {t for t, how in ERROR_RATE_REPORTED_AS.items() if how == "percent"}
+        assert with_override == percent
 
 
 class TestAudioTaskGroupDatasetSpecs:

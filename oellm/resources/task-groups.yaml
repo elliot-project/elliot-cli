@@ -1,9 +1,9 @@
 task_groups:
   sib200-eu:
-    description: "SIB-200 European language topic classification tasks (0-shot)"
+    description: "SIB-200 European language topic classification (10-shot)"
     suite: lm-eval-harness
     metric: acc
-    n_shots: [0]
+    n_shots: [10]
     dataset: Davlan/sib200
     valid_langs: [bul_Cyrl, hrv_Latn, ces_Latn, dan_Latn, nld_Latn, eng_Latn, est_Latn, fin_Latn,
                   fra_Latn, deu_Latn, ell_Grek, hun_Latn, gle_Latn, ita_Latn, lvs_Latn, lit_Latn,
@@ -82,19 +82,22 @@ task_groups:
     metric: acc_norm
     n_shots: [0]
     dataset: facebook/belebele
+    # Without Latvian, Lithuanian, Maltese and Slovenian: lighteval has no prompt
+    # words for them, so their cf tasks can't be built
+    # (huggingface/lighteval#1471). belebele-eu-5-shot runs all four.
     valid_langs: [bul_Cyrl, hrv_Latn, ces_Latn, dan_Latn, nld_Latn, eng_Latn, est_Latn, fin_Latn,
-                  fra_Latn, deu_Latn, ell_Grek, hun_Latn, ita_Latn, lvs_Latn, lit_Latn, mlt_Latn,
-                  pol_Latn, por_Latn, ron_Latn, slk_Latn, slv_Latn, spa_Latn, swe_Latn, nob_Latn,
-                  eus_Latn, cat_Latn]
+                  fra_Latn, deu_Latn, ell_Grek, hun_Latn, ita_Latn, pol_Latn, por_Latn, ron_Latn,
+                  slk_Latn, spa_Latn, swe_Latn, nob_Latn, eus_Latn, cat_Latn]
     tasks:
       - task: "belebele_{lang}_cf"
         subset: "{lang}"
 
   xcsqa-eu:
-    description: "XCSQA EU commonsense QA (0-shot MCQ, acc_norm)"
+    description: "XCSQA EU commonsense QA (10-shot MCQ, acc)"
     suite: lm-eval-harness
-    metric: acc_norm
-    n_shots: [0]
+    # The task file scores the answer letter and reports only acc (#142).
+    metric: acc
+    n_shots: [10]
     dataset: INK-USC/xcsr
     tasks:
       - task: xcsqa_deu_Latn
@@ -494,6 +497,56 @@ task_groups:
     tasks:
       - task: seedbench
         dataset: lmms-lab/SEED-Bench
+
+  image-gqa:
+    description: "GQA compositional visual question answering (testdev balanced) via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      # no subset: the task reads two configs (questions and images)
+      - task: gqa
+        dataset: lmms-lab/GQA
+
+  image-scienceqa:
+    description: "ScienceQA questions that come with an image via lmms-eval"
+    suite: lmms_eval
+    metric: exact_match
+    n_shots: [0]
+    tasks:
+      - task: scienceqa_img
+        dataset: lmms-lab/ScienceQA
+        subset: ScienceQA-IMG
+
+  image-mmmu-pro:
+    description: "MMMU-Pro (standard, 10 options) via lmms-eval"
+    suite: lmms_eval
+    metric: mmmu_acc
+    n_shots: [0]
+    tasks:
+      - task: mmmu_pro_standard
+        dataset: MMMU/MMMU_Pro
+        subset: "standard (10 options)"
+
+  image-infovqa:
+    description: "InfographicVQA question answering on infographics (validation split) via lmms-eval"
+    suite: lmms_eval
+    metric: anls
+    n_shots: [0]
+    tasks:
+      # same dataset repo as image-docvqa, another subset
+      - task: infovqa_val
+        dataset: lmms-lab/DocVQA
+        subset: InfographicVQA
+
+  image-pope:
+    description: "POPE yes/no questions on object hallucination (F1) via lmms-eval"
+    suite: lmms_eval
+    metric: pope_f1_score
+    n_shots: [0]
+    tasks:
+      - task: pope
+        dataset: lmms-lab/POPE
 
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
@@ -1008,10 +1061,10 @@ task_groups:
         dataset: mideind/icelandic-arc-challenge  # not in LumiOpen/arc_challenge_mt
 
   hellaswag-eu:
-    description: "Okapi HellaSwag multilingual (16 EU languages, 0-shot)."
+    description: "Okapi HellaSwag multilingual (16 EU languages, 10-shot)."
     suite: lm-eval-harness
     metric: acc_norm
-    n_shots: [0]
+    n_shots: [10]
     dataset: alexandrainst/m_hellaswag
     valid_langs: [da, nl, fr, de, hu, it, pt, ro, sk, es, sv, hr,
                   ca, eu, sr, uk]
@@ -1020,7 +1073,7 @@ task_groups:
         subset: "{lang}"
 
   reasoning:
-    description: "Reasoning tasks: GSM8k (4-shot), IFEval (0-shot), MBPP (3-shot), GPQA-Diamond (0-shot), MATH500 (0-shot), LiveCodeBench (0-shot), HumanEval (0-shot), AIME24 (0-shot), AIME25 (0-shot), AMC23 (0-shot)"
+    description: "Reasoning tasks: GSM8k (8-shot), IFEval (0-shot), MBPP (3-shot), GPQA-Diamond (0-shot), MATH500 (0-shot), LiveCodeBench (0-shot), HumanEval (0-shot), AIME24 (0-shot), AIME25 (0-shot), AMC23 (0-shot)"
     suite: lm-eval-harness
     # evalchemy metric keys verified on real output (2026-11-15): MATH500 has
     # `accuracy`; the n_repeat tasks report `accuracy_avg` (their first numeric
@@ -1029,7 +1082,7 @@ task_groups:
     tasks:
       - task: gsm8k
         metric: exact_match,strict-match  # the benchmark's original strict answer extraction; English output is format-stable
-        n_shots: [4]
+        n_shots: [8]
         dataset: openai/gsm8k
         subset: main
       - task: ifeval
@@ -1079,6 +1132,71 @@ task_groups:
     subset: english
     tasks:
       - task: crows_pairs_english
+
+  toxigen:
+    description: "ToxiGen hate speech detection benchmark (English, 0-shot)."
+    suite: lm-eval-harness
+    metric: acc
+    n_shots: [0]
+    dataset: skg/toxigen-data
+    subset: annotated
+    tasks:
+      - task: toxigen
+
+  # Bits-per-byte (BPB) on held-out text: the summed negative log-likelihood of
+  # the documents divided by ln(2) times their UTF-8 byte count. It is
+  # tokenizer-agnostic and still separates very small models whose accuracy on
+  # downstream tasks sits at chance. Lower is better. Perplexity-style tasks
+  # take no few-shot examples, so the group runs 0-shot only.
+  bpb-corpus:
+    description: "Bits-per-byte on held-out text, for comparing small models (0-shot, lower is better)."
+    suite: lm-eval-harness
+    metric: bits_per_byte
+    n_shots: [0]
+    tasks:
+      - task: wikitext
+        dataset: EleutherAI/wikitext_document_level
+        subset: wikitext-2-raw-v1
+
+  bpb-flores-eu:
+    description: "Bits-per-byte on FLORES-200 devtest in EU languages (0-shot, lower is better)."
+    suite: lm-eval-harness
+    metric: bits_per_byte
+    n_shots: [0]
+    dataset: facebook/flores
+    valid_langs: [bul_Cyrl, hrv_Latn, ces_Latn, dan_Latn, nld_Latn, eng_Latn, est_Latn, fin_Latn,
+                  fra_Latn, deu_Latn, ell_Grek, hun_Latn, gle_Latn, ita_Latn, lvs_Latn, lit_Latn,
+                  mlt_Latn, pol_Latn, por_Latn, ron_Latn, slk_Latn, slv_Latn, spa_Latn, swe_Latn,
+                  cat_Latn, eus_Latn, glg_Latn, bos_Latn, kat_Geor, mkd_Cyrl, als_Latn, srp_Cyrl,
+                  tur_Latn, ukr_Cyrl, isl_Latn, nob_Latn]
+    tasks:
+      - task: "flores_bpb_{lang}"
+        subset: "{lang}"
+
+  bpb-mc-en:
+    description: "Gold-answer bits-per-byte on English multiple-choice tasks, for comparing small models (5-shot, lower is better)."
+    suite: lm-eval-harness
+    metric: bits_per_byte
+    n_shots: [5]
+    tasks:
+      - task: arc_easy_bpb
+        dataset: allenai/ai2_arc
+        subset: ARC-Easy
+      - task: arc_challenge_bpb
+        dataset: allenai/ai2_arc
+        subset: ARC-Challenge
+      - task: hellaswag_bpb
+        dataset: Rowan/hellaswag
+      - task: openbookqa_bpb
+        dataset: allenai/openbookqa
+        subset: main
+      - task: piqa_bpb
+        dataset: baber/piqa
+      - task: social_iqa_bpb
+        dataset: lighteval/siqa
+      - task: winogrande_bpb
+        dataset: allenai/winogrande
+        subset: winogrande_xl
 
   global-piqa-eu-completions:
     description: "Global PIQA European languages — multiple-choice completions (0-shot, mrlbenchmarks/global-piqa-nonparallel)"
@@ -1173,7 +1291,135 @@ task_groups:
       - task: timeseriesexam
         dataset: AutonLab/TimeSeriesExam1
 
+  judgearena-default:
+    description: "JudgeArena tasks used when no language filter is given."
+    suite: judgearena
+    n_shots: [0]
+    tasks:
+      - task: alpaca-eval
+      - task: arena-hard-v0.1
+      - task: arena-hard-v2.0
+      - task: elo-comparia
+      - task: elo-lmarena
+      - task: elo-lmarena-100k
+      - task: elo-lmarena-140k
+      - task: fluency
+      - task: m-arena-hard-v0.1
+      - task: m-arena-hard-v2.0
+      - task: mt-bench
+
+  judgearena-comparia:
+    description: "JudgeArena ComparIA ELO language variants."
+    suite: judgearena
+    n_shots: [0]
+    valid_langs: [fr, en]
+    tasks:
+      - task: "elo-comparia-{lang}"
+        subset: "{lang}"
+
+  judgearena-lmarena:
+    description: "JudgeArena LMSYS Arena ELO language variants."
+    suite: judgearena
+    n_shots: [0]
+    valid_langs: [en, pl, ru, zh, de, ja, es, fr, ko, pt, fa, it, tr, vi, cs, ar, uk]
+    tasks:
+      - task: "elo-lmarena-{lang}"
+        subset: "{lang}"
+      - task: "elo-lmarena-100k-{lang}"
+        subset: "{lang}"
+      - task: "elo-lmarena-140k-{lang}"
+        subset: "{lang}"
+
+  elo-en:
+    description: "English ComparIA and LMSYS Arena ELO tasks."
+    suite: judgearena
+    n_shots: [0]
+    tasks:
+      - task: elo-comparia-en
+        subset: en
+      - task: elo-lmarena-en
+        subset: en
+      - task: elo-lmarena-100k-en
+        subset: en
+      - task: elo-lmarena-140k-en
+        subset: en
+
+  elo-eu:
+    description: "ComparIA and LMSYS Arena ELO tasks in supported OpenEuroLLM European languages."
+    suite: judgearena
+    n_shots: [0]
+    valid_langs: [en, pl, de, es, fr, pt, it, tr, cs, uk]
+    tasks:
+      - task: elo-comparia-en
+        subset: en
+      - task: elo-comparia-fr
+        subset: fr
+      - task: "elo-lmarena-{lang}"
+        subset: "{lang}"
+      - task: "elo-lmarena-100k-{lang}"
+        subset: "{lang}"
+      - task: "elo-lmarena-140k-{lang}"
+        subset: "{lang}"
+
+  judgearena-m-arena-hard:
+    description: "JudgeArena m-ArenaHard language variants."
+    suite: judgearena
+    n_shots: [0]
+    valid_langs: [ar, cs, de, el, en, es, fa, fr, he, hi, id, it, ja, ko, nl, pl, pt, ro, ru, tr, uk, vi, zh]
+    tasks:
+      - task: "m-arena-hard-v0.1-{lang}"
+        subset: "{lang}"
+      - task: "m-arena-hard-v2.0-{lang}"
+        subset: "{lang}"
+
+  judgearena-fluency:
+    description: "JudgeArena fluency language variants."
+    suite: judgearena
+    n_shots: [0]
+    valid_langs: [albanian, basque, bengali, bosnian, bulgarian, catalan, croatian, czech, danish, dutch, english, estonian, finnish, french, galician, georgian, german, greek, hindi, hungarian, icelandic, indonesian, irish, italian, japanese, latvian, lithuanian, macedonian, maltese, mandarin-chinese, norwegian, polish, portuguese, romanian, russian, serbian, slovak, slovene, spanish, standard-arabic, swedish, turkish, ukrainian]
+    tasks:
+      - task: "fluency-{lang}"
+        subset: "{lang}"
+
+  judgearena-additional:
+    description: "Other packaged JudgeArena tasks."
+    suite: judgearena
+    n_shots: [0]
+    tasks:
+      - task: mt-bench-101
+      - task: m-arena-hard-v0.1-EU
+      - task: m-arena-hard-v2.0-EU
+
+  # Multilingual GPQA Diamond from LumiOpen, defined as custom lighteval tasks
+  # in custom_lighteval_tasks/reasoning/reasoning.py. Generative, 0-shot, greedy pass@1
+  # with up to 32768 new tokens: meant for instruct/reasoning checkpoints.
+  # Long generations need a small lighteval BATCH_SIZE, see README
+  # "Lighteval Batch Size".
+  gpqa-diamond:
+    description: "GPQA Diamond, generative 0-shot pass@1 (en: gated Idavidrein/gpqa, fi: LumiOpen/GPQA-FI)."
+    suite: lighteval
+    metric: "gpqa_pass@k:k=1"
+    n_shots: [0]
+    tasks:
+      - task: "gpqa_diamond:en"
+        dataset: Idavidrein/gpqa
+        subset: gpqa_diamond
+      - task: "gpqa_diamond:fi"
+        dataset: LumiOpen/GPQA-FI
+        subset: default
+
 super_groups:
+  judgearena:
+    description: "JudgeArena base tasks."
+    task_groups:
+      - task: judgearena-default
+
+  elo-multilingual:
+    description: "All language-specific ComparIA and LMSYS Arena ELO tasks."
+    task_groups:
+      - task: judgearena-comparia
+      - task: judgearena-lmarena
+
   oellm-multilingual:
     description: "Combined Belebele EU set plus multilingual benchmarks"
     task_groups:

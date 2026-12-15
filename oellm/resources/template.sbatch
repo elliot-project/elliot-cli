@@ -6,6 +6,8 @@
 #SBATCH --output={log_dir}/%x-%A-%a.out
 #SBATCH --partition=$PARTITION
 #SBATCH --account=$ACCOUNT
+#SBATCH --qos=$QOS
+#SBATCH --cpus-per-task=$CPUS_PER_TASK
 #SBATCH --error={log_dir}/%x-%A-%a.err
 #SBATCH --array=0-{array_limit}%{max_array_len}
 #SBATCH --nodes=$NODES
@@ -20,6 +22,9 @@ TOTAL_EVALS={total_evals}
 # via oellm.contrib.dispatch) can read it from os.environ.  Built-in suites
 # below still interpolate $LIMIT directly into their CLI flags.
 export LIMIT="{limit}"
+# Non-empty only when every sample should be saved. Full sample dumps are
+# large, so this stays off unless explicitly requested.
+LOG_SAMPLES="{log_samples}"
 # Quantization request ("4bit" / "8bit" / empty). HF-style engines receive it
 # via --model_args below; contrib plugins may opt in by reading this variable.
 export OELLM_QUANTIZATION="{quantization}"
@@ -35,9 +40,10 @@ if [ -n "$VENV_PATH" ] && [ -n "$CUDA_MODULE" ] && command -v module >/dev/null 
 fi
 LM_EVAL_INCLUDE_PATH="{lm_eval_include_path}"
 LM_EVAL_BATCH_SIZE="{lm_eval_batch_size}"
-# Non-empty: engines save per-sample prompts/outputs next to their results.
-LOG_SAMPLES="{log_samples}"
+LIGHTEVAL_CUSTOM_TASKS="{lighteval_custom_tasks}"
 TASKS_PER_JOB={tasks_per_job}
+JUDGEARENA_ARGS=({judgearena_args})
+export JUDGEARENA_DATA={judgearena_data}
 
 # Compute nodes are air-gapped — every dataset must be cache-resolved.
 export HF_HOME=$HF_HOME
@@ -51,6 +57,29 @@ export HF_DATASETS_OFFLINE={hf_hub_offline}
 # /tmp by default; set this to force it to use the shared cache instead.
 # See lmms_eval/api/task.py::_resolve_hf_datasets_cache_dir.
 export LMMS_EVAL_DATASETS_CACHE="$HF_DATASETS_CACHE"
+
+# lm-eval's code tasks (mbpp, humaneval) run the generated code, which needs
+# --confirm_run_unsafe_code and, for HF's code_eval metric, this variable.
+export HF_ALLOW_CODE_EVAL=1
+export HF_XET_CACHE="$HF_HOME/xet_cache"
+export TRITON_CACHE_DIR="$HF_HOME/triton_cache"
+
+# Neither harness caches under HF_HOME on its own. lighteval hardcodes
+# ~/.cache/huggingface/lighteval and never reads HF_HOME, which fills the user's
+# home directory and fails mid-run on clusters with a small home quota
+# ("OSError: [Errno 122] Disk quota exceeded"). lm-eval keeps request caches
+# inside its own install directory, which is read-only in the container. Point
+# both at the shared cache instead.
+export LIGHTEVAL_CACHE_DIR="$HF_HOME/lighteval"
+export LM_HARNESS_CACHE_PATH="$HF_HOME/lm_eval"
+mkdir -p "$LIGHTEVAL_CACHE_DIR" "$LM_HARNESS_CACHE_PATH"
+
+# lighteval caches unconditionally, so it always uses LIGHTEVAL_CACHE_DIR.
+# lm-eval only caches with --cache_requests, which stays opt-in: set
+# CACHE_REQUESTS=true to enable it, or =refresh to rebuild entries after editing
+# a task YAML (the cache key covers task, shots and tokenizer, but not the task
+# definition). Leaving it off keeps --limit runs fast -- lm-eval ignores --limit
+# while building contexts whenever caching is on.
 
 # Path to the shared Singularity image that contains all runtime deps (container mode)
 export EVAL_SIF_PATH="$EVAL_BASE_DIR/$EVAL_CONTAINER_IMAGE"
@@ -222,7 +251,7 @@ do
 
     # Build bind paths: always mount the shared eval directory, and additionally
     # bind the directory that contains the model checkpoint when the path exists
-    BIND_PATHS="$EVAL_BASE_DIR:$EVAL_BASE_DIR,$HF_HOME:$HF_HOME,$HF_DATASETS_CACHE:$HF_DATASETS_CACHE${{LM_EVAL_INCLUDE_PATH:+,$$LM_EVAL_INCLUDE_PATH:$$LM_EVAL_INCLUDE_PATH}}"
+    BIND_PATHS="$EVAL_BASE_DIR:$EVAL_BASE_DIR,$HF_HOME:$HF_HOME,$HF_DATASETS_CACHE:$HF_DATASETS_CACHE${{LM_EVAL_INCLUDE_PATH:+,$$LM_EVAL_INCLUDE_PATH:$$LM_EVAL_INCLUDE_PATH}}${{LIGHTEVAL_CUSTOM_TASKS:+,$$LIGHTEVAL_CUSTOM_TASKS:$$LIGHTEVAL_CUSTOM_TASKS}}"
 
     if [ -e "$model_path" ]; then
         # If the model_path is a file, bind its parent directory; otherwise bind the dir itself
@@ -243,7 +272,7 @@ do
         JOB_HOME="$EVAL_BASE_DIR/$USER/container_home/$SLURM_JOB_ID"
         mkdir -p "$JOB_HOME"
         SINGULARITY_HOME_ARG="--home $JOB_HOME"
-        SINGULARITY_ENV_ARGS="--env HF_HOME=$HF_HOME --env HF_DATASETS_CACHE=$HF_DATASETS_CACHE --env HF_HUB_OFFLINE=$HF_HUB_OFFLINE --env HF_DATASETS_OFFLINE=$HF_DATASETS_OFFLINE --env TRANSFORMERS_OFFLINE=$TRANSFORMERS_OFFLINE --env NLTK_DATA=$NLTK_DATA --env LMMS_EVAL_DATASETS_CACHE=$LMMS_EVAL_DATASETS_CACHE"
+        SINGULARITY_ENV_ARGS="--env HF_HOME=$HF_HOME --env HF_DATASETS_CACHE=$HF_DATASETS_CACHE --env HF_HUB_OFFLINE=$HF_HUB_OFFLINE --env HF_DATASETS_OFFLINE=$HF_DATASETS_OFFLINE --env TRANSFORMERS_OFFLINE=$TRANSFORMERS_OFFLINE --env NLTK_DATA=$NLTK_DATA --env LMMS_EVAL_DATASETS_CACHE=$LMMS_EVAL_DATASETS_CACHE --env LM_HARNESS_CACHE_PATH=$LM_HARNESS_CACHE_PATH --env HF_ALLOW_CODE_EVAL=1"
     fi
 
     GPU_DEVICES=$(seq -s, 0 $(($GPUS_PER_NODE - 1)))
@@ -286,7 +315,7 @@ do
             _maybe_timeout singularity exec $SINGULARITY_ARGS \
                 $SINGULARITY_ENV_ARGS \
                 $SINGULARITY_HOME_ARG \
-                --bind $BIND_PATHS \
+                --bind "$BIND_PATHS" \
                 $EVAL_SIF_PATH \
                 env CUDA_VISIBLE_DEVICES=$GPU_DEVICES \
                 python "$@" < /dev/null
@@ -319,17 +348,25 @@ do
             RUN_ID=$(openssl rand -hex 5)
             EVAL_OUT_DIR="{evals_dir}"
             EVAL_OUT_PAT="$RUN_ID*.json"
+            # gpt-oss gets its own model args: lm-eval cuts its reasoning off at
+            # the <|message|> token id instead of </think> (see scheduler.py).
+            LM_EVAL_MODEL_ARGS={lm_eval_model_args}
+            case "$(printf '%s' "$model_path" | tr '[:upper:]' '[:lower:]')" in
+                *gpt-oss*) LM_EVAL_MODEL_ARGS={lm_eval_model_args_gpt_oss} ;;
+            esac
             run_python -m lm_eval --model hf \
-                --model_args {lm_eval_model_args} \
+                --model_args "$LM_EVAL_MODEL_ARGS" \
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
                 --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
                 ${{LM_EVAL_TRC:+--trust_remote_code}} \
+                --confirm_run_unsafe_code \
                 ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
                 --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
-                ${{LOG_SAMPLES:+--log_samples}} \
-                ${{HF_ALLOW_CODE_EVAL:+--confirm_run_unsafe_code}} \
-                ${{LIMIT:+--limit $LIMIT}}
+                --write_out \
+                ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
+                ${{LIMIT:+--limit $LIMIT}} \
+                ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags}
             rc=$?
             echo "----------------------------------------------------"
             ;;
@@ -359,26 +396,28 @@ do
             if [ -n "$VENV_PATH" ]; then
                 export PATH="$VENV_PATH/bin:$PATH"
                 _maybe_timeout lighteval accelerate \
-                    "model_name=$model_path,{lighteval_trc}{additional_model_args}" \
+                    "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
                     "$LIGHT_TASK_ARG" \
                     --load-tasks-multilingual \
+                    --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
                     --output-dir "$RESULTS_SUBDIR" \
-                    ${{LOG_SAMPLES:+--save-details}} \
-                    ${{LIMIT:+--max-samples $LIMIT}} < /dev/null
+                    ${{LIMIT:+--max-samples $LIMIT}} \
+                    ${{LOG_SAMPLES:+--save-details}} < /dev/null
             else
                 _maybe_timeout singularity exec $SINGULARITY_ARGS \
                     $SINGULARITY_ENV_ARGS \
                     $SINGULARITY_HOME_ARG \
-                    --bind $BIND_PATHS \
+                    --bind "$BIND_PATHS" \
                     $EVAL_SIF_PATH \
                     env CUDA_VISIBLE_DEVICES=$GPU_DEVICES \
                     lighteval accelerate \
-                        "model_name=$model_path,{lighteval_trc}{additional_model_args}" \
+                        "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
                         "$LIGHT_TASK_ARG" \
                         --load-tasks-multilingual \
+                        --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
                         --output-dir "$RESULTS_SUBDIR" \
-                        ${{LOG_SAMPLES:+--save-details}} \
-                        ${{LIMIT:+--max-samples $LIMIT}} < /dev/null
+                        ${{LIMIT:+--max-samples $LIMIT}} \
+                        ${{LOG_SAMPLES:+--save-details}} < /dev/null
             fi
             rc=$?
             ;;
@@ -386,28 +425,58 @@ do
             # lmms-eval is used for image/video/audio benchmarks.
             # Adapter class is encoded in eval_suite as "lmms_eval:<adapter>" by the oellm CLI.
             _lmms_adapter="${{eval_suite#*:}}"
+            # Qwen3-VL and Qwen3.5-family models answer without thinking, as in
+            # lm-eval runs: lmms-eval tasks allow short answers only, and with
+            # thinking on the answer is cut off mid-thought. Qwen3.6 and Qwen3.8
+            # think by default. To turn it on, set enable_thinking=True in
+            # LMMS_MODEL_ARGS and raise max_new_tokens with --gen-kwargs.
+            _lmms_row_args=""
+            case "$_lmms_adapter" in
+                qwen3_vl|qwen3_5)
+                    case ",${{LMMS_MODEL_ARGS:-}}," in
+                        *,enable_thinking=*) ;;
+                        *) _lmms_row_args=",enable_thinking=False" ;;
+                    esac
+                    ;;
+            esac
+            # In lmms-eval 0.7.2 these tasks set up an OpenAI judge client as
+            # they load and stop without a key, although their scores never
+            # call the judge. A placeholder lets them load; a real key is kept.
+            _lmms_placeholder_key=""
+            case "$task_path" in
+                mmmu_val|ami_test|mathvision_test|wenet_speech_test_meeting|wenet_speech_test_net)
+                    if [ -z "${{OPENAI_API_KEY:-}}" ]; then
+                        export OPENAI_API_KEY="unused-placeholder"
+                        _lmms_placeholder_key=1
+                    fi
+                    ;;
+            esac
             OUTPUT_JSON="{evals_dir}/$(openssl rand -hex 5).json"
             # lmms-eval turns this path into a directory: <id>.json/<model>/<ts>_results.json
             EVAL_OUT_DIR="$OUTPUT_JSON"
             EVAL_OUT_PAT="*.json"
 
-            # lmms-eval adapters default to device=cuda. LMMS_MODEL_ARGS (k=v,...)
-            # is appended verbatim; a --local run on macOS defaults to MPS.
-            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
-                case ",${{LMMS_MODEL_ARGS:-}}," in
-                    *,device_map=*) _lmms_extra_args=",${{LMMS_MODEL_ARGS:-}}" ;;
-                    *) _lmms_extra_args=",device_map=auto,${{LMMS_MODEL_ARGS:-}}" ;;
-                esac
-            elif [ "$(uname -s)" = "Darwin" ]; then
-                _lmms_extra_args=",device=mps,device_map=mps"
-            else
-                _lmms_extra_args=",device_map=auto"
-            fi
-
-            # LLaVA adapters need model_name to avoid a missing-import bug in lmms-eval
-            if [[ "$_lmms_adapter" == "llava_onevision" || "$_lmms_adapter" == "llava_vid" || "$_lmms_adapter" == "video_llava" ]]; then
-                _lmms_extra_args=",model_name=$(basename "$model_path")"
-            fi
+            # Device: all GPUs of the node (MPS for a --local run on macOS),
+            # unless LMMS_MODEL_ARGS sets device_map. kimi_audio, minicpm_v and
+            # qwen_vl stop on a device_map argument, and video_llava with
+            # device_map=auto leaves the model on the CPU, so those four keep
+            # their own defaults.
+            _lmms_extra_args=""
+            case ",${{LMMS_MODEL_ARGS:-}}," in
+                *,device_map=*) ;;
+                *)
+                    case "$_lmms_adapter" in
+                        kimi_audio|minicpm_v|qwen_vl|video_llava) ;;
+                        *)
+                            if [ "$(uname -s)" = "Darwin" ]; then
+                                _lmms_extra_args=",device=mps,device_map=mps"
+                            else
+                                _lmms_extra_args=",device_map=auto"
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
 
             # Qwen2-VL / Qwen2.5-VL: cap frames-per-video to fit on a 64GB
             # A100. lmms-eval defaults to 32 which OOMs on long-form video
@@ -415,6 +484,16 @@ do
             # Override via MAX_NUM_FRAMES env var on larger GPUs.
             if [[ "$_lmms_adapter" == "qwen2_vl" || "$_lmms_adapter" == "qwen2_5_vl" ]]; then
                 _lmms_extra_args+=",max_num_frames=${{MAX_NUM_FRAMES:-8}}"
+            fi
+
+            # llava_onevision needs the model name; llava_vid stops on it
+            if [ "$_lmms_adapter" = "llava_onevision" ]; then
+                _lmms_extra_args+=",model_name=$(basename "$model_path")"
+            fi
+
+            # extra model arguments (comma-separated key=value) come last
+            if [ -n "${{LMMS_MODEL_ARGS:-}}" ]; then
+                _lmms_extra_args+=",${{LMMS_MODEL_ARGS:-}}"
             fi
 
             # vLLM owns its own request concurrency (tensor_parallel_size,
@@ -463,7 +542,7 @@ do
                         --output_path "$OUTPUT_JSON" \
                         "${{_lmms_batch_size_args[@]}}" \
                         ${{LOG_SAMPLES:+--log_samples}} \
-                        ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                        ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags} < /dev/null
             elif [[ "$_lmms_adapter" == "vllm" && "$VLLM_PACK_SIZE" -gt 1 ]]; then
                 # Pin this row to its own GPU slice and run it in the
                 # background alongside up to VLLM_PACK_SIZE-1 other rows
@@ -483,7 +562,7 @@ do
                             --output_path "$OUTPUT_JSON" \
                             "${{_lmms_batch_size_args[@]}}" \
                             ${{LOG_SAMPLES:+--log_samples}} \
-                            ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                            ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags} < /dev/null
                     else
                         _maybe_timeout singularity exec $SINGULARITY_ARGS \
                             $SINGULARITY_ENV_ARGS \
@@ -499,7 +578,7 @@ do
                                 --output_path "$OUTPUT_JSON" \
                                 "${{_lmms_batch_size_args[@]}}" \
                                 ${{LOG_SAMPLES:+--log_samples}} \
-                                ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                                ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags} < /dev/null
                     fi
                 ) &
                 _VLLM_PIDS+=($!)
@@ -514,14 +593,18 @@ do
             else
                 run_python -m lmms_eval \
                     --model "$_lmms_adapter" \
-                    --model_args "{lmms_eval_model_args}" \
+                    --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                     --tasks "$task_path" \
                     --num_fewshot "$n_shot" \
                     --output_path "$OUTPUT_JSON" \
                     "${{_lmms_batch_size_args[@]}}" \
                     ${{LOG_SAMPLES:+--log_samples}} \
-                    ${{LIMIT:+--limit $LIMIT}}
+                    ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags}
                 rc=$?
+            fi
+            # remove the placeholder before the next row
+            if [ -n "$_lmms_placeholder_key" ]; then
+                unset OPENAI_API_KEY
             fi
             ;;
         evalchemy)
@@ -529,7 +612,7 @@ do
             RESULTS_SUBDIR="{evals_dir}/$(openssl rand -hex 5)"
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
             EVAL_OUT_PAT="*"
-            # No --log_samples: evalchemy's chat benchmarks return no "samples"
+            # Omit sample logging: evalchemy's chat benchmarks return no "samples"
             # key and eval.py then dies with KeyError after generating.
             if [ -n "$VENV_PATH" ] && [ -n "$_packed_row" ]; then
                 # EVALCHEMY_MODEL=vllm: one GPU per row, packed like
@@ -561,6 +644,9 @@ do
                 (
                     export PATH="$VENV_PATH/bin:$PATH"
                     cd "$EVALCHEMY_WORK_DIR" || exit 1
+                    # evalchemy passes --limit only to lm-eval tasks; its own benchmarks
+                    # (MATH500, AIME24, ...) ignore it and shrink only under --debug
+                    # No sample logging: evalchemy's benchmarks crash on it.
                     _maybe_timeout accelerate launch --num-processes "$GPUS_PER_NODE" --num-machines 1 \
                         $MULTI_GPU_FLAG -m eval.eval \
                         --model hf \
@@ -568,13 +654,49 @@ do
                         --model_args "{evalchemy_model_args}" \
                         --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
                         --output_path "$RESULTS_SUBDIR" \
-                        ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                        ${{LIMIT:+--limit $LIMIT --debug}} < /dev/null
                 )
                 rc=$?
             else
                 echo "[error] evalchemy suite requires --venv-path (not supported in container mode)."
                 rc=1
             fi
+            ;;
+        judgearena)
+            mkdir -p "$JUDGEARENA_DATA"
+            RESULTS_SUBDIR="{evals_dir}/$(openssl rand -hex 5)"
+            mkdir -p "$RESULTS_SUBDIR"
+            EVAL_OUT_DIR="$RESULTS_SUBDIR"
+            EVAL_OUT_PAT="run-metadata.v1.json"
+
+            JUDGEARENA_BIND_PATHS="$BIND_PATHS,$JUDGEARENA_DATA:$JUDGEARENA_DATA"
+
+            if [ -n "$VENV_PATH" ]; then
+                source "$VENV_PATH/bin/activate"
+                _maybe_timeout judgearena \
+                    "${{JUDGEARENA_ARGS[@]}}" \
+                    --task "$task_path" \
+                    --model.name "VLLM/$model_path" \
+                    --run.result_folder "$RESULTS_SUBDIR" \
+                    ${{LIMIT:+--generation.n_instructions $LIMIT}} < /dev/null
+            else
+                _maybe_timeout singularity exec $SINGULARITY_ARGS \
+                    $SINGULARITY_ENV_ARGS \
+                    $SINGULARITY_HOME_ARG \
+                    --bind "$JUDGEARENA_BIND_PATHS" \
+                    "$EVAL_SIF_PATH" \
+                    env CUDA_VISIBLE_DEVICES=$GPU_DEVICES \
+                        JUDGEARENA_DATA="$JUDGEARENA_DATA" \
+                        HF_HOME="$HF_HOME" \
+                        HF_DATASETS_CACHE="$HF_DATASETS_CACHE" \
+                    judgearena \
+                        "${{JUDGEARENA_ARGS[@]}}" \
+                        --task "$task_path" \
+                        --model.name "VLLM/$model_path" \
+                        --run.result_folder "$RESULTS_SUBDIR" \
+                        ${{LIMIT:+--generation.n_instructions $LIMIT}} < /dev/null
+            fi
+            rc=$?
             ;;
         *)
             # Contrib suite: dispatch to the Python plugin registry.

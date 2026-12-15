@@ -6,8 +6,8 @@ from typer import rich_utils
 
 from oellm.config import EvalConfig
 from oellm.push import push_results
-from oellm.results import collect_results
-from oellm.utils import _filter_warnings, _setup_logging
+from oellm.results import collect_results, settings_text
+from oellm.utils import _filter_warnings, _setup_logging, version_info
 
 # Override Typer's default cyan colour scheme with colours that are readable
 # on both light (white) and dark terminal backgrounds.
@@ -29,6 +29,26 @@ app = typer.Typer(
 )
 
 
+def _print_version(value: bool) -> None:
+    if value:
+        typer.echo(f"oellm-eval {version_info()}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _app_options(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        callback=_print_version,
+        is_eager=True,
+        help="Print the version, the commit it was installed from and the harness "
+        "versions, then exit. Include it in bug reports.",
+    ),
+) -> None:
+    pass
+
+
 def schedule_evals(
     models: str | None = None,
     tasks: str | None = None,
@@ -40,6 +60,7 @@ def schedule_evals(
     max_array_len: int | None = None,
     tasks_per_job: int | None = None,
     limit: int | None = None,
+    log_samples: bool | None = None,
     verbose: bool | None = None,
     download_only: bool | None = None,
     dry_run: bool | None = None,
@@ -47,10 +68,14 @@ def schedule_evals(
     trust_remote_code: bool | None = None,
     venv_path: str | None = None,
     lm_eval_include_path: str | None = None,
+    lighteval_custom_tasks: str | None = None,
     local: bool | None = None,
     load_in_4bit: bool | None = None,
     load_in_8bit: bool | None = None,
     slurm_template_var: str | None = None,
+    judgearena_kwargs: str | None = None,
+    chat_template_args: str | None = None,
+    gen_kwargs: str | None = None,
     allow_missing_judge: bool = False,
     nodelist: str | None = None,
 ) -> None:
@@ -67,8 +92,9 @@ def schedule_evals(
               all models in subdirectories will be automatically discovered
             - For each model directory, if it has an `hf/iter_XXXXX` structure, all checkpoints will be expanded
             - This allows passing a single directory containing multiple models to evaluate them all
-        tasks: A string of comma-separated task names (lm_eval) or paths.
-            Requires `n_shot` to be provided. Tasks here are assumed to be lm_eval unless otherwise handled via CSV.
+        tasks: A string of comma-separated task names or paths. The suite is
+            taken from `task-groups.yaml`; unregistered tasks default to lm_eval.
+            Requires `n_shot` to be provided.
         task_groups: A string of comma-separated task group names defined in `task-groups.yaml`.
             Each group expands into concrete (task, n_shots, suite) entries and sets its own shots;
             `n_shot` applies to `tasks` only. Given together, `tasks` and `task_groups` are both scheduled.
@@ -91,7 +117,16 @@ def schedule_evals(
             call if one task raises, so this caps how many tasks a single failure takes
             down; 1 restores one call per task. Default 8.
         limit: If set, limit the number of samples per task (useful for quick testing).
-            Passes --limit to lm_eval and --max_samples to lighteval.
+            Passes --limit to lm_eval, --max_samples to lighteval, and
+            --generation.n_instructions to JudgeArena. evalchemy's own benchmarks
+            ignore the value: they get --debug, which runs a fixed subset (the first
+            2 questions, 10 for LiveCodeBench).
+        log_samples: If True, save every sample (prompt, model output, and
+            per-sample metrics) instead of only the aggregated scores. Passes
+            --log_samples to lm-eval-harness and --save-details to lighteval,
+            but nothing to evalchemy, whose benchmarks crash on it, or to
+            lmms-eval. Off by default. lm-eval-harness always gets --write_out,
+            which logs each task's first sample either way.
         download_only: If True, only download the datasets and models and exit.
         dry_run: If True, generate the SLURM script but don't submit it to the scheduler.
         skip_checks: If True, skip container image, environment pre-flight (engine availability
@@ -107,6 +142,9 @@ def schedule_evals(
             Passed as --include_path to lm_eval. Defaults to the bundled custom_lm_eval_tasks
             directory shipped with the package, which overrides broken upstream tasks
             (e.g. mgsm_native_cot_fr/de/es). Override to point at additional task YAMLs.
+        lighteval_custom_tasks: Path to a Python file of custom lighteval task definitions.
+            Passed as --custom-tasks to lighteval. Defaults to the bundled
+            custom_lighteval_tasks/reasoning/reasoning.py (multilingual GPQA Diamond).
         local: If True, run evaluations directly on the local machine using bash instead of
             submitting to SLURM. Requires --venv-path. Skips cluster environment detection and
             runs all evaluations sequentially in a single process.
@@ -120,6 +158,18 @@ def schedule_evals(
         slurm_template_var: JSON object of template variable overrides. Use exact env var names
             (PARTITION, ACCOUNT, GPUS_PER_NODE, SLURM_MEM, NODES). "TIME" overrides the time limit.
             Example: '{"PARTITION":"dev-g","ACCOUNT":"FOO","TIME":"02:00:00","GPUS_PER_NODE":2,"SLURM_MEM":"96G","NODES":"1"}'
+        judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object, with names
+            such as `judge.model`, e.g. '{"judge.model":"VLLM/Qwen/Qwen3-4B"}'.
+            oellm-eval sets the task, candidate model, result folder and sample limit.
+        chat_template_args: Settings passed to the model's chat template, under the
+            model's own names, as key=value pairs or a JSON object, e.g.
+            "enable_thinking=false" (Qwen3) or "reasoning_effort=high" (gpt-oss).
+            Turns the chat template on and cuts the reasoning text off before
+            scoring. lm-eval tasks only; the other suites refuse it.
+        gen_kwargs: Generation settings passed to lm-eval and lmms-eval as
+            --gen_kwargs, e.g. "max_gen_toks=4096,temperature=0.6" (lmms-eval
+            reads key=value pairs only). Thinking needs a much larger
+            max_gen_toks than most task defaults.
         allow_missing_judge: If True, allow scheduling tasks that need an LLM judge
             (e.g. activitynetqa, AudioBench chat-style tasks) when ``OPENAI_API_KEY``
             is not set. Those tasks will emit null performance values. Default False —
@@ -139,6 +189,7 @@ def schedule_evals(
         max_array_len=max_array_len,
         tasks_per_job=tasks_per_job,
         limit=limit,
+        log_samples=log_samples,
         verbose=verbose,
         download_only=download_only,
         dry_run=dry_run,
@@ -146,10 +197,12 @@ def schedule_evals(
         trust_remote_code=trust_remote_code,
         venv_path=venv_path,
         lm_eval_include_path=lm_eval_include_path,
+        lighteval_custom_tasks=lighteval_custom_tasks,
         local=local,
         load_in_4bit=load_in_4bit,
         load_in_8bit=load_in_8bit,
         slurm_template_var=slurm_template_var,
+        judgearena_kwargs=judgearena_kwargs,
     )
 
     if config:
@@ -175,6 +228,7 @@ def schedule_evals(
         max_array_len=cfg.slurm.max_array_len,
         tasks_per_job=cfg.tasks_per_job,
         limit=cfg.limit,
+        log_samples=cfg.log_samples,
         verbose=cfg.verbose,
         download_only=cfg.download_only,
         dry_run=cfg.dry_run,
@@ -182,10 +236,14 @@ def schedule_evals(
         trust_remote_code=cfg.trust_remote_code,
         venv_path=cfg.venv_path,
         lm_eval_include_path=cfg.lm_eval_include_path,
+        lighteval_custom_tasks=cfg.lighteval_custom_tasks,
         local=cfg.local,
         slurm_template_var=cfg.slurm_template_var_json,
+        judgearena_kwargs=cfg.judgearena_kwargs,
         allow_missing_judge=allow_missing_judge,
         nodelist=nodelist,
+        chat_template_args=chat_template_args,
+        gen_kwargs=gen_kwargs,
         load_in_4bit=cfg.load_in_4bit,
         load_in_8bit=cfg.load_in_8bit,
     )
@@ -282,11 +340,13 @@ def compare(
     results_a = _load_results(result_a)
     results_b = _load_results(result_b)
 
-    # Index by (model, task, n_shot, metric) — model identity matters:
+    # Pair rows by (model, task, n_shot, metric) — model identity matters:
     # collected files routinely contain several models, and a model-less
-    # key would silently overwrite rows across models.
-    def _index(results: list[dict]) -> dict[tuple, float | None]:
-        idx = {}
+    # key would silently overwrite rows across models. Rows can also carry
+    # their run settings (envelope 1.4): rows with different settings are
+    # not compared, and a row without recorded settings matches any.
+    def _index(results: list[dict]) -> dict[tuple, list[dict]]:
+        idx: dict[tuple, list[dict]] = {}
         for r in results:
             key = (
                 r.get("model", ""),
@@ -294,8 +354,32 @@ def compare(
                 r.get("n_shot", 0),
                 r.get("metric", ""),
             )
-            idx[key] = r.get("performance")
+            idx.setdefault(key, []).append(r)
         return idx
+
+    def _settings(r: dict) -> tuple:
+        return tuple(
+            None if r.get(k) is None else json.dumps(r[k], sort_keys=True)
+            for k in ("generation", "chat_template_args")
+        )
+
+    def _pair(left: list[dict], right: list[dict]) -> list[tuple]:
+        left, right = list(left), list(right)
+        pairs = []
+        for ra in list(left):
+            rb = next((r for r in right if _settings(r) == _settings(ra)), None)
+            if rb is not None:
+                pairs.append((ra, rb))
+                left.remove(ra)
+                right.remove(rb)
+        if len(left) == 1 and len(right) == 1:
+            (gen_a, chat_a), (gen_b, chat_b) = _settings(left[0]), _settings(right[0])
+            # Sampling settings an older file didn't record match any; missing
+            # chat template settings mean the run had no chat template.
+            if (gen_a is None or gen_b is None or gen_a == gen_b) and chat_a == chat_b:
+                pairs.append((left[0], right[0]))
+                left, right = [], []
+        return pairs + [(ra, None) for ra in left] + [(None, rb) for rb in right]
 
     idx_a = _index(results_a)
     idx_b = _index(results_b)
@@ -305,6 +389,10 @@ def compare(
         set(idx_a.keys()) | set(idx_b.keys()),
         key=lambda k: tuple(str(x) for x in k),
     )
+    with_settings = any(
+        r.get("generation") is not None or r.get("chat_template_args") is not None
+        for r in (*results_a, *results_b)
+    )
 
     console = get_console()
     table = Table(title="Comparison")
@@ -312,21 +400,37 @@ def compare(
     table.add_column("Task", style="bold")
     table.add_column("N-shot", justify="right")
     table.add_column("Metric")
+    if with_settings:
+        table.add_column("Sampling settings")
     table.add_column("A", justify="right")
     table.add_column("B", justify="right")
-    table.add_column("\u0394", justify="right")  # Delta
+    table.add_column("Δ", justify="right")  # Delta
 
     for model, task, n_shot, metric in all_keys:
-        val_a = idx_a.get((model, task, n_shot, metric))
-        val_b = idx_b.get((model, task, n_shot, metric))
-        str_a = f"{val_a:.4f}" if val_a is not None else "\u2014"
-        str_b = f"{val_b:.4f}" if val_b is not None else "\u2014"
-        if val_a is not None and val_b is not None:
-            delta = val_b - val_a
-            str_delta = f"{delta:+.4f}"
-        else:
-            str_delta = "\u2014"
-        table.add_row(model, task, str(n_shot), metric, str_a, str_b, str_delta)
+        rows = []
+        for ra, rb in _pair(
+            idx_a.get((model, task, n_shot, metric), []),
+            idx_b.get((model, task, n_shot, metric), []),
+        ):
+            # Show the settings of the side that recorded them.
+            src = ra if ra is not None and ra.get("generation") is not None else None
+            src = src or rb or ra
+            settings = settings_text(src.get("generation"), src.get("chat_template_args"))
+            rows.append((settings, ra, rb))
+        for settings, ra, rb in sorted(rows, key=lambda row: row[0]):
+            val_a = ra.get("performance") if ra is not None else None
+            val_b = rb.get("performance") if rb is not None else None
+            str_a = f"{val_a:.4f}" if val_a is not None else "—"
+            str_b = f"{val_b:.4f}" if val_b is not None else "—"
+            if val_a is not None and val_b is not None:
+                delta = val_b - val_a
+                str_delta = f"{delta:+.4f}"
+            else:
+                str_delta = "—"
+            cells = [model, task, str(n_shot), metric]
+            if with_settings:
+                cells.append(settings)
+            table.add_row(*cells, str_a, str_b, str_delta)
 
     console.print(table)
 
@@ -392,6 +496,7 @@ def eval_command(
     max_array_len: int | None = None,
     tasks_per_job: int | None = None,
     limit: int | None = None,
+    log_samples: bool | None = None,
     verbose: bool | None = None,
     download_only: bool | None = None,
     dry_run: bool | None = None,
@@ -399,10 +504,14 @@ def eval_command(
     trust_remote_code: bool | None = None,
     venv_path: str | None = None,
     lm_eval_include_path: str | None = None,
+    lighteval_custom_tasks: str | None = None,
     local: bool | None = None,
     load_in_4bit: bool | None = None,
     load_in_8bit: bool | None = None,
     slurm_template_var: str | None = None,
+    judgearena_kwargs: str | None = None,
+    chat_template_args: str | None = None,
+    gen_kwargs: str | None = None,
     allow_missing_judge: bool = False,
     nodelist: str | None = None,
 ) -> None:
@@ -420,14 +529,19 @@ def eval_command(
         max_array_len: Maximum concurrent SLURM array jobs.
         tasks_per_job: Maximum lm-eval-harness tasks per `lm_eval` call (default 8).
         limit: Limit samples per task.
+        log_samples: Save every sample (lm-eval-harness and lighteval only).
         download_only: Only pre-download models and datasets, then exit.
         dry_run: Generate the SLURM script without submitting.
         skip_checks: Skip container/model/dataset validation.
         trust_remote_code: Trust remote code when downloading datasets.
         venv_path: Python venv path. When set, runs in venv instead of Singularity.
         lm_eval_include_path: Path to custom lm_eval task YAML definitions directory.
+        lighteval_custom_tasks: Python file of custom lighteval tasks (default: bundled).
         local: Run evaluations locally instead of submitting to SLURM.
         slurm_template_var: JSON object of SLURM overrides.
+        judgearena_kwargs: JSON object of extra JudgeArena CLI arguments.
+        chat_template_args: Settings passed to the model's chat template (see schedule).
+        gen_kwargs: Generation settings for lm-eval and lmms-eval (see schedule).
         nodelist: Optional SLURM nodelist to constrain the job to specific node(s).
         verbose: Enable verbose logging.
     """
@@ -441,6 +555,7 @@ def eval_command(
         max_array_len=max_array_len,
         tasks_per_job=tasks_per_job,
         limit=limit,
+        log_samples=log_samples,
         verbose=verbose,
         download_only=download_only,
         dry_run=dry_run,
@@ -448,12 +563,16 @@ def eval_command(
         trust_remote_code=trust_remote_code,
         venv_path=venv_path,
         lm_eval_include_path=lm_eval_include_path,
+        lighteval_custom_tasks=lighteval_custom_tasks,
         local=local,
         load_in_4bit=load_in_4bit,
         load_in_8bit=load_in_8bit,
         slurm_template_var=slurm_template_var,
+        judgearena_kwargs=judgearena_kwargs,
         allow_missing_judge=allow_missing_judge,
         nodelist=nodelist,
+        chat_template_args=chat_template_args,
+        gen_kwargs=gen_kwargs,
     )
 
 

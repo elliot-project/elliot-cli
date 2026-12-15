@@ -321,7 +321,7 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 0.053}
+                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 5.3}
             },
             "n-shot": {"librispeech_test_clean": 0},
         }
@@ -329,7 +329,7 @@ class TestCollectResultsLmmsEvalAudioFormat:
         assert len(df) == 1
         row = df.iloc[0]
         assert row["task"] == "librispeech_test_clean"
-        assert row["performance"] == pytest.approx(0.053)
+        assert row["performance"] == pytest.approx(5.3)
         assert row["metric_name"] == "wer,none"
         assert row["model_name"] == "/models/qwen2-audio"
 
@@ -339,13 +339,38 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 0.117}
+                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 11.7}
             },
             "n-shot": {"wenet_speech_test_meeting": 0},
         }
         df = run_collect(tmp_path, data)
-        assert df.iloc[0]["performance"] == pytest.approx(0.117)
+        assert df.iloc[0]["performance"] == pytest.approx(11.7)
         assert df.iloc[0]["metric_name"] == "mer,none"
+
+    def test_error_rates_are_scaled_to_percent_once(self, tmp_path):
+        """lmms-eval reports most speech-recognition error rates as percentages
+        already, and VoxPopuli and AMI as 0–1 rates. The 0–100 column must hold
+        a percentage for both, not a percentage times 100. 3.698 is a WER the
+        dashboard showed as 369.8."""
+        tasks = {
+            "librispeech_test_clean": ("wer", 3.698, 3.698),
+            "wenet_speech_test_meeting": ("mer", 11.7, 11.7),
+            "voxpopuli_en": ("wer", 0.081, 8.1),
+            "ami_test": ("wer", 0.254, 25.4),
+        }
+        data = {
+            "model_name": "qwen2_audio",
+            "model_name_or_path": "/models/qwen2-audio",
+            "results": {
+                task: {f"{task}/{metric},none": raw}
+                for task, (metric, raw, _) in tasks.items()
+            },
+            "n-shot": dict.fromkeys(tasks, 0),
+        }
+        df = run_collect(tmp_path, data).set_index("task")
+        for task, (_, raw, percent) in tasks.items():
+            assert df.loc[task, "performance"] == pytest.approx(raw)
+            assert df.loc[task, "performance_normalized"] == pytest.approx(percent)
 
     def test_covost2_bleu_resolved(self, tmp_path):
         """Speech-translation task uses BLEU."""
@@ -381,13 +406,11 @@ class TestCollectResultsLmmsEvalAudioFormat:
             "model_name": "qwen2_audio",
             "model_name_or_path": "/models/qwen2-audio",
             "results": {
-                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 0.053},
-                "fleurs_en": {"fleurs_en/wer,none": 0.061},
-                "gigaspeech_test": {"gigaspeech_test/wer,none": 0.094},
-                "tedlium_dev_test": {"tedlium_dev_test/wer,none": 0.072},
-                "wenet_speech_test_meeting": {
-                    "wenet_speech_test_meeting/mer,none": 0.117
-                },
+                "librispeech_test_clean": {"librispeech_test_clean/wer,none": 5.3},
+                "fleurs_en": {"fleurs_en/wer,none": 6.1},
+                "gigaspeech_test": {"gigaspeech_test/wer,none": 9.4},
+                "tedlium_dev_test": {"tedlium_dev_test/wer,none": 7.2},
+                "wenet_speech_test_meeting": {"wenet_speech_test_meeting/mer,none": 11.7},
                 "covost2_en_zh_test": {"covost2_en_zh_test/bleu,none": 24.8},
                 "vocalsound_test": {"vocalsound_test/accuracy,none": 0.81},
                 "muchomusic": {"muchomusic/accuracy,none": 0.41},
@@ -421,6 +444,239 @@ class TestCollectResultsLmmsEvalAudioFormat:
         }
 
 
+# ── Sampling settings (envelope 1.4) ─────────────────────────────────────────
+
+
+def collect_envelope(tmp_path: Path, *json_payloads: dict) -> list[dict]:
+    """Run collect_results and return the result rows of the JSON envelope."""
+    run_collect(tmp_path, *json_payloads)
+    return json.loads((tmp_path / "out.json").read_text())["results"]
+
+
+def generating_run(settings: dict, score: float, task: str = "gen_task") -> dict:
+    return {
+        "model_name": "/path/to/model",
+        "results": {task: {"exact_match,none": score}},
+        "configs": {
+            task: {"output_type": "generate_until", "generation_kwargs": settings}
+        },
+    }
+
+
+class TestCollectResultsSamplingSettings:
+    def test_lm_eval_settings_recorded_without_stop_sequences(self, tmp_path):
+        settings = {
+            "until": ["\n\n"],
+            "do_sample": False,
+            "temperature": 0.0,
+            "max_gen_toks": 256,
+        }
+        rows = collect_envelope(tmp_path, generating_run(settings, 0.5))
+        assert rows[0]["generation"] == {
+            "do_sample": False,
+            "temperature": 0.0,
+            "max_gen_toks": 256,
+        }
+        assert rows[0]["chat_template_args"] is None
+        csv_settings = pd.read_csv(tmp_path / "out.csv")["generation"][0]
+        assert json.loads(csv_settings) == rows[0]["generation"]
+
+    def test_multiple_choice_task_has_settings_not_used(self, tmp_path):
+        data = {
+            "model_name": "/path/to/model",
+            "results": {"copa": {"acc,none": 0.8}},
+            "configs": {
+                "copa": {"output_type": "multiple_choice", "generation_kwargs": None}
+            },
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert rows[0]["generation"] == {}
+        assert pd.read_csv(tmp_path / "out.csv")["generation"][0] == "{}"
+
+    def test_lmms_eval_settings_recorded(self, tmp_path):
+        data = {
+            "model_name_or_path": "llava-hf/llava-interleave-qwen-0.5b-hf",
+            "model_name": "llava_hf",
+            "results": {"image_gen_task": {"exact_match,none": 0.25}},
+            "configs": {
+                "image_gen_task": {
+                    "output_type": "generate_until",
+                    "num_fewshot": 0,
+                    "generation_kwargs": {
+                        "max_new_tokens": 16,
+                        "temperature": 0.0,
+                        "top_p": 1.0,
+                        "num_beams": 1,
+                        "do_sample": False,
+                        "until": ["\n\n"],
+                    },
+                }
+            },
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert rows[0]["generation"] == {
+            "max_new_tokens": 16,
+            "temperature": 0.0,
+            "top_p": 1.0,
+            "num_beams": 1,
+            "do_sample": False,
+        }
+
+    def test_lighteval_generative_and_logprob_tasks(self, tmp_path):
+        data = {
+            "config_general": {
+                "model_name": "HuggingFaceTB/SmolLM2-135M",
+                "model_config": {
+                    "generation_parameters": {
+                        "max_new_tokens": 256,
+                        "temperature": 0,
+                        "top_k": None,
+                        "seed": None,
+                    }
+                },
+            },
+            "results": {
+                "gen_lt|0": {"pass@k,k=1": 0.1},
+                "mc_lt|0": {"acc_norm": 0.3},
+                "all": {"acc_norm": 0.3},
+            },
+            "config_tasks": {
+                "gen_lt|0": {
+                    "generation_size": 32768,
+                    "stop_sequence": [],
+                    "metrics": [{"metric_name": "pass@k", "category": "GENERATIVE"}],
+                },
+                "mc_lt|0": {
+                    "generation_size": None,
+                    "stop_sequence": [],
+                    "metrics": [{"metric_name": "acc_norm", "category": "LOGPROBS"}],
+                },
+            },
+        }
+        rows = {row["task"]: row for row in collect_envelope(tmp_path, data)}
+        assert rows["gen_lt"]["generation"] == {
+            "max_new_tokens": 256,
+            "temperature": 0,
+            "generation_size": 32768,
+        }
+        assert rows["mc_lt"]["generation"] == {}
+
+    def test_group_row_takes_settings_shared_by_subtasks(self, tmp_path):
+        settings = {"until": ["Q:"], "do_sample": False, "max_gen_toks": 512}
+        data = {
+            "model_name": "/path/to/model",
+            "results": {
+                "grp": {"exact_match,none": 0.4},
+                "sub_a": {"exact_match,none": 0.3},
+                "sub_b": {"exact_match,none": 0.5},
+            },
+            "groups": {"grp": {"exact_match,none": 0.4}},
+            "group_subtasks": {"grp": ["sub_a", "sub_b"]},
+            "configs": {
+                "sub_a": {"output_type": "generate_until", "generation_kwargs": settings},
+                "sub_b": {"output_type": "generate_until", "generation_kwargs": settings},
+            },
+            "n-shot": {"sub_a": 0, "sub_b": 0},
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert [row["task"] for row in rows] == ["grp"]
+        assert rows[0]["generation"] == {"do_sample": False, "max_gen_toks": 512}
+
+    def test_runs_with_different_settings_are_kept_apart(self, tmp_path):
+        rows = collect_envelope(
+            tmp_path,
+            generating_run({"temperature": 0.0}, 0.5),
+            generating_run({"temperature": 0.6}, 0.4),
+            generating_run({"temperature": 0.6}, 0.45),
+        )
+        kept = sorted(
+            (row["generation"]["temperature"], row["performance"]) for row in rows
+        )
+        assert kept == [(0.0, 0.5), (0.6, 0.45)]
+
+    def test_lm_eval_chat_template_settings_recorded(self, tmp_path):
+        run = generating_run({"max_gen_toks": 4096}, 0.5)
+        run["chat_template"] = "{% for message in messages %}...{% endfor %}"
+        run["config"] = {
+            "model_args": {
+                "pretrained": "Qwen/Qwen3-8B",
+                "chat_template_args": {"reasoning_effort": "high"},
+                "enable_thinking": True,
+                "think_end_token": "</think>",
+            }
+        }
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] == {
+            "reasoning_effort": "high",
+            "enable_thinking": True,
+        }
+        csv_settings = pd.read_csv(tmp_path / "out.csv")["chat_template_args"][0]
+        assert json.loads(csv_settings) == rows[0]["chat_template_args"]
+
+    def test_lm_eval_settings_ignored_without_chat_template(self, tmp_path):
+        run = generating_run({"max_gen_toks": 256}, 0.5)
+        run["chat_template"] = None
+        run["config"] = {"model_args": {"pretrained": "m", "enable_thinking": False}}
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] is None
+
+    def test_lmms_eval_enable_thinking_recorded(self, tmp_path):
+        run = generating_run({"max_new_tokens": 16}, 0.5)
+        run["config"] = {
+            "model_args": "pretrained=Qwen/Qwen3-VL-2B,enable_thinking=False"
+        }
+        rows = collect_envelope(tmp_path, run)
+        assert rows[0]["chat_template_args"] == {"enable_thinking": False}
+
+    def test_runs_with_other_chat_template_settings_are_kept_apart(self, tmp_path):
+        def run(thinking: str, score: float) -> dict:
+            data = generating_run({"max_new_tokens": 16}, score)
+            data["config"] = {"model_args": f"pretrained=m,enable_thinking={thinking}"}
+            return data
+
+        rows = collect_envelope(tmp_path, run("True", 0.6), run("False", 0.4))
+        kept = sorted(
+            (row["chat_template_args"]["enable_thinking"], row["performance"])
+            for row in rows
+        )
+        assert kept == [(False, 0.4), (True, 0.6)]
+
+    def test_group_of_tasks_that_dont_generate_has_settings_not_used(self, tmp_path):
+        data = {
+            "model_name": "/path/to/model",
+            "results": {
+                "grp": {"acc,none": 0.4},
+                "sub_a": {"acc,none": 0.3},
+                "sub_b": {"acc,none": 0.5},
+            },
+            "groups": {"grp": {"acc,none": 0.4}},
+            "group_subtasks": {"grp": ["sub_a", "sub_b"]},
+            "configs": {
+                "sub_a": {"output_type": "multiple_choice"},
+                "sub_b": {"output_type": "loglikelihood"},
+            },
+            "n-shot": {"sub_a": 0, "sub_b": 0},
+        }
+        rows = collect_envelope(tmp_path, data)
+        assert [row["task"] for row in rows] == ["grp"]
+        assert rows[0]["generation"] == {}
+
+    def test_markdown_shows_settings_only_when_rows_need_them(self, tmp_path):
+        (tmp_path / "one").mkdir()
+        collect_envelope(tmp_path / "one", generating_run({"temperature": 0.0}, 0.5))
+        assert "Sampling settings" not in (tmp_path / "one" / "out.md").read_text()
+        (tmp_path / "two").mkdir()
+        collect_envelope(
+            tmp_path / "two",
+            generating_run({"temperature": 0.0}, 0.5),
+            generating_run({"temperature": 0.6, "do_sample": True}, 0.4),
+        )
+        report = (tmp_path / "two" / "out.md").read_text()
+        assert "| Sampling settings |" in report
+        assert "| 50.00 | temperature=0 |" in report
+        assert "| 40.00 | do_sample=true, temperature=0.6 |" in report
+
+
 # ── Structured output (JSON + Markdown alongside CSV) ──────────────────────
 
 
@@ -440,7 +696,7 @@ class TestCollectResultsStructuredOutput:
         json_path = tmp_path / "out.json"
         assert json_path.exists()
         envelope = json.loads(json_path.read_text())
-        assert envelope["version"] == "1.3"
+        assert envelope["version"] == "1.4"
         assert len(envelope["results"]) == 1
         record = envelope["results"][0]
         assert record["task"] == "copa"
@@ -823,3 +1079,40 @@ def test_evalchemy_output_metric_nshot_and_limit(tmp_path):
     assert rows.loc["MATH500", "performance"] == pytest.approx(0.658)
     assert set(rows["n_shot"].astype(str)) == {"0"}
     assert rows["limit"].isna().all()
+
+
+class TestJudgeArenaResults:
+    def test_metadata_is_collected_without_reading_artifact_json(self, tmp_path):
+        model = "EleutherAI/pythia-70m"
+        metadata = {
+            "schema_version": "judgearena-run-metadata/v1",
+            "run": {
+                "task": "arena-hard-v2.0",
+                "model": {"name": f"VLLM/{model}"},
+                "judge": {"model": "OpenRouter/example-judge"},
+            },
+            "results": {
+                "task": "arena-hard-v2.0",
+                "metrics": {"arena_hard_v20": {"winrate": 0.625, "num_battles": 500}},
+            },
+        }
+        run = tmp_path / "run"
+        result_dir = run / "results" / "0a1b2c3d4e"
+        (result_dir / "run").mkdir(parents=True)
+        (result_dir / "run" / "run-metadata.v1.json").write_text(json.dumps(metadata))
+        # JudgeArena's other JSON output is not a result
+        (result_dir / "results-native.json").write_text(json.dumps(metadata["results"]))
+        (run / "jobs.csv").write_text(
+            "model_path,task_path,n_shot,eval_suite\n"
+            f"{model},arena-hard-v2.0,0,judgearena\n"
+        )
+
+        collect_results(str(run), output_csv=str(tmp_path / "out.csv"), check=True)
+
+        df = pd.read_csv(tmp_path / "out.csv")
+        assert set(df["model_name"]) == {model}
+        assert dict(zip(df["metric_name"], df["performance"], strict=True)) == {
+            "arena_hard_v20.winrate": 0.625,
+            "arena_hard_v20.num_battles": 500,
+        }
+        assert not (tmp_path / "out_missing.csv").exists()

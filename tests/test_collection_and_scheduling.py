@@ -304,7 +304,7 @@ class TestProvenanceEnvelope:
         out = tmp_path / "out.csv"
         collect_results(str(tmp_path), str(out))
         envelope = json.loads((tmp_path / "out.json").read_text())
-        assert envelope["version"] == "1.3"
+        assert envelope["version"] == "1.4"
         assert envelope["metadata"] == {}
         assert envelope["oellm_version"] == __version__
         assert envelope["runs"][0]["model_revisions"] == {"m": "abc123"}
