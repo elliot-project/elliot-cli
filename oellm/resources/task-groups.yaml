@@ -528,6 +528,26 @@ task_groups:
         dataset: MMMU/MMMU_Pro
         subset: "standard (10 options)"
 
+  image-infovqa:
+    description: "InfographicVQA question answering on infographics (validation split) via lmms-eval"
+    suite: lmms_eval
+    metric: anls
+    n_shots: [0]
+    tasks:
+      # same dataset repo as image-docvqa, another subset
+      - task: infovqa_val
+        dataset: lmms-lab/DocVQA
+        subset: InfographicVQA
+
+  image-pope:
+    description: "POPE yes/no questions on object hallucination (F1) via lmms-eval"
+    suite: lmms_eval
+    metric: pope_f1_score
+    n_shots: [0]
+    tasks:
+      - task: pope
+        dataset: lmms-lab/POPE
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"

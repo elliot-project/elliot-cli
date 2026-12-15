@@ -16,6 +16,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
 | CLIP_benchmark (Image) | `image-clip-benchmark` (+ `-core` / `-retrieval` / `-imagenet` / `-vtab`) | 41 public WebDataset image benchmarks for OpenCLIP dual encoders: zero-shot classification, ImageNet robustness, VTAB, and image-text retrieval. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
 | CLIP_benchmark (Audio) | `audio-clip-benchmark` (+ `-maeb` / `-mseb` / `-hear` / `-smoke`) | 104 audio embedding tasks for CLAP and CLAP2 dual encoders across MAEB (30), MSEB (57), and HEAR (17), staged offline from `laion/clap-benchmark`. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
+| BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
 
 ### RegionDial-Bench
 
@@ -131,3 +132,21 @@ oellm-eval schedule \
 ```
 
 Evaluates CLAP and CLAP2 audio-text dual encoders on MAEB (30 tasks), MSEB (57 tasks), and HEAR (17 tasks), staging only the required splits from `laion/clap-benchmark`. Runs `clip_benchmark eval` via subprocess so it installs as an isolated `uv tool` alongside your general venv (matching `lighteval`). See the full [CLIP_benchmark Audio README](clip_benchmark_audio/README.md).
+
+### BoundingDocs
+
+**Metrics:** ANLS* (primary), mean IoU, IoU@0.5/0.75, per-source and macro
+averages, and the reference code's valid-replies-only variants
+
+```bash
+oellm-eval schedule \
+  --models HuggingFaceTB/SmolVLM-256M-Instruct \
+  --task-groups image-boundingdocs \
+  --venv-path ~/boundingdocs-venv
+```
+
+Requires a venv built with the `boundingdocs` extra. The model gets the page
+that holds the answer and the zero-shot prompt of Chen et al. 2025
+(arXiv:2509.10129), and must reply with the answer and its `[x, y, w, h]` box
+on a 0–1000 scale. The task stages 19 of the 49 test shards (3.4 GB) of the
+pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md).
