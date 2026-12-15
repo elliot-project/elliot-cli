@@ -20,7 +20,7 @@ Each task pre-stages only its `test/*` shards and metadata from
 ## Install & Usage
 
 ```bash
-uv pip install '.[image-clip-benchmark]'
+uv pip install '.[clip-benchmark-image]'
 
 # Local smoke test
 oellm-eval schedule --local --venv-path /path/to/venv \
