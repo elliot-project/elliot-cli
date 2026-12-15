@@ -393,6 +393,23 @@ class TestTaskScopedAuxStaging:
         assert _lookup_hf_model_repos_for_tasks(["hellaswag"]) == []
         assert _lookup_hf_dataset_files_for_tasks(["hellaswag"]) == []
 
+    def test_hf_model_entries_with_patterns(self, monkeypatch):
+        """A repo id stages the whole repo, a {"repo_id", "patterns"} entry only the
+        matching files."""
+        from oellm import utils
+
+        calls = []
+        monkeypatch.setattr(
+            "huggingface_hub.snapshot_download", lambda **kwargs: calls.append(kwargs)
+        )
+        utils._pre_download_hf_model_repos(
+            ["org/whole", {"repo_id": "org/part", "patterns": ["config.json"]}]
+        )
+        assert [(c["repo_id"], c["allow_patterns"]) for c in calls] == [
+            ("org/whole", None),
+            ("org/part", ["config.json"]),
+        ]
+
 
 # ── compare is model-aware and reads collect's own output ────────────────
 
