@@ -239,6 +239,7 @@ oellm-eval schedule \
 | Variable | Default | Description |
 |---|---|---|
 | `LMMS_BACKEND` | *(unset)* | Set to `vllm` to route `lmms-eval` tasks to `lmms_eval:vllm` (`VLLMAdapter`). |
+| `LM_EVAL_BACKEND` | `hf` | Set to `vllm` to run `lm-eval-harness` with `--model vllm` (supports `VLLM_*` args and single-node GPU packing). |
 | `VLLM_TENSOR_PARALLEL_SIZE` | `1` | Number of GPUs per vLLM engine instance (`tensor_parallel_size`). |
 | `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | Fraction of GPU VRAM allocated to vLLM KV cache. |
 | `VLLM_MAX_NUM_SEQS` | `512` | Maximum concurrent sequences in vLLM's scheduler. |

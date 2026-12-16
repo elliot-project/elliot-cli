@@ -60,13 +60,13 @@ class TestQuantizationScheduling:
             n_shot=0,
             load_in_4bit=True,
         )
-        # lm_eval twice (default + gpt-oss branch), evalchemy twice (hf + vllm
-        # branches), lmms_eval five times: {lmms_eval_model_args} is rendered
+        # lm_eval three times (tp probe + default + gpt-oss branch), evalchemy twice
+        # (hf + vllm branches), lmms_eval five times: {lmms_eval_model_args} is rendered
         # once to extract tensor_parallel_size for GPU-packing, once for the
         # multinode torchrun branch, twice for the single-node GPU-packing
         # branch (venv + container sub-branches), and once for the plain
         # run_python branch.
-        assert sbatch.count(",load_in_4bit=True") == 9
+        assert sbatch.count(",load_in_4bit=True") == 10
         assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 

@@ -292,9 +292,12 @@ def _lm_eval_chat_model_args(
     quantization: str,
     settings: dict,
     think_end_token: str | int | None,
+    vllm_args: dict | None = None,
 ) -> str:
     """lm-eval --model_args as JSON, the only form that carries chat_template_args."""
     args: dict = {"pretrained": "$model_path", "trust_remote_code": trust_remote_code}
+    if vllm_args:
+        args.update(vllm_args)
     if quantization:
         args[f"load_in_{quantization}"] = True
     # enable_thinking goes on its own: lm-eval checks think_end_token against
@@ -634,8 +637,14 @@ def schedule_evals(
     lm_eval_model_args = _adapter.to_lm_eval_args()
     lmms_eval_model_args = _adapter.to_lmms_eval_args()
     evalchemy_model_args = _adapter.to_evalchemy_args()
-    if "vllm" in _lmms_adapters_in_run:
-        if _lmms_adapters_in_run != {"vllm"}:
+    lm_eval_backend = (
+        "vllm"
+        if os.environ.get("LM_EVAL_BACKEND", "").strip().lower() == "vllm"
+        else "hf"
+    )
+    _needs_vllm = "vllm" in _lmms_adapters_in_run or lm_eval_backend == "vllm"
+    if _needs_vllm:
+        if "vllm" in _lmms_adapters_in_run and _lmms_adapters_in_run != {"vllm"}:
             raise ValueError(
                 "Cannot mix the 'vllm' lmms-eval adapter with other lmms-eval "
                 f"adapters in one schedule call (got {sorted(_lmms_adapters_in_run)}). "
@@ -643,6 +652,7 @@ def schedule_evals(
                 "schedule vllm-routed models separately."
             )
         _vllm_adapter = VLLMAdapter(
+            trust_remote_code=trust_remote_code,
             tensor_parallel_size=int(os.environ.get("VLLM_TENSOR_PARALLEL_SIZE", "1")),
             gpu_memory_utilization=float(
                 os.environ.get("VLLM_GPU_MEMORY_UTILIZATION", "0.9")
@@ -659,7 +669,10 @@ def schedule_evals(
             in ("1", "true"),
             extra_args=quantization_model_args,
         )
-        lmms_eval_model_args = _vllm_adapter.to_lmms_eval_args()
+        if "vllm" in _lmms_adapters_in_run:
+            lmms_eval_model_args = _vllm_adapter.to_lmms_eval_args()
+        if lm_eval_backend == "vllm":
+            lm_eval_model_args = _vllm_adapter.to_lm_eval_args()
     lighteval_trc = "trust_remote_code=True," if trust_remote_code else ""
 
     # Chat template settings (thinking mode) and generation settings. lm-eval
@@ -701,14 +714,36 @@ def schedule_evals(
             raise ValueError(
                 "--chat-template-args: enable_thinking must be true or false"
             )
+        _vllm_chat_extras = None
+        if lm_eval_backend == "vllm":
+            _vllm_chat_extras = {
+                "tensor_parallel_size": int(
+                    os.environ.get("VLLM_TENSOR_PARALLEL_SIZE", "1")
+                ),
+                "gpu_memory_utilization": float(
+                    os.environ.get("VLLM_GPU_MEMORY_UTILIZATION", "0.9")
+                ),
+            }
+            if os.environ.get("VLLM_MAX_MODEL_LEN"):
+                _vllm_chat_extras["max_model_len"] = int(os.environ["VLLM_MAX_MODEL_LEN"])
+            if os.environ.get("VLLM_ENFORCE_EAGER", "").strip().lower() in (
+                "1",
+                "true",
+            ):
+                _vllm_chat_extras["enforce_eager"] = True
         lm_eval_model_args = _lm_eval_chat_model_args(
             trust_remote_code,
             quantization,
             chat_settings,
             _THINK_END if thinking else None,
+            vllm_args=_vllm_chat_extras,
         )
         lm_eval_model_args_gpt_oss = _lm_eval_chat_model_args(
-            trust_remote_code, quantization, chat_settings, _GPT_OSS_THINK_END
+            trust_remote_code,
+            quantization,
+            chat_settings,
+            _GPT_OSS_THINK_END,
+            vllm_args=_vllm_chat_extras,
         )
         lm_eval_extra_flags = "--apply_chat_template"
         # A thinking model needs room to finish its reasoning. With the task's
@@ -1081,6 +1116,7 @@ def schedule_evals(
             "evalchemy": evalchemy_model_args,
         },
         "vllm_multinode": vllm_multinode,
+        "lm_eval_backend": lm_eval_backend,
         "nodes": _nodes_for_run,
         "model_revisions": model_revisions,
         "engine_versions": {} if skip_checks else _probe_engine_versions(venv_path),
@@ -1117,6 +1153,7 @@ def schedule_evals(
         judgearena_args=judgearena_args,
         judgearena_data=judgearena_data,
         quantization=quantization,
+        lm_eval_model=lm_eval_backend,
         lm_eval_model_args=lm_eval_model_args,
         lmms_eval_model_args=lmms_eval_model_args,
         lm_eval_model_args_gpt_oss=lm_eval_model_args_gpt_oss,

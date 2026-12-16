@@ -946,7 +946,11 @@ class TestLimitedRuns:
     def test_evalchemy_run_scheduled_with_limit_is_not_a_test_run(self, tmp_path):
         evalchemy = {
             "results": {"AIME24": {"num_total": 30, "accuracy_avg": 0.13}},
-            "config": {"model_args": "pretrained=/m", "limit": 2, "annotator_model": "auto"},
+            "config": {
+                "model_args": "pretrained=/m",
+                "limit": 2,
+                "annotator_model": "auto",
+            },
             "model_name": "/m",
         }
         _make_run(tmp_path / "runs", "smoke", 2, [evalchemy])
@@ -1065,14 +1069,27 @@ class TestCounters:
 
 def test_evalchemy_output_metric_nshot_and_limit(tmp_path):
     """evalchemy: accuracy_avg not num_total, zero-shot, and --limit is ignored by the engine."""
-    df = run_collect(tmp_path, {
-        "results": {
-            "AIME24": {"num_total": 30, "solved_avg": 4.0, "accuracy_avg": 0.1333, "num_repeat": 10},
-            "MATH500": {"num_total": 500, "num_solved": 329, "accuracy": 0.658},
+    df = run_collect(
+        tmp_path,
+        {
+            "results": {
+                "AIME24": {
+                    "num_total": 30,
+                    "solved_avg": 4.0,
+                    "accuracy_avg": 0.1333,
+                    "num_repeat": 10,
+                },
+                "MATH500": {"num_total": 500, "num_solved": 329, "accuracy": 0.658},
+            },
+            "config": {
+                "model": "vllm",
+                "model_args": "pretrained=/m",
+                "limit": 2,
+                "annotator_model": "auto",
+            },
+            "model_name": "/m",
         },
-        "config": {"model": "vllm", "model_args": "pretrained=/m", "limit": 2, "annotator_model": "auto"},
-        "model_name": "/m",
-    })
+    )
     rows = df.set_index("task")
     assert rows.loc["AIME24", "performance"] == pytest.approx(0.1333)
     assert rows.loc["AIME24", "performance_normalized"] == pytest.approx(13.33)

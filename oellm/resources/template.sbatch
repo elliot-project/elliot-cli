@@ -30,6 +30,7 @@ LOG_SAMPLES="{log_samples}"
 export OELLM_QUANTIZATION="{quantization}"
 # Non-empty => pass --trust_remote_code to lm_eval (dataset-side trust).
 LM_EVAL_TRC="{lm_eval_trc}"
+LM_EVAL_MODEL="{lm_eval_model}"
 VENV_PATH="{venv_path}"
 # CUDA_MODULE is cluster-specific (clusters.yaml); empty on clusters whose
 # venv/conda env already bundles its own nvcc, or that use a different
@@ -128,7 +129,8 @@ fi
 # to its own CUDA_VISIBLE_DEVICES slice) instead of one row at a time with
 # the rest of the node idle. Falls back to 1 (current sequential behavior)
 # when it doesn't divide evenly, or for every other suite.
-_vllm_tp=$(printf '%s' "{lmms_eval_model_args}" | grep -oP 'tensor_parallel_size=\K[0-9]+' || echo 1)
+_vllm_tp=$(printf '%s,%s' "{lmms_eval_model_args}" "{lm_eval_model_args}" | grep -oP 'tensor_parallel_size=\K[0-9]+' | head -n 1 || echo 1)
+_vllm_tp=${{_vllm_tp:-1}}
 VLLM_PACK_SIZE=1
 if [ -n "$_vllm_tp" ] && [ "$_vllm_tp" -gt 0 ] && [ $(($GPUS_PER_NODE % _vllm_tp)) -eq 0 ]; then
     VLLM_PACK_SIZE=$(($GPUS_PER_NODE / _vllm_tp))
@@ -335,6 +337,8 @@ do
         _packed_row=1
     elif [[ "$suite_normalized" =~ ^lmms[-_]eval$ && "${{eval_suite#*:}}" == vllm && "$VLLM_PACK_SIZE" -gt 1 ]]; then
         _packed_row=1
+    elif [[ "$suite_normalized" =~ ^lm[-_]eval(-harness)?$ && "$LM_EVAL_MODEL" == vllm && "$VLLM_PACK_SIZE" -gt 1 ]]; then
+        _packed_row=1
     fi
     if [ -z "$_packed_row" ] && [ "${{#_VLLM_PIDS[@]}}" -gt 0 ]; then
         _vllm_flush_batch
@@ -354,20 +358,74 @@ do
             case "$(printf '%s' "$model_path" | tr '[:upper:]' '[:lower:]')" in
                 *gpt-oss*) LM_EVAL_MODEL_ARGS={lm_eval_model_args_gpt_oss} ;;
             esac
-            run_python -m lm_eval --model hf \
-                --model_args "$LM_EVAL_MODEL_ARGS" \
-                --tasks "$task_path" \
-                --num_fewshot "$n_shot" \
-                --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
-                ${{LM_EVAL_TRC:+--trust_remote_code}} \
-                --confirm_run_unsafe_code \
-                ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
-                --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
-                --write_out \
-                ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
-                ${{LIMIT:+--limit $LIMIT}} \
-                ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags}
-            rc=$?
+            if [ "$LM_EVAL_MODEL" = vllm ] && [ -n "$_packed_row" ]; then
+                _vllm_slot=${{#_VLLM_PIDS[@]}}
+                _vllm_gpu_start=$((_vllm_slot * _vllm_tp))
+                _vllm_gpu_devices=$(seq -s, $_vllm_gpu_start $((_vllm_gpu_start + _vllm_tp - 1)))
+                (
+                    if [ -n "$VENV_PATH" ]; then
+                        export PATH="$VENV_PATH/bin:$PATH"
+                        export CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices
+                        _maybe_timeout python -m lm_eval --model "$LM_EVAL_MODEL" \
+                            --model_args "$LM_EVAL_MODEL_ARGS" \
+                            --tasks "$task_path" \
+                            --num_fewshot "$n_shot" \
+                            --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
+                            ${{LM_EVAL_TRC:+--trust_remote_code}} \
+                            --confirm_run_unsafe_code \
+                            ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
+                            --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
+                            --write_out \
+                            ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
+                            ${{LIMIT:+--limit $LIMIT}} \
+                            ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags} < /dev/null
+                    else
+                        _maybe_timeout singularity exec $SINGULARITY_ARGS \
+                            $SINGULARITY_ENV_ARGS \
+                            $SINGULARITY_HOME_ARG \
+                            --bind "$BIND_PATHS" \
+                            $EVAL_SIF_PATH \
+                            env CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices \
+                            python -m lm_eval --model "$LM_EVAL_MODEL" \
+                                --model_args "$LM_EVAL_MODEL_ARGS" \
+                                --tasks "$task_path" \
+                                --num_fewshot "$n_shot" \
+                                --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
+                                ${{LM_EVAL_TRC:+--trust_remote_code}} \
+                                --confirm_run_unsafe_code \
+                                ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
+                                --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
+                                --write_out \
+                                ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
+                                ${{LIMIT:+--limit $LIMIT}} \
+                                ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags} < /dev/null
+                    fi
+                ) &
+                _VLLM_PIDS+=($!)
+                _VLLM_ROW_DESC+=("$task_path ($eval_suite) for model=$model_path n_shot=$n_shot")
+                _VLLM_OUT_DIR+=("$EVAL_OUT_DIR")
+                _VLLM_OUT_PAT+=("$EVAL_OUT_PAT")
+                _VLLM_EVAL_TASKS+=("$EVAL_TASKS")
+                rc="__ASYNC__"
+                if [ "${{#_VLLM_PIDS[@]}}" -ge "$VLLM_PACK_SIZE" ]; then
+                    _vllm_flush_batch
+                fi
+            else
+                run_python -m lm_eval --model "$LM_EVAL_MODEL" \
+                    --model_args "$LM_EVAL_MODEL_ARGS" \
+                    --tasks "$task_path" \
+                    --num_fewshot "$n_shot" \
+                    --output_path "$EVAL_OUT_DIR/$RUN_ID.json" \
+                    ${{LM_EVAL_TRC:+--trust_remote_code}} \
+                    --confirm_run_unsafe_code \
+                    ${{LM_EVAL_INCLUDE_PATH:+--include_path $$LM_EVAL_INCLUDE_PATH}} \
+                    --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
+                    --write_out \
+                    ${{CACHE_REQUESTS:+--cache_requests $CACHE_REQUESTS}} \
+                    ${{LIMIT:+--limit $LIMIT}} \
+                    ${{LOG_SAMPLES:+--log_samples}} {lm_eval_extra_flags}
+                rc=$?
+            fi
             echo "----------------------------------------------------"
             ;;
         lighteval|light-eval)

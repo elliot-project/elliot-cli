@@ -106,19 +106,19 @@ class DefaultHFAdapter(BaseModelAdapter):
 
 
 class VLLMAdapter(BaseModelAdapter):
-    """vLLM backend adapter for lmms-eval (``--model vllm``).
+    """vLLM backend adapter for lmms-eval (``--model vllm``) and lm-eval-harness.
 
     Builds a self-contained ``--model_args`` string — unlike
     :class:`DefaultHFAdapter`, it never references template.sbatch's
     ``$_lmms_extra_args`` (which defaults to ``device_map=auto``, not a vLLM
-    argument). lm-eval/evalchemy args are unused for this engine; the
-    vLLM-only suite never routes there.
+    argument).
     """
 
     def __init__(
         self,
         model_path: str | Path = "$model_path",
         *,
+        trust_remote_code: bool = True,
         tensor_parallel_size: int = 1,
         gpu_memory_utilization: float = 0.9,
         max_num_seqs: int = 512,
@@ -129,6 +129,7 @@ class VLLMAdapter(BaseModelAdapter):
         extra_args: str = "",
     ) -> None:
         self._path = model_path
+        self._trust = trust_remote_code
         self._tp = tensor_parallel_size
         self._gmu = gpu_memory_utilization
         self._mns = max_num_seqs
@@ -143,7 +144,17 @@ class VLLMAdapter(BaseModelAdapter):
         return self._path
 
     def to_lm_eval_args(self) -> str:
-        raise NotImplementedError("VLLMAdapter only supports the lmms_eval engine")
+        args = (
+            f'pretrained="{self._path}",'
+            f"tensor_parallel_size={self._tp},"
+            f"gpu_memory_utilization={self._gmu},"
+            f"trust_remote_code={self._trust}"
+        )
+        if self._mml is not None:
+            args += f",max_model_len={self._mml}"
+        if self._enforce_eager:
+            args += ",enforce_eager=True"
+        return args + self._extra
 
     def to_lmms_eval_args(self) -> str:
         args = (

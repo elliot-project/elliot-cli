@@ -103,7 +103,9 @@ def test_single_node_vllm_no_pack_when_tp_does_not_divide_evenly(tmp_path):
     assert "tensor_parallel_size=3" in sbatch
     out = subprocess.run(
         ["bash", "-c", _pack_size_snippet(sbatch) + 'echo "$VLLM_PACK_SIZE"'],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     assert out == "1"
 
@@ -118,7 +120,9 @@ def test_pack_size_evaluates_to_four_for_tp1_on_four_gpus(tmp_path):
     sbatch, _ = _schedule_vllm(tmp_path, tp=1, gpus_per_node=4)
     out = subprocess.run(
         ["bash", "-c", _pack_size_snippet(sbatch) + 'echo "$VLLM_PACK_SIZE"'],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     assert out == "4"
 
@@ -164,3 +168,70 @@ def test_vllm_opt_in_does_not_hijack_default_routing(monkeypatch):
     assert detect_lmms_model_type("Qwen/Qwen3.5-2B") != "vllm"
     monkeypatch.setenv("LMMS_BACKEND", "vllm")
     assert detect_lmms_model_type("Qwen/Qwen3.5-2B") == "vllm"
+
+
+def test_lm_eval_vllm_backend_and_gpu_packing(tmp_path):
+    """LM_EVAL_BACKEND=vllm switches lm_eval to --model vllm with VLLMAdapter
+    args and enables single-node GPU packing when TP divides GPUS_PER_NODE."""
+    env = {
+        "EVAL_OUTPUT_DIR": str(tmp_path),
+        "LM_EVAL_BACKEND": "vllm",
+        "GPUS_PER_NODE": "4",
+        "VLLM_TENSOR_PARALLEL_SIZE": "1",
+        "VLLM_ENFORCE_EAGER": "1",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        schedule_evals(
+            models="Qwen/Qwen2.5-3B-Instruct",
+            tasks="gsm8k",
+            n_shot=0,
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    script_path = next(tmp_path.glob("**/submit_evals.sbatch"))
+    sbatch = script_path.read_text()
+    assert 'LM_EVAL_MODEL="vllm"' in sbatch
+    assert (
+        'LM_EVAL_MODEL_ARGS=pretrained="$model_path",tensor_parallel_size=1,gpu_memory_utilization=0.9,trust_remote_code=True,enforce_eager=True'
+        in sbatch
+    )
+    assert "VLLM_PACK_SIZE=$((4 / _vllm_tp))" in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_lm_eval_vllm_with_chat_template_args_preserves_vllm_settings(tmp_path):
+    """Combining LM_EVAL_BACKEND=vllm with --chat-template-args must keep
+    tensor_parallel_size, gpu_memory_utilization, and enforce_eager in JSON model_args."""
+    env = {
+        "EVAL_OUTPUT_DIR": str(tmp_path),
+        "LM_EVAL_BACKEND": "vllm",
+        "VLLM_TENSOR_PARALLEL_SIZE": "2",
+        "VLLM_ENFORCE_EAGER": "1",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        schedule_evals(
+            models="Qwen/Qwen3-8B",
+            tasks="gsm8k",
+            n_shot=0,
+            chat_template_args="enable_thinking=true",
+            gen_kwargs="max_gen_toks=2048",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    script_path = next(tmp_path.glob("**/submit_evals.sbatch"))
+    sbatch = script_path.read_text()
+    assert 'LM_EVAL_MODEL="vllm"' in sbatch
+    assert r"\"tensor_parallel_size\": 2" in sbatch
+    assert r"\"enforce_eager\": true" in sbatch
+    assert r"\"enable_thinking\": true" in sbatch
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
