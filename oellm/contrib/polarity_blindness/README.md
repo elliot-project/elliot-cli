@@ -39,7 +39,7 @@ Required variables:
 
 ## Run
 
-By default both the model under test and the judge run with offline vLLM on the node, one after the other in separate processes. `schedule` downloads the judge beforehand like any other model. This needs `vllm` in the venv.
+Unless an API is set (see below), the model under test and the judge named in `POLARITY_BLINDNESS_JUDGE_MODEL` both run with offline vLLM on the node, one after the other in separate processes. `schedule` downloads the judge beforehand like any other model. This needs `vllm` in the venv.
 
 ```bash
 export POLARITY_BLINDNESS_DIR=/path/to/polarity-blindness

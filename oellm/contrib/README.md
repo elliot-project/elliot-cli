@@ -140,7 +140,8 @@ oellm-eval schedule \
 ```
 
 The requests, prompt templates and judge rubric are read from a local clone of
-the paper's repository (`POLARITY_BLINDNESS_DIR`). The model under test and the
-judge run with offline vLLM by default; either can use an OpenAI-compatible
-API instead. There is no default judge, because scores from different judges
-are not comparable. See the full [Polarity Blindness README](polarity_blindness/README.md).
+the paper's repository (`POLARITY_BLINDNESS_DIR`). The judge model must be
+named: there is no default, because scores from different judges are not
+comparable. The model under test and the judge run with offline vLLM on the
+node unless an OpenAI-compatible API is set for them. See the full
+[Polarity Blindness README](polarity_blindness/README.md).
