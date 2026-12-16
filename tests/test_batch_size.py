@@ -44,13 +44,14 @@ class TestBatchSizeReachesTheScript:
         sbatch = _schedule(
             tmp_path, monkeypatch, models="org/m", tasks="hellaswag", n_shot=0
         )
-        # lm_eval + both evalchemy backends use the shared {LM_EVAL_BATCH_SIZE:-auto}
+        # lm_eval (3 branches: packed venv, packed container, plain) + both
+        # evalchemy backends use the shared {LM_EVAL_BATCH_SIZE:-auto}
         # default (their HF backends auto-detect a batch size). The
         # lmms-eval vllm adapter can't take "auto" (it does int(batch_size)
         # internally); LM_EVAL_BATCH_SIZE is always exported with a
         # concrete value so it coerces "auto" to 64 itself at runtime
         # rather than relying on a bash ${VAR:-default}.
-        assert sbatch.count('--batch_size "${LM_EVAL_BATCH_SIZE:-auto}"') == 3
+        assert sbatch.count('--batch_size "${LM_EVAL_BATCH_SIZE:-auto}"') == 5
         assert '_vllm_batch_size="${LM_EVAL_BATCH_SIZE:-64}"' in sbatch
         assert '--batch_size "$_vllm_batch_size"' in sbatch
         assert "--batch_size auto" not in sbatch
