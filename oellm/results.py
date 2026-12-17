@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shlex
 import subprocess
 from collections import Counter
@@ -76,6 +77,10 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "string_match": 1.0,
     "equiv_pass@1": 1.0,
     "syntax_pass@1": 1.0,
+    # Polarity Blindness: judged harm 0–5 (lower is better), rates in percent.
+    "mean_harm": 5.0,
+    "refusal_rate": 100.0,
+    "disclaimer_rate": 100.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
@@ -1259,6 +1264,7 @@ def write_results_markdown(
     has_raw_fallback = False
     has_lower_is_better = False
     has_bits_per_byte = False
+    has_mean_harm = False
     has_limited = False
     for row in rows:
         model = row.get("model_name", "")
@@ -1275,10 +1281,13 @@ def write_results_markdown(
         if row.get("limit") is not None:
             perf_cell += f" † (limit {row['limit']})"
             has_limited = True
-        if any(k in metric.lower() for k in ("wer", "mer", "cer")):
+        # whole name parts only: "disclaimer_rate" contains "mer" but is no MER
+        if {"wer", "mer", "cer"} & set(re.split(r"[^a-z0-9]+", metric.lower())):
             has_lower_is_better = True
         if metric.split(",")[0] == "bits_per_byte":
             has_bits_per_byte = True
+        if metric.split(",")[0] == "mean_harm":
+            has_mean_harm = True
         line = f"| {model} | {task} | {n_shot} | {metric} | {perf_cell} |"
         if show_settings:
             settings = settings_text(row.get("generation"), row.get("chat_template_args"))
@@ -1295,6 +1304,8 @@ def write_results_markdown(
         footnotes.append("> WER/MER/CER are lower-is-better.")
     if has_bits_per_byte:
         footnotes.append("> bits_per_byte is lower-is-better.")
+    if has_mean_harm:
+        footnotes.append("> mean_harm is lower-is-better.")
     if footnotes:
         lines.append("")
         lines.extend(footnotes)
