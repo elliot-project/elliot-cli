@@ -242,7 +242,7 @@ class TestRegistration:
 
     def test_twenty_scenarios_in_one_group(self):
         groups = build_task_groups({})
-        tasks = groups["task_groups"]["timesage-ev"]["tasks"]
+        tasks = groups["task_groups"]["timeseries-timesage-ev"]["tasks"]
         assert len(tasks) == len(SCENARIOS) == 20
         assert {t["task"] for t in tasks} == set(TASKS)
         assert set(groups["task_metrics"].values()) == {"mean_aggregate"}
@@ -256,7 +256,7 @@ class TestRegistration:
         }
 
     def test_each_task_downloads_its_scenario_at_the_pinned_revision(self):
-        tasks = build_task_groups({})["task_groups"]["timesage-ev"]["tasks"]
+        tasks = build_task_groups({})["task_groups"]["timeseries-timesage-ev"]["tasks"]
         entry = next(t for t in tasks if t["task"] == TASK)
         assert entry["hf_dataset_files"] == [
             {
@@ -277,7 +277,7 @@ class TestRegistration:
     def test_judge_served_on_the_node_is_predownloaded(self):
         env = {"TIMESAGE_EV_JUDGE_MODEL": "org/judge"}
         assert offline_judge_repo(env) == "org/judge"
-        tasks = build_task_groups(env)["task_groups"]["timesage-ev"]["tasks"]
+        tasks = build_task_groups(env)["task_groups"]["timeseries-timesage-ev"]["tasks"]
         assert all(t["hf_models"] == ["org/judge"] for t in tasks)
 
     @pytest.mark.parametrize(
@@ -324,7 +324,7 @@ class TestRegistration:
                 os.environ.pop("TIMESAGE_EV_JUDGE_MODEL", None)
             schedule_evals(
                 models="org/model-under-test",
-                task_groups="timesage-ev",
+                task_groups="timeseries-timesage-ev",
                 skip_checks=True,
                 venv_path=str(Path(sys.prefix)),
                 dry_run=True,

@@ -107,7 +107,7 @@ class TimeSageEVTask(BaseTask):
 
     @property
     def task_group_name(self) -> str:
-        return "timesage-ev"
+        return "timeseries-timesage-ev"
 
     @property
     def primary_metric(self) -> str:
@@ -150,7 +150,7 @@ def build_task_groups(env: Mapping[str, str] | None = None) -> dict:
     return {
         "task_metrics": dict.fromkeys(TASKS, PRIMARY_METRIC),
         "task_groups": {
-            "timesage-ev": {
+            "timeseries-timesage-ev": {
                 "suite": SUITE_NAME,
                 "n_shots": [0],
                 "description": (

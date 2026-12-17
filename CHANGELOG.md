@@ -24,7 +24,7 @@ it before comparing runs made with different versions.
 
 ### Added
 
-- `timesage-ev` task group: TimeSage-EV, agentic analysis of 20 public time series over 24 data releases each. One agent episode per scenario with the reference's own runner, agent and four-axis evaluator, read from a local clone (`TIMESAGE_EV_DIR`); a judge model is required.
+- `timeseries-timesage-ev` task group: TimeSage-EV, agentic analysis of 20 public time series over 24 data releases each. One agent episode per scenario with the reference's own runner, agent and four-axis evaluator, read from a local clone (`TIMESAGE_EV_DIR`); a judge model is required.
 - `image-boundingdocs` task group: BoundingDocs v2.0 (ELLIOT), document question answering with the answer's bounding box, on a fixed 940-question test subset balanced over its 11 sources. Scored with ANLS* on the answer and IoU on its box (`boundingdocs` extra).
 - `bpb-corpus` task group: bits-per-byte on WikiText-2 for comparing small models.
 - `bpb-flores-eu` task group: bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages.

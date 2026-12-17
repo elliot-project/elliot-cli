@@ -6,7 +6,7 @@ This suite runs the benchmark's sequential protocol. For each scenario, the mode
 
 ## Tasks and metrics
 
-There is one task per scenario, `timesage_ev_<scenario>`, and the task group `timesage-ev` holds all 20.
+There is one task per scenario, `timesage_ev_<scenario>`, and the task group `timeseries-timesage-ev` holds all 20.
 
 | Metric | Meaning |
 |---|---|
@@ -42,7 +42,7 @@ export TIMESAGE_EV_ARGS="--config /path/to/judge.yaml"
 
 oellm-eval schedule \
     --models /path/to/model \
-    --task-groups timesage-ev \
+    --task-groups timeseries-timesage-ev \
     --venv-path /path/to/.venv
 
 oellm-eval collect /path/to/eval-output-dir --check

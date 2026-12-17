@@ -364,7 +364,7 @@ class TestTimeSageEVSuite:
         from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
         from oellm.task_groups import _expand_task_groups
 
-        expanded = _expand_task_groups(["timesage-ev"])
+        expanded = _expand_task_groups(["timeseries-timesage-ev"])
         assert len(expanded) == 20
         assert {(r.n_shot, r.suite) for r in expanded} == {(0, "timesage_ev")}
         assert _load_task_metrics()["timesage_ev_noaa_cpc_ao_monthly_phase"] == (
