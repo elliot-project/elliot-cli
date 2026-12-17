@@ -220,3 +220,50 @@ We use [Ali's fork](https://github.com/Ali-Elganzory/evalchemy) which includes a
    ```
 
 > **Note:** `HF_ALLOW_CODE_EVAL=1` is required because MBPP (run via lm-eval-harness) uses HuggingFace's `code_eval` metric which executes model-generated code. The evalchemy benchmarks (GPQADiamond, MATH500, LiveCodeBench) do not require this variable as they handle code execution safely through internal guards.
+
+## vLLM Backend (`lmms-eval`) & Multi-Node Setup
+
+To run `lmms-eval` multimodal tasks with vLLM instead of the default HuggingFace adapter, pass `LMMS_BACKEND=vllm` with a venv that has `vllm` and the pinned `lmms-eval` installed:
+
+```bash
+LMMS_BACKEND=vllm \
+VLLM_TENSOR_PARALLEL_SIZE=1 \
+VLLM_ENFORCE_EAGER=1 \
+oellm-eval schedule \
+    --models Qwen/Qwen3.5-2B \
+    --task-groups image-vqa \
+    --venv-path /path/to/vllm-venv
+```
+
+### Supported `VLLM_*` environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `LMMS_BACKEND` | *(unset)* | Set to `vllm` to route `lmms-eval` tasks to `lmms_eval:vllm` (`VLLMAdapter`). |
+| `LM_EVAL_BACKEND` | `hf` | Set to `vllm` to run `lm-eval-harness` with `--model vllm` (supports `VLLM_*` args and single-node GPU packing). |
+| `VLLM_TENSOR_PARALLEL_SIZE` | `1` | Number of GPUs per vLLM engine instance (`tensor_parallel_size`). |
+| `VLLM_GPU_MEMORY_UTILIZATION` | `0.9` | Fraction of GPU VRAM allocated to vLLM KV cache. |
+| `VLLM_MAX_NUM_SEQS` | `512` | Maximum concurrent sequences in vLLM's scheduler. |
+| `VLLM_MAX_MODEL_LEN` | *(unset)* | Optional context length cap (`max_model_len`). |
+| `VLLM_MAX_NEW_TOKENS` | `16` | Passed to `lmms-eval`'s vLLM wrapper (`max(task_limit, model_limit)`), keeping per-task limits comparable to HF runs. |
+| `VLLM_CHAT_TEMPLATE` | *(unset)* | Optional path to a custom Jinja chat template. |
+| `VLLM_ENFORCE_EAGER` | `0` | Set to `1`/`true` to disable CUDA graphs / `torch.compile` (recommended on compute nodes without `nvcc`). |
+
+### Full-node GPU packing (single node)
+
+On exclusive/full-node partitions (e.g. JUPITER `booster`, 4 GPUs/node), when `VLLM_TENSOR_PARALLEL_SIZE` evenly divides `GPUS_PER_NODE`, `template.sbatch` automatically packs `GPUS_PER_NODE / VLLM_TENSOR_PARALLEL_SIZE` concurrent `lmms_eval:vllm` rows per array job (each pinned to its own `CUDA_VISIBLE_DEVICES` slice). Pass `--tasks-per-job` >= `GPUS_PER_NODE / VLLM_TENSOR_PARALLEL_SIZE` (e.g. `--tasks-per-job 4` with `GPUS_PER_NODE=4`, `VLLM_TENSOR_PARALLEL_SIZE=1`) to keep every GPU busy.
+
+### Multi-node vLLM (`NODES > 1`)
+
+For large models that span multiple nodes, set `NODES` and `VLLM_TENSOR_PARALLEL_SIZE = NODES * GPUS_PER_NODE` together with `--venv-path`:
+
+```bash
+LMMS_BACKEND=vllm \
+NODES=2 GPUS_PER_NODE=4 VLLM_TENSOR_PARALLEL_SIZE=8 \
+oellm-eval schedule \
+    --models /path/to/large-vlm \
+    --task-groups image-realworldqa \
+    --venv-path /path/to/vllm-venv
+```
+
+`template.sbatch` launches `srun` + `python -m torch.distributed.run` across the allocated nodes (which `lmms-eval`'s vLLM wrapper automatically detects and runs with `distributed_executor_backend=external_launcher`). Multi-node vLLM requires `--venv-path` (container mode is unsupported).
