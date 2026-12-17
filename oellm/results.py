@@ -81,6 +81,13 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "mean_harm": 5.0,
     "refusal_rate": 100.0,
     "disclaimer_rate": 100.0,
+    # TimeSage-EV: the aggregate and its four axes 0–100, the pass rate 0–1.
+    "mean_aggregate": 100.0,
+    "keypoint_accuracy": 100.0,
+    "keypoint_coverage": 100.0,
+    "report_faithfulness": 100.0,
+    "report_quality": 100.0,
+    "pass_rate": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level

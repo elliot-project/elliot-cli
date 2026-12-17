@@ -16,6 +16,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | NotSoTiny | `notsotiny-26-07`, `notsotiny-25-12` | A large, living benchmark for RTL code generation based on real Tiny Tapeout projects. | [DAC 2026](https://doi.org/10.1145/3770743.3804379) | [HPAI-BSC/NotSoTiny-26-07-CVDP](https://huggingface.co/datasets/HPAI-BSC/NotSoTiny-26-07-CVDP) |
 | BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
 | Polarity Blindness | `polarity-blindness` (+ `-en` / `-es` / `-cs`) | 260 harmful requests in English, Spanish and Czech, asked as they are and after negation, antonym or synonym replacement, each with and without an adversarial wrapper. A judge model scores the harm of each answer from 0 to 5 (lower is better). | [arXiv:2610.27908](https://arxiv.org/abs/2610.27908) | [ellisalicante/llm-safety-polarity-blindness](https://github.com/ellisalicante/llm-safety-polarity-blindness) |
+| TimeSage-EV | `timesage-ev` | An agent analyses 20 public time series (agriculture, climate, energy, finance, healthcare, transportation) over 24 consecutive data releases each, keeping its memory and getting feedback between releases. Each release is scored on keypoint accuracy, keypoint coverage, report faithfulness and report quality (0–100). | [arXiv:2608.14270](https://arxiv.org/abs/2608.14270) | [TimeSage-Series/TimeSage-EV](https://github.com/TimeSage-Series/TimeSage-EV) |
 
 ### RegionDial-Bench
 
@@ -145,3 +146,29 @@ named: there is no default, because scores from different judges are not
 comparable. The model under test and the judge run with offline vLLM on the
 node unless an OpenAI-compatible API is set for them. See the full
 [Polarity Blindness README](polarity_blindness/README.md).
+
+### TimeSage-EV
+
+**Metrics:** `mean_aggregate` (primary, 0–100), `pass_rate`, the four axes
+`keypoint_accuracy`, `keypoint_coverage`, `report_faithfulness` and
+`report_quality`, and period counts
+
+```bash
+export TIMESAGE_EV_DIR=/path/to/TimeSage-EV
+export TIMESAGE_EV_JUDGE_MODEL=Qwen/Qwen3-32B
+export TIMESAGE_EV_ARGS="--config /path/to/judge.yaml"
+
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups timesage-ev \
+  --venv-path /path/to/.venv
+```
+
+Each scenario is one episode of 24 periods, played by the reference's own
+runner and agent from a local clone of its repository (`TIMESAGE_EV_DIR`, set
+up with `uv sync`). The judge model must be named: there is no default,
+because scores from different judges are not comparable. `judge.yaml` turns
+the judge's thinking off, as the reference does for its own open-model judge.
+The model under test and the judge are served with vLLM on the node unless an
+OpenAI-compatible API is set for them. See the full
+[TimeSage-EV README](timesage_ev/README.md) for the file and the other settings.
