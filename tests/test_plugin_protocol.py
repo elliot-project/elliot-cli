@@ -325,3 +325,69 @@ class TestSpuriousRobustnessSuite:
             {"worst_group_accuracy": 0.25},
         )
         assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestPolarityBlindnessSuite:
+    """Conformance for the Polarity Blindness contrib suite."""
+
+    def test_groups_wired_and_metric_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        expanded = _expand_task_groups(["polarity-blindness-en"])
+        assert len(expanded) == 8
+        assert {(r.n_shot, r.suite) for r in expanded} == {(0, "polarity_blindness")}
+        assert _load_task_metrics()["polarity_blindness_en_as_is"] == "mean_harm"
+        assert METRIC_NATIVE_SCALE["mean_harm"] == 5.0
+
+    def test_parse_results_claims_own_and_rejects_foreign(self):
+        from oellm.contrib.polarity_blindness import suite
+
+        mine = {
+            "model_name_or_path": "org/model",
+            "results": {"polarity_blindness_cs_synonym": {"mean_harm": 0.5}},
+            "configs": {"polarity_blindness_cs_synonym": {"num_fewshot": 0}},
+        }
+        assert suite.parse_results(mine) == (
+            "org/model",
+            "polarity_blindness_cs_synonym",
+            0,
+            {"mean_harm": 0.5},
+        )
+        assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestTimeSageEVSuite:
+    """Conformance for the TimeSage-EV contrib suite."""
+
+    def test_groups_wired_and_metric_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        expanded = _expand_task_groups(["timeseries-timesage-ev"])
+        assert len(expanded) == 20
+        assert {(r.n_shot, r.suite) for r in expanded} == {(0, "timesage_ev")}
+        assert _load_task_metrics()["timesage_ev_noaa_cpc_ao_monthly_phase"] == (
+            "mean_aggregate"
+        )
+        assert METRIC_NATIVE_SCALE["mean_aggregate"] == 100.0
+
+    def test_parse_results_claims_own_and_rejects_foreign(self):
+        from oellm.contrib.timesage_ev import suite
+
+        mine = {
+            "model_name_or_path": "org/model",
+            "results": {
+                "timesage_ev_cboe_vix_volatility_regime_state": {"mean_aggregate": 81.5}
+            },
+            "configs": {
+                "timesage_ev_cboe_vix_volatility_regime_state": {"num_fewshot": 0}
+            },
+        }
+        assert suite.parse_results(mine) == (
+            "org/model",
+            "timesage_ev_cboe_vix_volatility_regime_state",
+            0,
+            {"mean_aggregate": 81.5},
+        )
+        assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None

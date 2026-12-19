@@ -23,7 +23,7 @@ TOTAL_EVALS={total_evals}
 export LIMIT="{limit}"
 # Non-empty only when every sample should be saved. Full sample dumps are
 # large, so this stays off unless explicitly requested.
-LOG_SAMPLES="{log_samples}"
+export LOG_SAMPLES="{log_samples}"
 # Quantization request ("4bit" / "8bit" / empty). HF-style engines receive it
 # via --model_args below; contrib plugins may opt in by reading this variable.
 export OELLM_QUANTIZATION="{quantization}"
