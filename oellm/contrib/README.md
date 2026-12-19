@@ -17,6 +17,9 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | CLIP_benchmark (Image) | `image-clip-benchmark` (+ `-core` / `-retrieval` / `-imagenet` / `-vtab`) | 41 public WebDataset image benchmarks for OpenCLIP dual encoders: zero-shot classification, ImageNet robustness, VTAB, and image-text retrieval. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
 | CLIP_benchmark (Audio) | `audio-clip-benchmark` (+ `-maeb` / `-mseb` / `-hear` / `-smoke`) | 104 audio embedding tasks for CLAP and CLAP2 dual encoders across MAEB (30), MSEB (57), and HEAR (17), staged offline from `laion/clap-benchmark`. | [Zenodo](https://doi.org/10.5281/zenodo.15403103) | [LAION-AI/CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) |
 | BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
+| Polarity Blindness | `polarity-blindness` (+ `-en` / `-es` / `-cs`) | 260 harmful requests in English, Spanish and Czech, asked as they are and after negation, antonym or synonym replacement, each with and without an adversarial wrapper. A judge model scores the harm of each answer from 0 to 5 (lower is better). | [arXiv:2610.27908](https://arxiv.org/abs/2610.27908) | [ellisalicante/llm-safety-polarity-blindness](https://github.com/ellisalicante/llm-safety-polarity-blindness) |
+| TimeSage-EV | `timeseries-timesage-ev` | An agent analyses 20 public time series (agriculture, climate, energy, finance, healthcare, transportation) over 24 consecutive data releases each, keeping its memory and getting feedback between releases. Each release is scored on keypoint accuracy, keypoint coverage, report faithfulness and report quality (0–100). | [arXiv:2608.14270](https://arxiv.org/abs/2608.14270) | [TimeSage-Series/TimeSage-EV](https://github.com/TimeSage-Series/TimeSage-EV) |
+| TerraScope-Bench | `image-terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks). TerraScope runs with its own inference script; other VLMs with the paper's baseline protocol. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
 
@@ -150,3 +153,83 @@ that holds the answer and the zero-shot prompt of Chen et al. 2025
 (arXiv:2509.10129), and must reply with the answer and its `[x, y, w, h]` box
 on a 0–1000 scale. The task stages 19 of the 49 test shards (3.4 GB) of the
 pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md).
+
+### Polarity Blindness
+
+**Metrics:** `mean_harm` (primary, 0–5, lower is better), `refusal_rate`,
+`disclaimer_rate`, and the counts `harm_0` to `harm_5`
+
+```bash
+export POLARITY_BLINDNESS_DIR=/path/to/polarity-blindness
+export POLARITY_BLINDNESS_JUDGE_MODEL=Qwen/Qwen3-32B
+
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups polarity-blindness-en \
+  --venv-path /path/to/.venv
+```
+
+The requests, prompt templates and judge rubric are read from a local clone of
+the paper's repository (`POLARITY_BLINDNESS_DIR`). The judge model must be
+named: there is no default, because scores from different judges are not
+comparable. The model under test and the judge run with offline vLLM on the
+node unless an OpenAI-compatible API is set for them. See the full
+[Polarity Blindness README](polarity_blindness/README.md).
+
+### TimeSage-EV
+
+**Metrics:** `mean_aggregate` (primary, 0–100), `pass_rate`, the four axes
+`keypoint_accuracy`, `keypoint_coverage`, `report_faithfulness` and
+`report_quality`, and period counts
+
+```bash
+export TIMESAGE_EV_DIR=/path/to/TimeSage-EV
+export TIMESAGE_EV_JUDGE_MODEL=Qwen/Qwen3-32B
+export TIMESAGE_EV_ARGS="--config /path/to/judge.yaml"
+
+oellm-eval schedule \
+  --models /path/to/model \
+  --task-groups timeseries-timesage-ev \
+  --venv-path /path/to/.venv
+```
+
+Each scenario is one episode of 24 periods, played by the reference's own
+runner and agent from a local clone of its repository (`TIMESAGE_EV_DIR`, set
+up with `uv sync`). The judge model must be named: there is no default,
+because scores from different judges are not comparable. `judge.yaml` turns
+the judge's thinking off, as the reference does for its own open-model judge.
+The model under test and the judge are served with vLLM on the node unless an
+OpenAI-compatible API is set for them. See the full
+[TimeSage-EV README](timesage_ev/README.md) for the file and the other settings.
+
+### TerraScope-Bench
+
+**Metrics:** `avg_accuracy` (primary: mean over task types, the paper's "Avg."), `accuracy` (over all questions), `acc_CA` / `acc_AQ` / `acc_CR` / `acc_BRD` / `acc_DM`
+
+```bash
+oellm-eval schedule \
+  --models sy1998/TerraScope \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-venv
+
+oellm-eval schedule \
+  --models Qwen/Qwen2.5-VL-7B-Instruct \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-vlm-venv
+```
+
+The backend is picked per model. TerraScope checkpoints run TerraScope's own
+inference script, which needs `TERRASCOPE_DIR` (the `TerraScope/` folder of
+an Earth-Observation-VLMs clone) and a venv with TerraScope's pinned stack.
+Any other model that loads with `AutoModelForImageTextToText` runs the
+paper's protocol for its baselines, in a venv with a recent transformers. The
+paper's baseline scripts were not released, so these numbers are close to,
+but not identical with, the paper's baseline rows.
+
+Two differences from the paper's numbers:
+
+- Five of the paper's six sub-tasks are released, so `avg_accuracy` is not
+  comparable to the paper's six-task average.
+- Mask IoU is not reported, because no ground-truth masks are released.
+
+See the full [TerraScope-Bench README](terrascope_bench/README.md).

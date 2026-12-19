@@ -160,3 +160,25 @@ def test_write_markdown_empty_rows(tmp_path: Path) -> None:
     write_results_markdown([], out)
     text = out.read_text()
     assert "| Model |" in text  # header still present
+
+
+def _row(task: str, metric: str, value: float) -> dict:
+    return {
+        "model_name": "org/model",
+        "task": task,
+        "n_shot": 0,
+        "metric_name": metric,
+        "performance": value,
+        "performance_normalized": value,
+    }
+
+
+def test_error_rate_footnote_matches_whole_metric_names(tmp_path: Path) -> None:
+    """ "disclaimer_rate" contains "mer" but is not a mixed error rate."""
+    note = "WER/MER/CER are lower-is-better"
+    out = tmp_path / "results.md"
+    write_results_markdown([_row("polarity", "disclaimer_rate", 40.0)], out)
+    assert note not in out.read_text()
+    for metric in ("wer,none", "mer,none", "cer"):
+        write_results_markdown([_row("asr", metric, 5.3)], out)
+        assert note in out.read_text(), metric

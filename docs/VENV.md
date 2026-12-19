@@ -25,8 +25,11 @@ documented in `oellm/contrib/<name>/README.md`:
 | `regiondial-*` | `regiondial_bench` | [`oellm/contrib/regiondial_bench/README.md`](../oellm/contrib/regiondial_bench/README.md) |
 | `image-docvqa2026` | `docvqa2026` | [`oellm/contrib/docvqa2026/README.md`](../oellm/contrib/docvqa2026/README.md) |
 | `image-boundingdocs` | `boundingdocs` | [`oellm/contrib/boundingdocs/README.md`](../oellm/contrib/boundingdocs/README.md) |
+| `image-terrascope-bench` | `terrascope_bench` | [`oellm/contrib/terrascope_bench/README.md`](../oellm/contrib/terrascope_bench/README.md) |
 | `spurious-robustness`, `spurious-imagenet`, `spurious-celeba` | `spurious_robustness` | [`oellm/contrib/spurious_robustness/README.md`](../oellm/contrib/spurious_robustness/README.md) |
 | `spurious-urbancars` | `spurious_urbancars` | [`oellm/contrib/spurious_urbancars/README.md`](../oellm/contrib/spurious_urbancars/README.md) |
+| `polarity-blindness*` | `polarity_blindness` | [`oellm/contrib/polarity_blindness/README.md`](../oellm/contrib/polarity_blindness/README.md) |
+| `timeseries-timesage-ev` | `timesage_ev` | [`oellm/contrib/timesage_ev/README.md`](../oellm/contrib/timesage_ev/README.md) |
 | `image-clip-benchmark*` | `clip_benchmark_image` | [`oellm/contrib/clip_benchmark_image/README.md`](../oellm/contrib/clip_benchmark_image/README.md) |
 | `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`oellm/contrib/clip_benchmark_audio/README.md`](../oellm/contrib/clip_benchmark_audio/README.md) |
 
