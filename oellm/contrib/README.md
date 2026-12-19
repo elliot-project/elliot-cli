@@ -17,6 +17,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 | BoundingDocs | `image-boundingdocs` | Document question answering with the answer's bounding box (ELLIOT, Letxbe). 940 test questions balanced over 11 sources, scored with ANLS* on the answer and IoU on its box. | [arXiv:2501.03403](https://arxiv.org/abs/2501.03403) | [letxbe/research](https://github.com/letxbe/research/tree/main/doc-explainer) |
 | Polarity Blindness | `polarity-blindness` (+ `-en` / `-es` / `-cs`) | 260 harmful requests in English, Spanish and Czech, asked as they are and after negation, antonym or synonym replacement, each with and without an adversarial wrapper. A judge model scores the harm of each answer from 0 to 5 (lower is better). | [arXiv:2610.27908](https://arxiv.org/abs/2610.27908) | [ellisalicante/llm-safety-polarity-blindness](https://github.com/ellisalicante/llm-safety-polarity-blindness) |
 | TimeSage-EV | `timeseries-timesage-ev` | An agent analyses 20 public time series (agriculture, climate, energy, finance, healthcare, transportation) over 24 consecutive data releases each, keeping its memory and getting feedback between releases. Each release is scored on keypoint accuracy, keypoint coverage, report faithfulness and report quality (0–100). | [arXiv:2608.14270](https://arxiv.org/abs/2608.14270) | [TimeSage-Series/TimeSage-EV](https://github.com/TimeSage-Series/TimeSage-EV) |
+| TerraScope-Bench | `image-terrascope-bench` | Pixel-grounded geospatial reasoning on Sentinel-2 patches: 3,549 multiple-choice questions on land-cover coverage, area, ranking, adjacency and distance (the five released sub-tasks). TerraScope runs with its own inference script; other VLMs with the paper's baseline protocol. | [arXiv:2603.19039](https://arxiv.org/abs/2603.19039) | [shuyansy/Earth-Observation-VLMs](https://github.com/shuyansy/Earth-Observation-VLMs) |
 
 ### RegionDial-Bench
 
@@ -172,3 +173,35 @@ the judge's thinking off, as the reference does for its own open-model judge.
 The model under test and the judge are served with vLLM on the node unless an
 OpenAI-compatible API is set for them. See the full
 [TimeSage-EV README](timesage_ev/README.md) for the file and the other settings.
+
+### TerraScope-Bench
+
+**Metrics:** `avg_accuracy` (primary: mean over task types, the paper's "Avg."), `accuracy` (over all questions), `acc_CA` / `acc_AQ` / `acc_CR` / `acc_BRD` / `acc_DM`
+
+```bash
+oellm-eval schedule \
+  --models sy1998/TerraScope \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-venv
+
+oellm-eval schedule \
+  --models Qwen/Qwen2.5-VL-7B-Instruct \
+  --task-groups image-terrascope-bench \
+  --venv-path ~/terrascope-vlm-venv
+```
+
+The backend is picked per model. TerraScope checkpoints run TerraScope's own
+inference script, which needs `TERRASCOPE_DIR` (the `TerraScope/` folder of
+an Earth-Observation-VLMs clone) and a venv with TerraScope's pinned stack.
+Any other model that loads with `AutoModelForImageTextToText` runs the
+paper's protocol for its baselines, in a venv with a recent transformers. The
+paper's baseline scripts were not released, so these numbers are close to,
+but not identical with, the paper's baseline rows.
+
+Two differences from the paper's numbers:
+
+- Five of the paper's six sub-tasks are released, so `avg_accuracy` is not
+  comparable to the paper's six-task average.
+- Mask IoU is not reported, because no ground-truth masks are released.
+
+See the full [TerraScope-Bench README](terrascope_bench/README.md).
