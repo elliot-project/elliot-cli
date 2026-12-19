@@ -154,7 +154,8 @@ class MyTask(BaseTask):
 
 `hf_models` and `hf_dataset_files` are downloaded on the login node before
 SLURM submission. Compute nodes run with `HF_HUB_OFFLINE=1`. Use `patterns`
-to download only the files you need from large repos.
+to download only the files you need from large repos (also for models: an
+`hf_models` entry can be `{"repo_id": ..., "patterns": [...]}`).
 
 ---
 

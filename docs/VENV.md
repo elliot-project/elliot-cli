@@ -30,6 +30,8 @@ documented in `oellm/contrib/<name>/README.md`:
 | `spurious-urbancars` | `spurious_urbancars` | [`oellm/contrib/spurious_urbancars/README.md`](../oellm/contrib/spurious_urbancars/README.md) |
 | `polarity-blindness*` | `polarity_blindness` | [`oellm/contrib/polarity_blindness/README.md`](../oellm/contrib/polarity_blindness/README.md) |
 | `timeseries-timesage-ev` | `timesage_ev` | [`oellm/contrib/timesage_ev/README.md`](../oellm/contrib/timesage_ev/README.md) |
+| `image-clip-benchmark*` | `clip_benchmark_image` | [`oellm/contrib/clip_benchmark_image/README.md`](../oellm/contrib/clip_benchmark_image/README.md) |
+| `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`oellm/contrib/clip_benchmark_audio/README.md`](../oellm/contrib/clip_benchmark_audio/README.md) |
 
 Use `oellm-eval list-tasks` to see which suite a given task group routes to,
 and `oellm-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
