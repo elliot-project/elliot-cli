@@ -1,11 +1,14 @@
 """Both harnesses must cache under HF_HOME, not in $HOME or the install dir."""
 
+import json
 import os
+import subprocess
 from unittest.mock import patch
 
 import pytest
 
 from oellm.main import schedule_evals
+from oellm.results import collect_results
 
 HF_HOME = "/scratch/project/cache"
 
@@ -36,7 +39,106 @@ def test_cache_dirs_live_under_hf_home(script):
 
 def test_lighteval_is_told_where_to_cache(script):
     """lighteval ignores HF_HOME, so it only honours cache_dir as a model arg."""
-    assert script.count("cache_dir=$LIGHTEVAL_CACHE_DIR") == 2  # venv and container
+    assert 'LIGHT_CACHE="$LIGHTEVAL_CACHE_DIR/run-$RUN_ID"' in script
+    assert script.count("cache_dir=$LIGHT_CACHE") == 2  # venv and container
+
+
+# Stands in for lighteval: it caches where the real one does (cache_dir /
+# model_name, which is the model folder itself when that path is absolute),
+# reuses what it finds there and names the model twice in its results.
+FAKE_LIGHTEVAL = """#!/bin/bash
+model=${2#model_name=}; model=${model%%,*}
+cache=${2#*cache_dir=}; cache=${cache%%,*}
+for arg in "$@"; do
+    [ "$prev" = "--output-dir" ] && out="$arg"
+    prev="$arg"
+done
+case "$model" in
+    /*) answers="$model/0123456789abcdef"; cat "$model/config.json" || exit 1 ;;
+    *) answers="$cache/$model/0123456789abcdef" ;;
+esac
+[ -e "$answers" ] && echo "answers taken from the cache"
+mkdir -p "$answers" "$out/results/${model#/}" || exit 1
+cat > "$out/results/${model#/}/results_2026.json" <<EOF
+{
+  "config_general": {
+    "model_name": "$model",
+    "model_config": {"model_name": "$model", "cache_dir": "$cache"}
+  },
+  "results": {"xcopa:it|0": {"acc": 0.5}, "all": {"acc": 0.5}}
+}
+EOF
+"""
+
+
+def _run_lighteval(tmp_path, model: str, out: str) -> subprocess.CompletedProcess:
+    """Schedule one lighteval task and run its job script with the stand-in."""
+    venv = tmp_path / "venv" / "bin"
+    venv.mkdir(parents=True, exist_ok=True)
+    (venv / "activate").write_text(f'export PATH="{venv}:$PATH"\n')
+    (venv / "lighteval").write_text(FAKE_LIGHTEVAL)
+    (venv / "lighteval").chmod(0o755)
+    env = {
+        "EVAL_OUTPUT_DIR": str(tmp_path / out),
+        "HF_HOME": str(tmp_path / "hf"),
+        "GPUS_PER_NODE": "1",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env),
+    ):
+        schedule_evals(
+            models=model,
+            tasks="xcopa:it",
+            n_shot=0,
+            skip_checks=True,
+            venv_path=str(venv.parent),
+            dry_run=True,
+        )
+    (path,) = (tmp_path / out).glob("*/submit_evals.sbatch")
+    slurm = {f"SLURM_{k}": "0" for k in ("ARRAY_TASK_ID", "ARRAY_JOB_ID", "JOB_ID")}
+    return subprocess.run(
+        ["bash", str(path)], env={**os.environ, **slurm}, capture_output=True, text=True
+    )
+
+
+def test_lighteval_leaves_a_local_checkpoint_alone(tmp_path):
+    """No cache in the checkpoint folder, and so no answers of older weights."""
+    checkpoint = tmp_path / "models" / "step 10+[a]&b"
+    (checkpoint / "tokenizer").mkdir(parents=True)
+    (checkpoint / "config.json").write_text("the checkpoint's config")
+    (checkpoint / "model.safetensors").write_text("weights")
+    before = sorted(checkpoint.rglob("*"))
+
+    for out in ("first", "second"):
+        run = _run_lighteval(tmp_path, str(checkpoint), out)
+        assert run.returncode == 0, run.stdout + run.stderr
+        assert "the checkpoint's config" in run.stdout
+        assert "answers taken from the cache" not in run.stdout
+
+    assert sorted(checkpoint.rglob("*")) == before
+    assert (checkpoint / "model.safetensors").read_text() == "weights"
+    assert list((tmp_path / "hf" / "lighteval").iterdir()) == []
+
+    (result,) = (tmp_path / "first").rglob("results_*.json")
+    general = json.loads(result.read_text())["config_general"]
+    assert general["model_name"] == str(checkpoint)
+    assert general["model_config"]["model_name"] == str(checkpoint)
+
+    collect_results(str(tmp_path / "first"), output_csv=str(tmp_path / "out.csv"))
+    (row,) = json.loads((tmp_path / "out.json").read_text())["results"]
+    assert row["model"] == str(checkpoint)
+
+
+def test_lighteval_starts_a_hub_model_with_an_empty_cache(tmp_path):
+    for out in ("first", "second"):
+        run = _run_lighteval(tmp_path, "EleutherAI/pythia-70m", out)
+        assert run.returncode == 0, run.stdout + run.stderr
+        assert "answers taken from the cache" not in run.stdout
+    (result,) = (tmp_path / "first").rglob("results_*.json")
+    general = json.loads(result.read_text())["config_general"]
+    assert general["model_name"] == "EleutherAI/pythia-70m"
 
 
 def test_lm_harness_cache_reaches_contained_containers(script):

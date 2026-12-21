@@ -3,6 +3,8 @@
 import json
 import os
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -1008,6 +1010,58 @@ class TestRunDetails:
 
         rows = {r["task"]: r["quantization"] for r in _envelope(tmp_path)["results"]}
         assert rows == {"copa": "4bit", "belebele_eng_Latn_cf": None}
+
+    def _full_and_4bit(self, root):
+        """A full-precision run and a newer 4-bit run of the same task."""
+        full = _lm_eval_result("copa", 0.8, date=1.7e9)
+        quantized = _lm_eval_result(
+            "copa", 0.6, date=1.8e9, model_args={"pretrained": "m", "load_in_4bit": True}
+        )
+        _make_run(root, "full", None, [full])
+        _make_run(root, "quantized", None, [quantized])
+
+    def test_quantized_and_full_precision_scores_are_both_kept(self, tmp_path):
+        self._full_and_4bit(tmp_path / "runs")
+
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        rows = _envelope(tmp_path)["results"]
+        assert {r["quantization"]: r["performance"] for r in rows} == {
+            None: 0.8,
+            "4bit": 0.6,
+        }
+        table = (tmp_path / "out.md").read_text()
+        assert "| 80.00 |" in table and "| 60.00 ‡ (4bit) |" in table
+        assert "not full precision" in table
+        assert "Sampling settings" not in table  # the same in both rows
+
+    def test_pivot_gives_a_quantized_model_its_own_row(self, tmp_path):
+        self._full_and_4bit(tmp_path / "runs")
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        script = Path(__file__).parents[1] / "scripts" / "pivot_results.py"
+        board = tmp_path / "board.csv"
+        subprocess.run(
+            [sys.executable, script, tmp_path / "out.csv", "-o", board], check=True
+        )
+
+        scores = pd.read_csv(board).set_index("model_name").iloc[:, 0].to_dict()
+        assert scores == {
+            "EleutherAI/pythia-70m": 80.0,
+            "EleutherAI/pythia-70m (4bit)": 60.0,
+        }
+
+    @pytest.mark.parametrize("scheduled, missing", [(None, True), ("4bit", False)])
+    def test_check_wants_full_precision_only_where_it_was_scheduled(
+        self, tmp_path, scheduled, missing
+    ):
+        result = _lm_eval_result("copa", 0.6, model_args="pretrained=m,load_in_4bit=True")
+        run = _make_run(tmp_path / "runs", "r", None, [result], jobs=True)
+        (run / "provenance.json").write_text(json.dumps({"quantization": scheduled}))
+
+        collect_results(str(run), output_csv=str(tmp_path / "out.csv"), check=True)
+
+        assert (tmp_path / "out_missing.csv").exists() is missing
 
     def test_lmms_eval_dates_are_utc_plus_8(self, tmp_path):
         data = {

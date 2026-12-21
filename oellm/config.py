@@ -9,6 +9,7 @@ loose parameters.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
@@ -98,6 +99,13 @@ class EvalConfig:
     load_in_8bit: bool = False
     # Extra JudgeArena CLI arguments, e.g. {"judge.model": "VLLM/Qwen/Qwen3-4B"}.
     judgearena_kwargs: dict[str, Any] | None = None
+    # Settings for the model's chat template: a mapping or key=value pairs.
+    chat_template_args: str | dict[str, Any] | None = None
+    # Generation settings as key=value pairs or JSON; YAML may give a mapping.
+    gen_kwargs: str | None = None
+    # Schedule tasks that need an LLM judge without OPENAI_API_KEY.
+    allow_missing_judge: bool = False
+    nodelist: str | None = None
 
     # ---- SLURM overrides ----
     slurm: SlurmOverrides = field(default_factory=SlurmOverrides)
@@ -165,6 +173,10 @@ class EvalConfig:
         load_in_8bit: bool | None = None,
         slurm_template_var: str | None = None,
         judgearena_kwargs: str | dict[str, Any] | None = None,
+        chat_template_args: str | dict[str, Any] | None = None,
+        gen_kwargs: str | None = None,
+        allow_missing_judge: bool | None = None,
+        nodelist: str | None = None,
     ) -> EvalConfig:
         """Build an ``EvalConfig`` from the loose CLI parameters.
 
@@ -173,8 +185,6 @@ class EvalConfig:
         CLI value override YAML even when it equals the class default
         (e.g. ``--no-dry-run`` against ``dry_run: true``).
         """
-        import json
-
         models_list = (
             [m.strip() for m in models.split(",") if m.strip()]
             if isinstance(models, str)
@@ -235,6 +245,10 @@ class EvalConfig:
             ("load_in_4bit", load_in_4bit),
             ("load_in_8bit", load_in_8bit),
             ("judgearena_kwargs", judgearena_dict),
+            ("chat_template_args", chat_template_args),
+            ("gen_kwargs", gen_kwargs),
+            ("allow_missing_judge", allow_missing_judge),
+            ("nodelist", nodelist),
         ):
             if value is not None:
                 provided.add(field_name)
@@ -293,6 +307,10 @@ class EvalConfig:
             load_in_4bit=bool(load_in_4bit) if load_in_4bit is not None else False,
             load_in_8bit=bool(load_in_8bit) if load_in_8bit is not None else False,
             judgearena_kwargs=judgearena_dict,
+            chat_template_args=chat_template_args,
+            gen_kwargs=gen_kwargs,
+            allow_missing_judge=bool(allow_missing_judge),
+            nodelist=nodelist,
             slurm=slurm,
         )
         cfg._cli_provided = provided
@@ -320,11 +338,22 @@ class EvalConfig:
             "load_in_4bit",
             "load_in_8bit",
             "judgearena_kwargs",
+            "chat_template_args",
+            "gen_kwargs",
+            "allow_missing_judge",
+            "nodelist",
             "slurm",
         }
     )
     _KNOWN_SLURM_KEYS = frozenset(
-        {"partition", "account", "gpus_per_node", "time_limit", "max_array_len"}
+        {
+            "partition",
+            "account",
+            "gpus_per_node",
+            "time_limit",
+            "max_array_len",
+            "nodelist",
+        }
     )
 
     @classmethod
@@ -353,6 +382,10 @@ class EvalConfig:
             max_array_len=int(slurm_raw.get("max_array_len", 128)),
         )
 
+        nodelist = raw.get("nodelist") or slurm_raw.get("nodelist")
+        if isinstance(nodelist, list):
+            nodelist = ",".join(str(node) for node in nodelist)
+
         # Normalise scalar → list for models / tasks / task_groups / n_shot
         models = _ensure_model_list(raw.get("models"))
         tasks = _ensure_str_list(raw.get("tasks"))
@@ -380,6 +413,10 @@ class EvalConfig:
             load_in_4bit=bool(raw.get("load_in_4bit", False)),
             load_in_8bit=bool(raw.get("load_in_8bit", False)),
             judgearena_kwargs=raw.get("judgearena_kwargs"),
+            chat_template_args=raw.get("chat_template_args"),
+            gen_kwargs=_gen_kwargs_text(raw.get("gen_kwargs")),
+            allow_missing_judge=bool(raw.get("allow_missing_judge", False)),
+            nodelist=nodelist,
             slurm=slurm,
         )
 
@@ -434,6 +471,14 @@ class EvalConfig:
                 "judgearena_kwargs must be a mapping of JudgeArena argument names "
                 f"to values, got: {type(self.judgearena_kwargs).__name__}"
             )
+
+        for name, types in (("chat_template_args", (str, dict)), ("gen_kwargs", str)):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, types):
+                raise ValueError(
+                    f"{name} must be a mapping or key=value pairs, "
+                    f"got: {type(value).__name__}"
+                )
 
         if self.eval_csv_path:
             if self.models or self.tasks or self.task_groups or self.n_shot:
@@ -492,8 +537,6 @@ class EvalConfig:
     @property
     def slurm_template_var_json(self) -> str | None:
         """Return the JSON string for ``slurm_template_var``, or None if empty."""
-        import json
-
         d = self.slurm.to_template_var_dict()
         return json.dumps(d) if d else None
 
@@ -543,6 +586,19 @@ def _optional_int(val: Any) -> int | None:
     if val is None:
         return None
     return int(val)
+
+
+def _gen_kwargs_text(val: Any) -> Any:
+    """A ``gen_kwargs:`` mapping as the engines read it on the command line.
+
+    key=value pairs when all values are numbers or booleans, because lmms-eval
+    reads nothing else, and JSON otherwise (a list of stop strings, for example).
+    """
+    if not isinstance(val, dict):
+        return val
+    if all(isinstance(v, (int, float)) for v in val.values()):
+        return ",".join(f"{k}={v}" for k, v in val.items())
+    return json.dumps(val)
 
 
 def _field_default(f: Any) -> Any:

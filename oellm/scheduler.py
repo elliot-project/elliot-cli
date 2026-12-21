@@ -693,6 +693,7 @@ def schedule_evals(
             {job.eval_suite for job in expanded_eval_jobs},
             venv_path=venv_path,
             group_names=group_names,
+            jobs={(str(job.task_path), job.n_shot) for job in expanded_eval_jobs},
         )
 
         hub_models: set[str | Path] = {

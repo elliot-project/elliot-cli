@@ -659,10 +659,14 @@ def collect_results(
     provenance_cache: dict[Path, dict | None] = {}
     run_root = results_path.resolve().parent
 
-    def _needs_full(jobs_csv: Path) -> bool:
-        """Scheduled without --limit according to its provenance.json."""
+    def _job_needs(jobs_csv: Path) -> dict[str, bool]:
+        """Whether the run was scheduled without --limit and without quantization."""
         provenance = _run_of(jobs_csv, provenance_cache, run_root)[1]
-        return provenance is not None and _sample_limit({}, provenance) is None
+        known = provenance is not None
+        return {
+            "_needs_full": known and _sample_limit({}, provenance) is None,
+            "_needs_unquantized": known and not provenance.get("quantization"),
+        }
 
     if not json_files:
         logging.warning(f"No JSON files found in {results_dir}")
@@ -689,25 +693,23 @@ def collect_results(
                 f"{[str(p) for p in jobs_csv_paths]}"
             )
             jobs_df = pd.concat(
-                [
-                    pd.read_csv(p).assign(_needs_full=_needs_full(p))
-                    for p in jobs_csv_paths
-                ],
+                [pd.read_csv(p).assign(**_job_needs(p)) for p in jobs_csv_paths],
                 ignore_index=True,
             )
             dup_cols = [
                 c for c in ("model_path", "task_path", "n_shot") if c in jobs_df.columns
             ]
             if dup_cols:
-                # A job scheduled with and without --limit counts as full.
+                # A job scheduled with and without --limit counts as full, one
+                # scheduled with and without quantization as unquantized.
                 jobs_df = jobs_df.sort_values(
-                    "_needs_full", kind="stable"
+                    ["_needs_full", "_needs_unquantized"], kind="stable"
                 ).drop_duplicates(subset=dup_cols, keep="last")
             logging.info(f"Merged jobs.csv: {len(jobs_df)} unique scheduled jobs")
 
     rows = []
-    # (model, task, n_shot) -> a full result exists
-    completed_jobs: dict[tuple, bool] = {}
+    # (model, task, n_shot) -> (is a full evaluation, is unquantized) per result
+    completed_jobs: dict[tuple, set[tuple[bool, bool]]] = {}
     file_ctx: dict = {}
     row_run: dict[int, Path] = {}
 
@@ -727,9 +729,8 @@ def collect_results(
         generation: dict | None = None,
     ) -> None:
         if check and pairs:
-            key = (model, task, n_shot)
-            completed_jobs[key] = completed_jobs.get(key, False) or (
-                file_ctx["limit"] is None
+            completed_jobs.setdefault((model, task, n_shot), set()).add(
+                (file_ctx["limit"] is None, file_ctx["quantization"] is None)
             )
         for metric_name, performance in pairs:
             row = {
@@ -1030,10 +1031,11 @@ def collect_results(
         return
 
     if rows:
-        # One row per (model, task, n_shot, metric, sampling settings): a full
-        # evaluation beats a --limit run, then the newest wins. Runs with
-        # different sampling settings are kept apart. Dedup the list, not a
-        # DataFrame, so None in performance_normalized doesn't become NaN.
+        # One row per (model, task, n_shot, metric, sampling settings,
+        # quantization): a full evaluation beats a --limit run, then the newest
+        # wins. Runs with different sampling settings or quantization are kept
+        # apart. Dedup the list, not a DataFrame, so None in
+        # performance_normalized doesn't become NaN.
         _deduped: dict[tuple, tuple[tuple, dict]] = {}
         for _i, _row in enumerate(rows):
             _key = (
@@ -1043,6 +1045,7 @@ def collect_results(
                 _row.get("metric_name"),
                 json.dumps(_row.get("generation"), sort_keys=True),
                 json.dumps(_row.get("chat_template_args"), sort_keys=True),
+                _row.get("quantization"),
             )
             _rank = (_row.get("limit") is None, _row.get("evaluated_at") or "", _i)
             if _key not in _deduped:
@@ -1126,24 +1129,29 @@ def collect_results(
 
         missing_jobs = []
 
+        def _covers(found: set[tuple[bool, bool]], job: pd.Series) -> bool:
+            """A --limit or quantized result doesn't stand in for a full one."""
+            return any(
+                (full or not job["_needs_full"])
+                and (unquantized or not job["_needs_unquantized"])
+                for full, unquantized in found
+            )
+
         for _, job in jobs_df.iterrows():
             job_tuple = (job["model_path"], job["task_path"], job["n_shot"])
-            needs_full = bool(job.get("_needs_full"))
 
             is_completed = False
 
-            if job_tuple in completed_jobs and (
-                completed_jobs[job_tuple] or not needs_full
-            ):
+            if _covers(completed_jobs.get(job_tuple, set()), job):
                 is_completed = True
             else:
-                for completed_job, has_full in completed_jobs.items():
+                for completed_job, found in completed_jobs.items():
                     completed_model, completed_task, completed_n_shot = completed_job
 
                     if (
                         job["n_shot"] == completed_n_shot
                         and job["task_path"] == completed_task
-                        and (has_full or not needs_full)
+                        and _covers(found, job)
                         and _model_paths_match(
                             str(job["model_path"]), str(completed_model)
                         )
@@ -1161,7 +1169,9 @@ def collect_results(
         logging.info(f"Missing jobs: {len(missing_jobs)}")
 
         if len(missing_jobs) > 0:
-            missing_df = pd.DataFrame(missing_jobs).drop(columns=["_needs_full"])
+            missing_df = pd.DataFrame(missing_jobs).drop(
+                columns=["_needs_full", "_needs_unquantized"]
+            )
             _out = Path(output_csv)
             missing_csv = str(
                 _out.with_name(f"{_out.stem}_missing{_out.suffix or '.csv'}")
@@ -1276,7 +1286,13 @@ def write_results_markdown(
 
     # Rows that differ only in their settings get a column that tells them apart.
     keys = Counter(
-        (r.get("model_name"), r.get("task"), r.get("n_shot"), r.get("metric_name"))
+        (
+            r.get("model_name"),
+            r.get("task"),
+            r.get("n_shot"),
+            r.get("metric_name"),
+            r.get("quantization"),
+        )
         for r in rows
     )
     show_settings = any(n > 1 for n in keys.values())
@@ -1291,6 +1307,7 @@ def write_results_markdown(
     has_bits_per_byte = False
     has_mean_harm = False
     has_limited = False
+    has_quantized = False
     for row in rows:
         model = row.get("model_name", "")
         task = row.get("task", "")
@@ -1306,6 +1323,9 @@ def write_results_markdown(
         if row.get("limit") is not None:
             perf_cell += f" † (limit {row['limit']})"
             has_limited = True
+        if row.get("quantization") is not None:
+            perf_cell += f" ‡ ({row['quantization']})"
+            has_quantized = True
         # whole name parts only: "disclaimer_rate" contains "mer" but is no MER
         if {"wer", "mer", "cer"} & set(re.split(r"[^a-z0-9]+", metric.lower())):
             has_lower_is_better = True
@@ -1325,6 +1345,8 @@ def write_results_markdown(
         footnotes.append("> `*` = raw value (metric scale not in `METRIC_NATIVE_SCALE`).")
     if has_limited:
         footnotes.append("> `†` = test run with --limit, not a full evaluation.")
+    if has_quantized:
+        footnotes.append("> `‡` = model loaded in 4-bit or 8-bit, not full precision.")
     if has_lower_is_better:
         footnotes.append("> WER/MER/CER are lower-is-better.")
     if has_bits_per_byte:

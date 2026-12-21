@@ -1,5 +1,6 @@
 """Tests for EvalConfig: YAML loading, CLI construction, merge, and validation."""
 
+import inspect
 import textwrap
 
 import pytest
@@ -477,6 +478,65 @@ class TestMergeProvenance:
             judgearena_kwargs='{"judge.model": "VLLM/b"}'
         )
         assert yaml_cfg.merge(cli_cfg).judgearena_kwargs == {"judge.model": "VLLM/b"}
+
+    def test_engine_settings_from_yaml_and_cli(self):
+        yaml_cfg = self._yaml_cfg(
+            chat_template_args={"enable_thinking": False},
+            gen_kwargs={"max_gen_toks": 4096, "temperature": 0.6, "do_sample": True},
+            allow_missing_judge=True,
+            nodelist="node01",
+        )
+        merged = yaml_cfg.merge(EvalConfig.from_cli_kwargs())
+        merged.validate()
+        assert merged.chat_template_args == {"enable_thinking": False}
+        assert merged.gen_kwargs == "max_gen_toks=4096,temperature=0.6,do_sample=True"
+        assert merged.allow_missing_judge is True
+        assert merged.nodelist == "node01"
+        cli_cfg = EvalConfig.from_cli_kwargs(
+            chat_template_args="enable_thinking=true",
+            gen_kwargs="max_gen_toks=8",
+            allow_missing_judge=False,
+            nodelist="node02",
+        )
+        merged = yaml_cfg.merge(cli_cfg)
+        assert merged.chat_template_args == "enable_thinking=true"
+        assert merged.gen_kwargs == "max_gen_toks=8"
+        assert merged.allow_missing_judge is False
+        assert merged.nodelist == "node02"
+
+    @pytest.mark.parametrize(
+        "given, passed_on",
+        [
+            ("max_gen_toks=64,until=###", "max_gen_toks=64,until=###"),
+            (
+                {"until": ["a,b"], "max_gen_toks": 8},
+                '{"until": ["a,b"], "max_gen_toks": 8}',
+            ),
+            (None, None),
+        ],
+    )
+    def test_gen_kwargs_text(self, given, passed_on):
+        assert self._yaml_cfg(gen_kwargs=given).gen_kwargs == passed_on
+
+    @pytest.mark.parametrize("nodes", ["n1,n2", ["n1", "n2"]])
+    def test_nodelist_in_the_slurm_block(self, nodes, caplog):
+        assert self._yaml_cfg(slurm={"nodelist": nodes}).nodelist == "n1,n2"
+        assert not caplog.records
+
+    @pytest.mark.parametrize("key", ["chat_template_args", "gen_kwargs"])
+    def test_engine_settings_must_not_be_a_list(self, key):
+        with pytest.raises(ValueError, match=f"{key} must be a mapping or key=value"):
+            self._yaml_cfg(**{key: ["a=1"]}).validate()
+
+    def test_every_schedule_option_has_a_config_key(self):
+        """An option without one would be ignored in a --config file."""
+        from oellm.main import eval_command, schedule_evals
+
+        options = set(inspect.signature(schedule_evals).parameters)
+        assert set(inspect.signature(eval_command).parameters) == options
+        # Set by the slurm: block, and the file itself.
+        options -= {"max_array_len", "slurm_template_var", "config"}
+        assert options <= EvalConfig._KNOWN_KEYS
 
     def test_yaml_judgearena_kwargs_must_be_a_mapping(self):
         cfg = self._yaml_cfg(judgearena_kwargs="judge.model=VLLM/a")

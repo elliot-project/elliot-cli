@@ -76,7 +76,7 @@ def schedule_evals(
     judgearena_kwargs: str | None = None,
     chat_template_args: str | None = None,
     gen_kwargs: str | None = None,
-    allow_missing_judge: bool = False,
+    allow_missing_judge: bool | None = None,
     nodelist: str | None = None,
 ) -> None:
     """Schedule evaluation jobs for a given set of models, tasks, and number of shots.
@@ -203,6 +203,10 @@ def schedule_evals(
         load_in_8bit=load_in_8bit,
         slurm_template_var=slurm_template_var,
         judgearena_kwargs=judgearena_kwargs,
+        chat_template_args=chat_template_args,
+        gen_kwargs=gen_kwargs,
+        allow_missing_judge=allow_missing_judge,
+        nodelist=nodelist,
     )
 
     if config:
@@ -240,10 +244,10 @@ def schedule_evals(
         local=cfg.local,
         slurm_template_var=cfg.slurm_template_var_json,
         judgearena_kwargs=cfg.judgearena_kwargs,
-        allow_missing_judge=allow_missing_judge,
-        nodelist=nodelist,
-        chat_template_args=chat_template_args,
-        gen_kwargs=gen_kwargs,
+        allow_missing_judge=cfg.allow_missing_judge,
+        nodelist=cfg.nodelist,
+        chat_template_args=cfg.chat_template_args,
+        gen_kwargs=cfg.gen_kwargs,
         load_in_4bit=cfg.load_in_4bit,
         load_in_8bit=cfg.load_in_8bit,
     )
@@ -344,7 +348,8 @@ def compare(
     # collected files routinely contain several models, and a model-less
     # key would silently overwrite rows across models. Rows can also carry
     # their run settings (envelope 1.4): rows with different settings are
-    # not compared, and a row without recorded settings matches any.
+    # not compared, and a row without recorded settings matches any. Scores
+    # from a quantized model or a --limit run are marked in the table.
     def _index(results: list[dict]) -> dict[tuple, list[dict]]:
         idx: dict[tuple, list[dict]] = {}
         for r in results:
@@ -363,15 +368,21 @@ def compare(
             for k in ("generation", "chat_template_args")
         )
 
+    def _alike(a: dict, b: dict, keys: tuple[str, ...]) -> bool:
+        return _settings(a) == _settings(b) and all(a.get(k) == b.get(k) for k in keys)
+
     def _pair(left: list[dict], right: list[dict]) -> list[tuple]:
         left, right = list(left), list(right)
         pairs = []
-        for ra in list(left):
-            rb = next((r for r in right if _settings(r) == _settings(ra)), None)
-            if rb is not None:
-                pairs.append((ra, rb))
-                left.remove(ra)
-                right.remove(rb)
+        # Like with like first, then rows that differ in --limit, and last
+        # rows that differ in quantization.
+        for keys in (("quantization", "limit"), ("quantization",), ()):
+            for ra in list(left):
+                rb = next((r for r in right if _alike(ra, r, keys)), None)
+                if rb is not None:
+                    pairs.append((ra, rb))
+                    left.remove(ra)
+                    right.remove(rb)
         if len(left) == 1 and len(right) == 1:
             (gen_a, chat_a), (gen_b, chat_b) = _settings(left[0]), _settings(right[0])
             # Sampling settings an older file didn't record match any; missing
@@ -380,6 +391,15 @@ def compare(
                 pairs.append((left[0], right[0]))
                 left, right = [], []
         return pairs + [(ra, None) for ra in left] + [(None, rb) for rb in right]
+
+    def _score(r: dict | None) -> str:
+        """The score, with a note when it isn't a full, full-precision run."""
+        if r is None or r.get("performance") is None:
+            return "—"
+        notes = [r["quantization"]] if r.get("quantization") else []
+        if r.get("limit") is not None:
+            notes.append(f"limit {r['limit']}")
+        return f"{r['performance']:.4f}" + (f" ({', '.join(notes)})" if notes else "")
 
     idx_a = _index(results_a)
     idx_b = _index(results_b)
@@ -420,8 +440,6 @@ def compare(
         for settings, ra, rb in sorted(rows, key=lambda row: row[0]):
             val_a = ra.get("performance") if ra is not None else None
             val_b = rb.get("performance") if rb is not None else None
-            str_a = f"{val_a:.4f}" if val_a is not None else "—"
-            str_b = f"{val_b:.4f}" if val_b is not None else "—"
             if val_a is not None and val_b is not None:
                 delta = val_b - val_a
                 str_delta = f"{delta:+.4f}"
@@ -430,7 +448,7 @@ def compare(
             cells = [model, task, str(n_shot), metric]
             if with_settings:
                 cells.append(settings)
-            table.add_row(*cells, str_a, str_b, str_delta)
+            table.add_row(*cells, _score(ra), _score(rb), str_delta)
 
     console.print(table)
 
@@ -512,7 +530,7 @@ def eval_command(
     judgearena_kwargs: str | None = None,
     chat_template_args: str | None = None,
     gen_kwargs: str | None = None,
-    allow_missing_judge: bool = False,
+    allow_missing_judge: bool | None = None,
     nodelist: str | None = None,
 ) -> None:
     """Run evaluations from a YAML config file.

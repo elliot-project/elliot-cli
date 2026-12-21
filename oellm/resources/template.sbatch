@@ -66,7 +66,8 @@ export LIGHTEVAL_CACHE_DIR="$HF_HOME/lighteval"
 export LM_HARNESS_CACHE_PATH="$HF_HOME/lm_eval"
 mkdir -p "$LIGHTEVAL_CACHE_DIR" "$LM_HARNESS_CACHE_PATH"
 
-# lighteval caches unconditionally, so it always uses LIGHTEVAL_CACHE_DIR.
+# lighteval caches unconditionally; every row gets its own folder in
+# LIGHTEVAL_CACHE_DIR (see the lighteval case below).
 # lm-eval only caches with --cache_requests, which stays opt-in: set
 # CACHE_REQUESTS=true to enable it, or =refresh to rebuild entries after editing
 # a task YAML (the cache key covers task, shots and tokenizer, but not the task
@@ -135,6 +136,19 @@ BATCH_ROWS_AWK='
         }}
     }}
     END {{ flush() }}
+'
+
+# Replaces the text $FROM with $TO, both taken literally.
+REPLACE_AWK='
+    BEGIN {{ from = ENVIRON["FROM"]; to = ENVIRON["TO"] }}
+    {{
+        line = ""
+        while ((i = index($0, from)) > 0) {{
+            line = line substr($0, 1, i - 1) to
+            $0 = substr($0, i + length(from))
+        }}
+        print line $0
+    }}
 '
 
 # Process substitution (not a pipe) keeps the loop in the current shell so
@@ -293,15 +307,30 @@ do
                 fi
             fi
 
-            RESULTS_SUBDIR="{evals_dir}/$(openssl rand -hex 5)"
-            mkdir -p "$RESULTS_SUBDIR"
+            RUN_ID=$(openssl rand -hex 5)
+            RESULTS_SUBDIR="{evals_dir}/$RUN_ID"
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
             EVAL_OUT_PAT="*"
+
+            # lighteval reuses cached answers without looking at the weights,
+            # and it keeps the cache of a local checkpoint inside the checkpoint
+            # folder. So each row starts with an empty cache, and a local
+            # checkpoint is passed as a folder of links to its files: no answers
+            # of older weights, and nothing written next to the weights.
+            LIGHT_CACHE="$LIGHTEVAL_CACHE_DIR/run-$RUN_ID"
+            mkdir -p "$RESULTS_SUBDIR" "$LIGHT_CACHE"
+            LIGHT_MODEL="$model_path"
+            if [ -d "$model_path" ]; then
+                CHECKPOINT_DIR=$(CDPATH= cd "$model_path" && pwd)
+                LIGHT_MODEL="$LIGHT_CACHE/$(basename "$CHECKPOINT_DIR")"
+                mkdir "$LIGHT_MODEL"
+                ln -s "$CHECKPOINT_DIR"/* "$LIGHT_MODEL/"
+            fi
 
             if [ -n "$VENV_PATH" ]; then
                 source "$VENV_PATH/bin/activate"
                 _maybe_timeout lighteval accelerate \
-                    "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
+                    "model_name=$LIGHT_MODEL,{lighteval_trc}cache_dir=$LIGHT_CACHE,{additional_model_args}" \
                     "$LIGHT_TASK_ARG" \
                     --load-tasks-multilingual \
                     --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
@@ -316,7 +345,7 @@ do
                     $EVAL_SIF_PATH \
                     env CUDA_VISIBLE_DEVICES=$GPU_DEVICES \
                     lighteval accelerate \
-                        "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
+                        "model_name=$LIGHT_MODEL,{lighteval_trc}cache_dir=$LIGHT_CACHE,{additional_model_args}" \
                         "$LIGHT_TASK_ARG" \
                         --load-tasks-multilingual \
                         --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
@@ -325,6 +354,15 @@ do
                         ${{LOG_SAMPLES:+--save-details}} < /dev/null
             fi
             rc=$?
+
+            # The results name the checkpoint, not its folder of links.
+            if [ "$LIGHT_MODEL" != "$model_path" ]; then
+                find "$RESULTS_SUBDIR" -type f -name "results_*.json" | while IFS= read -r _file; do
+                    LC_ALL=C FROM="$LIGHT_MODEL" TO="$model_path" awk "$REPLACE_AWK" "$_file" > "$_file.tmp" &&
+                        mv "$_file.tmp" "$_file"
+                done
+            fi
+            rm -rf "$LIGHT_CACHE"
             ;;
         lmms_eval|lmms-eval)
             # lmms-eval is used for image/video/audio benchmarks.

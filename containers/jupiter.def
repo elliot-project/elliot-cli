@@ -26,6 +26,7 @@ From: nvcr.io/nvidia/pytorch:25.06-py3
         --with "pillow" \
         --with "torch<2.9" \
         --with "xxhash<4" \
+        --with "huggingface-hub<2" \
         "lighteval @ git+https://github.com/huggingface/lighteval.git@64f4f5ae173626509fad6e477ca4ee56ebb26129"
     uv pip install --system --break-system-packages "spacy>=3.0.0,<4.0.0" jieba "underthesea>=6.0.0"
     uv pip install --system --break-system-packages nltk

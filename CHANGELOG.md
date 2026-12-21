@@ -21,6 +21,8 @@ it before comparing runs made with different versions.
 - LUMI container: `lm-eval[api,tasks]` 0.4.13 with `datasets>=4` and `transformers<5.20`, PolyMath's scoring dependencies, and patches so `dclm-core-22`'s `agieval_lsat_ar`, `squadv2` and `coqa` run at n_shot>0. Applies once the image is rebuilt (#130).
 - `belebele-eu-cf` no longer runs Latvian, Lithuanian, Maltese and Slovenian, whose cf tasks lighteval can't build (huggingface/lighteval#1471). `belebele-eu-5-shot` still covers them.
 - lighteval's corpus chrF, chrF++ and TER score every translation, as its BLEU does, instead of the first one alone. This changes every `flores-200-eu-to-eng` and `flores-200-eng-to-eu` chrF++ score; earlier ones are not comparable (#169, huggingface/lighteval#1112).
+- lighteval starts every evaluation with an empty cache. It kept its answers inside the checkpoint folder and reused them by path, so a checkpoint replaced by new weights in the same folder got the scores of the old ones.
+- `collect` keeps the 4-bit, 8-bit and full-precision scores of a task as separate rows. The newest one used to replace the others.
 
 ### Added
 
@@ -43,6 +45,12 @@ it before comparing runs made with different versions.
 - `xcsqa-eu` names `acc` as its primary metric. It still named `acc_norm`, which #142 stopped computing, so `collect` kept every metric for XCSQA.
 - `collect` no longer reports lm-eval's `sample_len` document count as a metric for tasks outside the task groups or with `--fetch_all_metrics`.
 - `--limit` now shortens evalchemy's benchmarks (`reasoning`: MATH500, GPQADiamond, AIME24, ...). They ignored it and ran in full; they now get `--debug`, which runs the first 2 questions (10 for LiveCodeBench) whatever the limit, and `schedule` warns about it (#154).
+- lighteval no longer writes into checkpoint folders, so read-only checkpoints work. Its old cache folders, in the checkpoints and in `$HF_HOME/lighteval`, are not used any more and can be deleted.
+- `compare` and the Markdown table of `collect` mark scores from quantized models, and `compare` also those from `--limit` runs. `collect --check` no longer takes a quantized result for a full-precision job.
+- `--config` files can set `chat_template_args`, `gen_kwargs`, `nodelist` and `allow_missing_judge`. They were ignored with a warning.
+- The lm-eval version check for `dclm-core-22` also covers `--task-groups all`, and its tasks scheduled with `--tasks` or a CSV give a warning.
+- A new lighteval install starts again: huggingface-hub 2 broke it, so docs/VENV.md and the JUPITER, JURECA and Snellius recipes now ask for `huggingface-hub<2`. Applies to the images once they are rebuilt.
+- The contributing guide names `metric:` as the key for a task's main metric. `task_metrics:`, which it named before, is not read.
 
 ### Removed
 

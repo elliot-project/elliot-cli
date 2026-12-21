@@ -103,6 +103,11 @@ class TestContainerMode:
         )
         assert any("dclm-core-22" in p and "silently wrong" in p for p in problems)
 
+    @pytest.mark.parametrize("group, pinned", [("all", True), ("all[deu_Latn]", False)])
+    def test_pinned_group_is_found_inside_a_super_group(self, group, pinned):
+        problems = collect_problems(set(), venv_path=None, group_names=[group])
+        assert any("dclm-core-22" in p for p in problems) is pinned
+
 
 # ---------------------------------------------------------------------------
 # collect_problems — venv mode (live probes against this test venv)
@@ -185,6 +190,37 @@ class TestScheduledEnvironmentCheck:
         assert "lmms_eval" in msg
         assert "no_such_suite" in msg
         assert "--skip-checks" in msg
+
+    @pytest.mark.parametrize("version, warns", [("0.4.12", True), ("0.4.9.2", False)])
+    def test_pinned_tasks_scheduled_on_their_own_give_a_warning(
+        self, caplog, version, warns
+    ):
+        jobs = {("jeopardy", 10), ("squadv2", 0), ("hellaswag", 0), ("arc_easy", 10)}
+        with patch("oellm.envcheck.probe_import", return_value=(True, version)):
+            check_scheduled_environment({"lm_eval"}, venv_path=TEST_VENV, jobs=jobs)
+        # squadv2 runs with other shots there, the last two are in other groups too
+        assert [r.message.split(":")[0] for r in caplog.records] == ["jeopardy"] * warns
+
+    def test_scheduler_passes_its_jobs_to_the_check(self, tmp_path):
+        from oellm.main import schedule_evals
+
+        with (
+            patch("oellm.scheduler._load_cluster_env"),
+            patch("oellm.scheduler._process_model_paths"),
+            patch("oellm.envcheck.check_scheduled_environment") as check,
+            patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
+        ):
+            schedule_evals(
+                models="EleutherAI/pythia-70m",
+                tasks="not_in_a_group",
+                n_shot=[0, 3],
+                venv_path=TEST_VENV,
+                download_only=True,
+            )
+        assert check.call_args.kwargs["jobs"] == {
+            ("not_in_a_group", 0),
+            ("not_in_a_group", 3),
+        }
 
     def test_scheduler_runs_the_check_when_not_skipping(self, tmp_path):
         from oellm.main import schedule_evals
