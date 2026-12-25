@@ -61,6 +61,7 @@ class TestVideoTaskGroupInRegistry:
             "video-videomme",
             "video-activitynet-qa",
             "video-longvideobench",
+            "video-worldsense",
         ]:
             assert name in all_groups, f"{name} not in task group registry"
 

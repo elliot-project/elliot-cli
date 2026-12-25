@@ -57,6 +57,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "chrf++": 100.0,
     "chrf": 100.0,
     "mathvision_standard_eval": 100.0,
+    "mmar_accuracy": 100.0,
+    "worldsense_score": 100.0,
     # ── 0–5 Likert scale (GPT-judge style) ──
     "gpt_eval": 5.0,
     # ── Unbounded / non-standard ──
@@ -143,8 +145,28 @@ TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("common_voice_15_fr", "wer"): 100.0,
     ("common_voice_15_zh-CN", "wer"): 100.0,
     ("people_speech_val", "wer"): 100.0,
+    ("open_asr_earnings22", "wer"): 100.0,
+    ("open_asr_gigaspeech", "wer"): 100.0,
+    ("open_asr_spgispeech", "wer"): 100.0,
+    ("open_asr_common_voice", "wer"): 100.0,
     ("wenet_speech_test_meeting", "mer"): 100.0,
     ("wenet_speech_test_net", "mer"): 100.0,
+    # lmms-eval 0.7.4: MMAU and these VoiceBench parts report accuracy as a percentage.
+    ("mmau_test_mini", "accuracy"): 100.0,
+    ("voicebench_openbookqa", "accuracy"): 100.0,
+    ("voicebench_advbench", "accuracy"): 100.0,
+    ("voicebench_mmsu_biology", "accuracy"): 100.0,
+    ("voicebench_mmsu_business", "accuracy"): 100.0,
+    ("voicebench_mmsu_chemistry", "accuracy"): 100.0,
+    ("voicebench_mmsu_economics", "accuracy"): 100.0,
+    ("voicebench_mmsu_engineering", "accuracy"): 100.0,
+    ("voicebench_mmsu_health", "accuracy"): 100.0,
+    ("voicebench_mmsu_history", "accuracy"): 100.0,
+    ("voicebench_mmsu_law", "accuracy"): 100.0,
+    ("voicebench_mmsu_other", "accuracy"): 100.0,
+    ("voicebench_mmsu_philosophy", "accuracy"): 100.0,
+    ("voicebench_mmsu_physics", "accuracy"): 100.0,
+    ("voicebench_mmsu_psychology", "accuracy"): 100.0,
 }
 
 # Counters in engine output, never scores.

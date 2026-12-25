@@ -344,16 +344,26 @@ do
                     esac
                     ;;
             esac
-            # lmms-eval's WenetSpeech tasks set up an OpenAI judge client as they
-            # load and stop without a key, although their scores never call the
-            # judge. A placeholder lets them load; a real key is kept.
+            # lmms-eval's WenetSpeech and VoiceBench tasks set up an OpenAI judge
+            # client as they load and stop without a key, although the ones named
+            # here never call the judge. A placeholder lets them load; a real key
+            # is kept.
             _lmms_placeholder_key=""
             case "$task_path" in
-                wenet_speech_test_meeting|wenet_speech_test_net)
+                wenet_speech_test_meeting|wenet_speech_test_net|voicebench_openbookqa|voicebench_advbench|voicebench_mmsu_*)
                     if [ -z "${{OPENAI_API_KEY:-}}" ]; then
                         export OPENAI_API_KEY="unused-placeholder"
                         _lmms_placeholder_key=1
                     fi
+                    ;;
+            esac
+            # Whisper writes at most 448 tokens. When a task allows more, lmms-eval
+            # hides Whisper's error and scores empty answers (WER 100), so these
+            # tasks get the 440 that lmms-eval sets for AMI.
+            _lmms_row_gen=""
+            case "$_lmms_adapter:$task_path" in
+                whisper:open_asr_*|whisper:voxpopuli_en)
+                    _lmms_row_gen="max_new_tokens=440"
                     ;;
             esac
             OUTPUT_JSON="{evals_dir}/$(openssl rand -hex 5).json"

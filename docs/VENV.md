@@ -98,19 +98,23 @@ scheduler refuses them at schedule time.
 
 ## Newer Qwen models
 
-Qwen3-VL, Qwen3-Omni and the Qwen3.5 family (Qwen3.5, Qwen3.6 and Qwen3.8-27B)
-don't run in the general venv, because of its `transformers<4.50` pin: Qwen3-VL
-and Qwen3-Omni need transformers 4.57 or newer, and the Qwen3.5 family needs
-5.2 or newer. Give them a venv of their own, with the same lmms-eval version as
-the general venv and a newer transformers:
+Qwen2.5-Omni, Qwen3-VL, Qwen3-Omni and the Qwen3.5 family (Qwen3.5, Qwen3.6 and
+Qwen3.8-27B) don't run in the general venv, because of its `transformers<4.50`
+pin: Qwen2.5-Omni needs transformers 4.52 or newer, Qwen3-VL and Qwen3-Omni need
+4.57 or newer, and the Qwen3.5 family needs 5.2 or newer. Give them a venv of
+their own, with the same lmms-eval version as the general venv and a newer
+transformers:
 
 ```bash
 uv venv --python 3.12 /path/to/qwen-venv
 uv pip install --python /path/to/qwen-venv/bin/python "lmms-eval==0.7.4" \
-    "transformers==5.17.0" "datasets<4" "filelock<4.3" "nltk<3.10" decord2
+    "transformers==5.14.1" "datasets<4" "filelock<4.3" "nltk<3.10" decord2
 ```
 
 Leave out the `image` extra here: it is what pins transformers below 4.50.
+Don't take a newer transformers for Qwen2.5-Omni: from 5.15 on, lmms-eval 0.7.4
+gets an error on every question, and the run still finishes and scores empty
+answers.
 `datasets<4` matches the general venv. `filelock<4.3` is needed because
 lmms-eval loads `filelock._api`, which filelock 4.3 removed. `nltk<3.10` is for
 OCRBench v2, whose long texts newer versions refuse. `decord2` reads the videos
@@ -127,6 +131,18 @@ oellm-eval schedule \
 ```
 
 This setup was tested with Qwen3.5-0.8B on `image-realworldqa`.
+
+The omni models and the audio groups need a few more packages in this venv:
+
+```bash
+uv pip install --python /path/to/qwen-venv/bin/python "lmms-eval[audio]==0.7.4" \
+    moviepy qwen-omni-utils audioread
+```
+
+For Qwen3-Omni, also run `export LMMS_MODEL_ARGS=attn_implementation=sdpa` before
+`schedule`. Without it lmms-eval asks for flash-attn, which isn't in this venv.
+This part was tested on WorldSense videos with tiny copies of both omni models
+(random weights), not with the full-size ones.
 
 ## Updating lmms-eval
 
