@@ -1115,6 +1115,142 @@ class TestRunDetails:
         assert (row["run"], row["limit"]) == ("smoke", 8)
 
 
+class TestCheckTellsSettingsApart:
+    """A finished run must not hide a failed one with other settings."""
+
+    THINKING = {"chat_template_args": {"enable_thinking": True}}
+
+    def _run(self, runs, name, *, done, **settings):
+        run = _make_run(runs, name, None, jobs=True)
+        (run / "provenance.json").write_text(json.dumps({"limit": None, **settings}))
+        if done:
+            write_result(run / "results", _lm_eval_result("copa", 0.5))
+
+    def _check(self, tmp_path, caplog, monkeypatch):
+        """The missing tasks and the log of `collect --check` over all runs."""
+        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            collect_results(
+                str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"), check=True
+            )
+        missing = tmp_path / "out_missing.csv"
+        return list(pd.read_csv(missing)["task_path"]) if missing.exists() else []
+
+    @pytest.mark.parametrize(
+        "settings, command",
+        [
+            (
+                THINKING,
+                "oellm-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
+            ),
+            ({"quantization": "4bit"}, "oellm-eval schedule --load-in-4bit"),
+            (
+                {"gen_kwargs": "temperature=0.6"},
+                "oellm-eval schedule --gen-kwargs temperature=0.6",
+            ),
+            (
+                {
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "max_pixels=1,enable_thinking=True",
+                },
+                "LMMS_MODEL_ARGS=enable_thinking=true oellm-eval schedule",
+            ),
+        ],
+        ids=["thinking", "4bit", "sampling", "lmms-eval-thinking"],
+    )
+    def test_a_failed_run_is_reported_with_its_settings(
+        self, tmp_path, caplog, monkeypatch, settings, command
+    ):
+        self._run(tmp_path / "runs", "default", done=True)
+        self._run(tmp_path / "runs", "failed", done=False, **settings)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+        assert "Total scheduled jobs: 2" in caplog.text
+        missing = shlex.quote(str(tmp_path / "out_missing.csv"))
+        assert f"run these with: {command} --eval-csv-path {missing}" in caplog.text
+
+        self._run(tmp_path / "runs", "repeated", done=True, **settings)
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    def test_different_settings_are_listed_one_by_one(
+        self, tmp_path, caplog, monkeypatch
+    ):
+        self._run(tmp_path / "runs", "default", done=False)
+        self._run(tmp_path / "runs", "thinking", done=False, **self.THINKING)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]  # one row for both
+        assert "Missing jobs: 2" in caplog.text
+        assert "1 job(s): oellm-eval schedule\n" in caplog.text
+        assert "1 job(s): oellm-eval schedule --chat-template-args" in caplog.text
+
+    def test_lmms_settings_dont_count_without_lmms_eval_tasks(
+        self, tmp_path, caplog, monkeypatch
+    ):
+        exported = {
+            "eval_suites": ["lm_eval"],
+            "lmms_model_args": "enable_thinking=True",
+        }
+        self._run(tmp_path / "runs", "failed", done=False, **exported)
+        self._run(tmp_path / "runs", "repeated", done=True)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    def test_a_run_without_provenance_adds_no_job(self, tmp_path, caplog, monkeypatch):
+        _make_run(tmp_path / "runs", "old", None, jobs=True, provenance=False)
+        self._run(tmp_path / "runs", "thinking", done=True, **self.THINKING)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+        assert "Total scheduled jobs: 1" in caplog.text
+
+    def test_the_list_of_an_earlier_check_is_removed(self, tmp_path, caplog, monkeypatch):
+        self._run(tmp_path / "runs", "failed", done=False)
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+
+        self._run(tmp_path / "runs", "repeated", done=True)
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+
+class TestNotANumber:
+    """NaN is what a failed evaluation leaves behind, not a score."""
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf")])
+    def test_the_job_is_reported_as_missing(self, tmp_path, value):
+        run = _make_run(
+            tmp_path / "runs", "r", None, [_lm_eval_result("copa", value)], jobs=True
+        )
+        collect_results(str(run), output_csv=str(tmp_path / "out.csv"), check=True)
+
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
+        assert not (tmp_path / "out.csv").exists()
+
+    def test_other_metrics_dont_take_its_place(self, tmp_path):
+        result = _lm_eval_result("copa", float("nan"))
+        result["results"]["copa"]["f1,none"] = 0.4
+        assert run_collect(tmp_path, result).empty
+
+    def test_a_group_is_not_replaced_by_its_parts(self, tmp_path):
+        part, whole = {"acc,none": 0.3}, {"acc,none": float("nan")}
+        data = {
+            "model_name": "m",
+            "results": {"mmlu_stem": part, "mmlu": whole, "mmlu_physics": part},
+            "groups": {"mmlu_stem": part, "mmlu": whole},
+            "group_subtasks": {"mmlu": ["mmlu_stem"], "mmlu_stem": ["mmlu_physics"]},
+            "n-shot": {"mmlu_physics": 5},
+        }
+        assert run_collect(tmp_path, data).empty
+
+    def test_the_other_metrics_are_still_listed(self, tmp_path):
+        result = _lm_eval_result("copa", float("nan"))
+        result["results"]["copa"]["f1,none"] = 0.4
+        write_result(tmp_path, result)
+        collect_results(
+            str(tmp_path), output_csv=str(tmp_path / "out.csv"), fetch_all_metrics=True
+        )
+        rows = _envelope(tmp_path)["results"]
+        assert [(r["metric"], r["performance"]) for r in rows] == [("f1,none", 0.4)]
+
+
 class TestCounters:
     def test_sample_len_is_not_the_score(self, tmp_path):
         data = {

@@ -591,6 +591,35 @@ class TestSlurmTemplateVarPassthrough:
 # ---------------------------------------------------------------------------
 
 
+class TestYamlFlags:
+    """A quoted "false" reaches Python as text, and any text counts as true."""
+
+    @pytest.mark.parametrize(
+        "written, value",
+        [
+            ("false", False),
+            ('"false"', False),
+            ('"False"', False),
+            ('"no"', False),
+            ('"0"', False),
+            ("true", True),
+            ('"true"', True),
+            ('" Yes "', True),
+        ],
+    )
+    @pytest.mark.parametrize("key", ["dry_run", "trust_remote_code", "local"])
+    def test_flags_mean_what_they_say(self, tmp_path, key, written, value):
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text(f"models: [m]\ntask_groups: [g]\n{key}: {written}\n")
+        assert getattr(EvalConfig.from_yaml(str(cfg_file)), key) is value
+
+    def test_anything_else_is_refused(self, tmp_path):
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text('models: [m]\ntask_groups: [g]\ndry_run: "nope"\n')
+        with pytest.raises(ValueError, match="dry_run must be true or false"):
+            EvalConfig.from_yaml(str(cfg_file))
+
+
 class TestUnknownYamlKeys:
     def test_unknown_top_level_key_warns(self, tmp_path, caplog):
         cfg_file = tmp_path / "eval.yaml"

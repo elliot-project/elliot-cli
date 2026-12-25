@@ -186,6 +186,26 @@ class TestGroupCollection:
         )
         assert [r["task"] for r in rows] == ["mmlu"]
 
+    def test_other_benchmarks_named_like_mmlu_are_kept(self, tmp_path):
+        """lm-eval lists MMLU's own subtasks, so the rest are other benchmarks."""
+        acc = {"acc,none": 0.5}
+        rows = self._collect(
+            tmp_path,
+            {
+                **M,
+                "results": {
+                    "mmlu": acc,
+                    "mmlu_anatomy": acc,
+                    "mmlu_prox_fr_math": acc,
+                    "mmlu_pro_law": acc,
+                },
+                "groups": {"mmlu": acc},
+                "group_subtasks": {"mmlu": ["mmlu_anatomy"]},
+                "n-shot": {"mmlu_anatomy": 5, "mmlu_prox_fr_math": 5},
+            },
+        )
+        assert {r["task"] for r in rows} == {"mmlu", "mmlu_prox_fr_math", "mmlu_pro_law"}
+
     def test_global_mmlu_underscore_language_aggregate_kept(self, tmp_path):
         rows = self._collect(
             tmp_path,

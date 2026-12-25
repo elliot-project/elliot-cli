@@ -50,7 +50,7 @@ it before comparing runs made with different versions.
 
 ### Fixed
 
-- `image-ocrbench-v2` runs in the general venv. Packages it loads were missing there, and nltk 3.10 refuses its long texts (now `nltk<3.10`). Its text-spotting questions also need `Polygon3`; `schedule` refuses the group without it, because they would all score 0.
+- `image-ocrbench-v2` runs in the general venv. Packages it loads were missing there, and nltk 3.10 refuses its long texts (now `nltk<3.10`). Its text-spotting questions also need `Polygon3`; `schedule` refuses the task without it, however it is scheduled, because they would all score 0.
 - Whisper models get a real score on VoxPopuli. The task allows more tokens than Whisper can write, and lmms-eval hid the error and scored empty answers (WER 100); the job script now sets a limit Whisper accepts.
 - The venv recipe for newer Qwen models (docs/VENV.md) takes transformers 5.14.1 instead of 5.17.0. With 5.15 or newer, lmms-eval 0.7.4 gets no answer from Qwen2.5-Omni and scores empty ones. The packages the omni models and the audio groups need there are listed too.
 - lm-eval's code tasks (`mbpp`, `humaneval`) run: the job passes `--confirm_run_unsafe_code` and sets `HF_ALLOW_CODE_EVAL=1`.
@@ -58,7 +58,14 @@ it before comparing runs made with different versions.
 - `collect` no longer reports lm-eval's `sample_len` document count as a metric for tasks outside the task groups or with `--fetch_all_metrics`.
 - `--limit` now shortens evalchemy's benchmarks (`reasoning`: MATH500, GPQADiamond, AIME24, ...). They ignored it and ran in full; they now get `--debug`, which runs the first 2 questions (10 for LiveCodeBench) whatever the limit, and `schedule` warns about it (#154).
 - lighteval no longer writes into checkpoint folders, so read-only checkpoints work. Its old cache folders, in the checkpoints and in `$HF_HOME/lighteval`, are not used any more and can be deleted.
-- `compare` and the Markdown table of `collect` mark scores from quantized models, and `compare` also those from `--limit` runs. `collect --check` no longer takes a quantized result for a full-precision job.
+- `compare` and the Markdown table of `collect` mark scores from quantized models, and `compare` also those from `--limit` runs.
+- `collect --check` over several runs tells their settings apart: 4-bit or 8-bit, thinking, and sampling. A finished run without thinking used to hide a failed one with thinking. The command it prints for the missing jobs now has the settings.
+- A score of NaN no longer counts as a result. `collect` leaves it out with a warning and `--check` lists the job as missing; before, it made the JSON file invalid.
+- `collect --check` removes the list of missing jobs of an earlier check once nothing is missing.
+- `collect` keeps benchmarks whose names start like MMLU's (`mmlu_prox_fr_math`, `mmlu_pro_law`) when a result file also has `mmlu`.
+- `schedule` calls in the same second each get their own run folder. They shared one, and all but one of them were lost.
+- A job whose `jobs.csv` is gone or cut short fails. It used to end as finished without having run anything.
+- Quoted flags in a `--config` file (`dry_run: "false"`) mean what they say. Any text used to count as true.
 - `--config` files can set `chat_template_args`, `gen_kwargs`, `nodelist` and `allow_missing_judge`. They were ignored with a warning.
 - The lm-eval version check for `dclm-core-22` also covers `--task-groups all`, and its tasks scheduled with `--tasks` or a CSV give a warning.
 - A new lighteval install starts again: huggingface-hub 2 broke it, so docs/VENV.md and the JUPITER, JURECA and Snellius recipes now ask for `huggingface-hub<2`. Applies to the images once they are rebuilt.

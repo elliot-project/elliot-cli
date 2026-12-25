@@ -527,13 +527,15 @@ Three output files are written next to your `--output-csv` path: the CSV (raw me
 
 Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any). `compare` marks scores from a quantized model or a `--limit` run.
 
-All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` and quantization wins (it only counts as done once a full, unquantized result exists), otherwise the later-sorted entry. The merged jobs list is then compared against all `.json` result files found recursively.
+All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. Runs with different settings (`--load-in-4bit`/`--load-in-8bit`, `--chat-template-args`, `--gen-kwargs`, or `enable_thinking` in `LMMS_MODEL_ARGS`) are checked separately, so a finished run doesn't hide a failed one with other settings. The merged jobs list is then compared against all `.json` result files found recursively.
 
 The `--check` flag outputs a `results_missing.csv` that can be used to re-schedule failed jobs:
 
 ```bash
 oellm-eval schedule --eval-csv-path results_missing.csv
 ```
+
+The CSV doesn't hold the settings of the run. `collect` prints the full command with them; a score of NaN counts as missing too.
 
 ## CSV-Based Scheduling
 

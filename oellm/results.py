@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import shlex
 import subprocess
@@ -199,8 +200,20 @@ def _normalize_to_100(
 def _resolve_metric(
     task_name: str, result_dict: dict, task_metrics: dict
 ) -> tuple[float | None, str | None]:
-    """Return (value, metric_name) for task_name from result_dict."""
+    """Return (value, metric_name) for task_name from result_dict.
 
+    (None, None) when the metric is NaN or infinite: that is a failed evaluation,
+    and taking another metric instead would compare different things.
+    """
+    value, name = _find_metric(task_name, result_dict, task_metrics)
+    if value is None or not math.isfinite(value):
+        return None, None
+    return value, name
+
+
+def _find_metric(
+    task_name: str, result_dict: dict, task_metrics: dict
+) -> tuple[float | None, str | None]:
     # Normalise lmms-eval task-scoped metric keys so lm-eval and lmms-eval
     # output is handled identically.  lmms-eval writes keys like
     # "vqav2/vqa_score,none"; strip the "task_name/" prefix so the lookup
@@ -259,6 +272,14 @@ def _resolve_metric(
     return None, None
 
 
+def _is_nan(result_dict: dict) -> bool:
+    """Whether a score in *result_dict* is NaN or infinite."""
+    return any(
+        isinstance(value, float) and not math.isfinite(value) and "stderr" not in key
+        for key, value in result_dict.items()
+    )
+
+
 def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
     """Every numeric metric as ``(engine_key, value)``; keys keep their ``,filter`` suffix."""
     pairs: list[tuple[str, float]] = []
@@ -267,7 +288,7 @@ def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
         key = raw_key.split("/", 1)[1] if "/" in raw_key else raw_key
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             continue
-        if key in seen or key in _NON_METRIC_KEYS:
+        if not math.isfinite(value) or key in seen or key in _NON_METRIC_KEYS:
             continue
         seen.add(key)
         pairs.append((key, float(value)))
@@ -279,7 +300,7 @@ def _flatten_numeric_metrics(value: object, prefix: str = "") -> list[tuple[str,
     if isinstance(value, bool):
         return []
     if isinstance(value, (int, float)):
-        return [(prefix, float(value))] if prefix else []
+        return [(prefix, float(value))] if prefix and math.isfinite(value) else []
     if not isinstance(value, dict):
         return []
     metrics: list[tuple[str, float]] = []
@@ -459,6 +480,36 @@ def _quantization(data: dict) -> str | None:
         if f"load_in_{bits}=True" in text or f'"load_in_{bits}": true' in text:
             return bits
     return None
+
+
+def _schedule_command(provenance: dict | None, quantization: str | None = None) -> str:
+    """The `schedule` call for more jobs with the settings of a run, "" if unknown.
+
+    Holds only what makes a score a different one (4-bit or 8-bit, thinking and
+    other chat template settings, sampling), so two runs give comparable scores
+    when their commands are equal. *quantization* is what the engine recorded.
+    """
+    if provenance is None and not quantization:
+        return ""
+    provenance = provenance or {}
+    quantization = quantization or provenance.get("quantization")
+    command = ["oellm-eval", "schedule"]
+    if quantization:
+        command.append(f"--load-in-{quantization}")
+    if provenance.get("chat_template_args"):
+        settings = json.dumps(provenance["chat_template_args"], sort_keys=True)
+        command += ["--chat-template-args", settings]
+    if provenance.get("gen_kwargs"):
+        command += ["--gen-kwargs", provenance["gen_kwargs"]]
+    # lmms-eval models get their thinking switch from this variable. It may just be
+    # set in the shell of a run that has no lmms-eval tasks.
+    suites = provenance.get("eval_suites") or []
+    if any(str(suite).lower().startswith("lmms") for suite in suites):
+        model_args = str(provenance.get("lmms_model_args") or "").lower()
+        thinking = re.search(r"\benable_thinking=[^,\s]+", model_args)
+        if thinking:
+            command.insert(0, f"LMMS_MODEL_ARGS={thinking[0]}")
+    return shlex.join(command)
 
 
 # Stop sequences belong to the task's prompt format, not to the sampling settings.
@@ -681,13 +732,13 @@ def collect_results(
     provenance_cache: dict[Path, dict | None] = {}
     run_root = results_path.resolve().parent
 
-    def _job_needs(jobs_csv: Path) -> dict[str, bool]:
-        """Whether the run was scheduled without --limit and without quantization."""
+    def _job_needs(jobs_csv: Path) -> dict[str, object]:
+        """Whether the run was scheduled without --limit, and with which settings."""
         provenance = _run_of(jobs_csv, provenance_cache, run_root)[1]
-        known = provenance is not None
         return {
-            "_needs_full": known and _sample_limit({}, provenance) is None,
-            "_needs_unquantized": known and not provenance.get("quantization"),
+            "_needs_full": provenance is not None
+            and _sample_limit({}, provenance) is None,
+            "_command": _schedule_command(provenance),
         }
 
     if not json_files:
@@ -722,16 +773,21 @@ def collect_results(
                 c for c in ("model_path", "task_path", "n_shot") if c in jobs_df.columns
             ]
             if dup_cols:
-                # A job scheduled with and without --limit counts as full, one
-                # scheduled with and without quantization as unquantized.
+                # The same job with other settings is another job. One scheduled with
+                # and without --limit counts as full. A run without provenance.json
+                # adds nothing to the same job of a run whose settings are known.
                 jobs_df = jobs_df.sort_values(
-                    ["_needs_full", "_needs_unquantized"], kind="stable"
-                ).drop_duplicates(subset=dup_cols, keep="last")
+                    "_needs_full", kind="stable"
+                ).drop_duplicates(subset=[*dup_cols, "_command"], keep="last")
+                jobs_df = jobs_df[
+                    jobs_df["_command"].ne("")
+                    | ~jobs_df.duplicated(subset=dup_cols, keep=False)
+                ]
             logging.info(f"Merged jobs.csv: {len(jobs_df)} unique scheduled jobs")
 
     rows = []
-    # (model, task, n_shot) -> (is a full evaluation, is unquantized) per result
-    completed_jobs: dict[tuple, set[tuple[bool, bool]]] = {}
+    # (model, task, n_shot) -> (is a full evaluation, _schedule_command) per result
+    completed_jobs: dict[tuple, set[tuple[bool, str]]] = {}
     file_ctx: dict = {}
     row_run: dict[int, Path] = {}
 
@@ -752,7 +808,7 @@ def collect_results(
     ) -> None:
         if check and pairs:
             completed_jobs.setdefault((model, task, n_shot), set()).add(
-                (file_ctx["limit"] is None, file_ctx["quantization"] is None)
+                (file_ctx["limit"] is None, file_ctx["command"])
             )
         for metric_name, performance in pairs:
             row = {
@@ -805,6 +861,7 @@ def collect_results(
             run_dir=run_dir,
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
+            command=_schedule_command(provenance, _quantization(data)),
             evaluated_at=_evaluated_at(data, json_file),
             chat_template_args=_chat_template_args(data),
         )
@@ -833,7 +890,8 @@ def collect_results(
             else:
                 logging.warning(
                     f"No numeric metric for contrib-parsed '{_c_task}' in "
-                    f"{json_file.name} — check the suite's task_metrics entry"
+                    f"{json_file.name} — value is null or NaN, or the suite's "
+                    f"task_metrics entry names another key"
                 )
             continue
 
@@ -927,6 +985,11 @@ def collect_results(
                         _g_pairs,
                         _subtasks_generation(data, orig_group_name, group_subtasks_map),
                     )
+                elif _is_nan(group_results):
+                    logging.warning(
+                        f"No numeric metric for '{group_name}' in {json_file.name} "
+                        f"— value is NaN"
+                    )
                 else:
                     # Metric-less aggregate: descend into child groups so
                     # aggregating children are still collected.
@@ -945,13 +1008,14 @@ def collect_results(
             if task_name in group_subtask_names:
                 continue
 
-            # Skip MMLU subtasks — but only when this file actually contains
-            # the MMLU aggregate. A lone `mmlu_pro`-style task (a different
-            # benchmark that merely shares the prefix) must NOT be dropped.
+            # Skip MMLU subtasks in files that have the aggregate but don't list
+            # its subtasks. Where they are listed, they are skipped above, and
+            # what is left are other benchmarks with the same prefix, such as
+            # `mmlu_pro` or a single `mmlu_prox_fr_math`: those must be kept.
             if (
                 task_name.startswith("mmlu_")
-                and task_name != "mmlu"
                 and ("mmlu" in results or "mmlu" in groups_map)
+                and not group_subtasks_map.get("mmlu")
             ):
                 continue
 
@@ -1037,8 +1101,8 @@ def collect_results(
                 # did not write
                 logging.warning(
                     f"No numeric metric for '{task_name}' in {json_file.name} "
-                    f"— value may be null (LLM judge not configured?) or the declared "
-                    f"metric is absent from the result"
+                    f"— value may be null (LLM judge not configured?) or NaN, or the "
+                    f"declared metric is absent from the result"
                 )
 
         if len(rows) == rows_before_file:
@@ -1151,12 +1215,16 @@ def collect_results(
 
         missing_jobs = []
 
-        def _covers(found: set[tuple[bool, bool]], job: pd.Series) -> bool:
-            """A --limit or quantized result doesn't stand in for a full one."""
+        def _covers(found: set[tuple[bool, str]], job: pd.Series) -> bool:
+            """Whether one of the results found for *job* is the one it asked for.
+
+            A --limit result doesn't stand in for a full one, and neither does one
+            with other settings: without thinking for with thinking, for example.
+            """
             return any(
                 (full or not job["_needs_full"])
-                and (unquantized or not job["_needs_unquantized"])
-                for full, unquantized in found
+                and (not command or job["_command"] in ("", command))
+                for full, command in found
             )
 
         for _, job in jobs_df.iterrows():
@@ -1190,29 +1258,45 @@ def collect_results(
         logging.info(f"Completed jobs: {completed_count}")
         logging.info(f"Missing jobs: {len(missing_jobs)}")
 
+        _out = Path(output_csv)
+        missing_csv = _out.with_name(f"{_out.stem}_missing{_out.suffix or '.csv'}")
+        if not missing_jobs and missing_csv.exists():
+            missing_csv.unlink()
+            logging.info(f"Removed {missing_csv} of an earlier check")
+
         if len(missing_jobs) > 0:
-            missing_df = pd.DataFrame(missing_jobs).drop(
-                columns=["_needs_full", "_needs_unquantized"]
-            )
-            _out = Path(output_csv)
-            missing_csv = str(
-                _out.with_name(f"{_out.stem}_missing{_out.suffix or '.csv'}")
+            missing_df = (
+                pd.DataFrame(missing_jobs)
+                .drop(columns=["_needs_full", "_command"])
+                .drop_duplicates()
             )
             missing_df.to_csv(missing_csv, index=False)
             logging.info(f"Missing jobs saved to: {missing_csv}")
-            logging.info(
-                "You can run these with: oellm-eval schedule --eval-csv-path "
-                + shlex.quote(missing_csv)
+            commands = Counter(
+                job["_command"] or "oellm-eval schedule" for job in missing_jobs
             )
+            if len(commands) == 1:
+                logging.info(
+                    f"You can run these with: {next(iter(commands))} --eval-csv-path "
+                    + shlex.quote(str(missing_csv))
+                )
+            else:
+                logging.info(
+                    "These jobs had different settings, which one call can't mix. Run "
+                    "`collect --check` on each run folder and schedule its missing "
+                    "jobs with the settings of that run:"
+                )
+                for command, count in commands.items():
+                    logging.info(f"  {count} job(s): {command}")
 
-            if verbose and len(missing_jobs) > 0:
+            if verbose:
                 logging.info("Example missing jobs:")
                 for _i, (_, job) in enumerate(missing_df.head(5).iterrows()):
                     logging.info(
                         f"  - {job['model_path']} | {job['task_path']} | n_shot={job['n_shot']}"
                     )
-                if len(missing_jobs) > 5:
-                    logging.info(f"  ... and {len(missing_jobs) - 5} more")
+                if len(missing_df) > 5:
+                    logging.info(f"  ... and {len(missing_df) - 5} more")
 
 
 # ---------------------------------------------------------------------------

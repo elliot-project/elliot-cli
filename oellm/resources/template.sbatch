@@ -154,6 +154,7 @@ REPLACE_AWK='
 # Process substitution (not a pipe) keeps the loop in the current shell so
 # FAILED_ROWS survives past `done` and the job can exit non-zero on failures.
 FAILED_ROWS=0
+READ_ROWS=0
 while IFS=$'\t' read -r model_path task_path n_shot eval_suite
 do
     rc=0
@@ -171,6 +172,7 @@ do
 
     # Number of jobs.csv rows this line stands for; a batched lm_eval call lists several.
     EVAL_TASKS=$(( $(echo "$task_path" | tr -cd ',' | wc -c) + 1 ))
+    READ_ROWS=$((READ_ROWS + EVAL_TASKS))
 
     echo "----------------------------------------------------"
     echo "Starting evaluation for:"
@@ -561,6 +563,13 @@ do
 
 done < <(tail -n +$((START_INDEX + 1)) "$CSV_PATH" | head -n $((END_INDEX - START_INDEX + 1)) | \
     awk -F, -v max_tasks="$TASKS_PER_JOB" -v OFS='\t' "$BATCH_ROWS_AWK")
+
+# The loop simply ends when jobs.csv is gone or shorter than it was at submission.
+JOB_ROWS=$((END_INDEX - START_INDEX + 1))
+if [ "$READ_ROWS" -lt "$JOB_ROWS" ]; then
+    FAILED_ROWS=$((FAILED_ROWS + JOB_ROWS - READ_ROWS))
+    echo "[error] found $READ_ROWS of this job's $JOB_ROWS evaluation(s) in $CSV_PATH"
+fi
 
 if [ "$FAILED_ROWS" -gt 0 ]; then
     echo "Job $SLURM_ARRAY_TASK_ID finished with $FAILED_ROWS failed evaluation(s)."

@@ -400,22 +400,22 @@ class EvalConfig:
             eval_csv_path=raw.get("eval_csv_path"),
             tasks_per_job=int(raw.get("tasks_per_job", 8)),
             limit=_optional_int(raw.get("limit")),
-            log_samples=bool(raw.get("log_samples", False)),
-            verbose=bool(raw.get("verbose", False)),
-            download_only=bool(raw.get("download_only", False)),
-            dry_run=bool(raw.get("dry_run", False)),
-            skip_checks=bool(raw.get("skip_checks", False)),
-            trust_remote_code=bool(raw.get("trust_remote_code", True)),
+            log_samples=_flag(raw, "log_samples"),
+            verbose=_flag(raw, "verbose"),
+            download_only=_flag(raw, "download_only"),
+            dry_run=_flag(raw, "dry_run"),
+            skip_checks=_flag(raw, "skip_checks"),
+            trust_remote_code=_flag(raw, "trust_remote_code", default=True),
             venv_path=raw.get("venv_path"),
             lm_eval_include_path=raw.get("lm_eval_include_path"),
             lighteval_custom_tasks=raw.get("lighteval_custom_tasks"),
-            local=bool(raw.get("local", False)),
-            load_in_4bit=bool(raw.get("load_in_4bit", False)),
-            load_in_8bit=bool(raw.get("load_in_8bit", False)),
+            local=_flag(raw, "local"),
+            load_in_4bit=_flag(raw, "load_in_4bit"),
+            load_in_8bit=_flag(raw, "load_in_8bit"),
             judgearena_kwargs=raw.get("judgearena_kwargs"),
             chat_template_args=raw.get("chat_template_args"),
             gen_kwargs=_gen_kwargs_text(raw.get("gen_kwargs")),
-            allow_missing_judge=bool(raw.get("allow_missing_judge", False)),
+            allow_missing_judge=_flag(raw, "allow_missing_judge"),
             nodelist=nodelist,
             slurm=slurm,
         )
@@ -580,6 +580,19 @@ def _ensure_int_list(val: Any) -> list[int] | None:
     if isinstance(val, list):
         return [int(v) for v in val]
     return [int(val)]
+
+
+def _flag(raw: dict[str, Any], key: str, *, default: bool = False) -> bool:
+    """An on/off key. YAML hands over "false" in quotes as text, which counts as true."""
+    value = raw.get(key, default)
+    if not isinstance(value, str):
+        return bool(value)
+    text = value.strip().lower()
+    if text in ("true", "yes", "on", "1"):
+        return True
+    if text in ("false", "no", "off", "0", ""):
+        return False
+    raise ValueError(f"{key} must be true or false, got: {value!r}")
 
 
 def _optional_int(val: Any) -> int | None:

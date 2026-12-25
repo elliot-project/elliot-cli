@@ -3,6 +3,7 @@
 import csv
 import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -126,3 +127,21 @@ def test_local_run_defaults_hf_home(tmp_path, monkeypatch):
             skip_checks=True,
         )
         assert os.environ["HF_HOME"] == str(Path.home() / ".cache" / "huggingface")
+
+
+def test_submissions_in_the_same_second_get_their_own_folders(tmp_path, monkeypatch):
+    class SameSecond(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, 12, 0, 0, tzinfo=tz)
+
+    monkeypatch.setattr("oellm.scheduler.datetime", SameSecond)
+    for task in ("copa", "gsm8k", "hellaswag"):
+        _schedule(tmp_path, tasks=task, n_shot=[0])
+
+    runs = sorted((tmp_path / "out").iterdir())
+    name = "pythia-70m_2026-12-25-12-00-00"
+    assert [run.name for run in runs] == [name, f"{name}-2", f"{name}-3"]
+    for run, task in zip(runs, ("copa", "gsm8k", "hellaswag"), strict=True):
+        assert task in (run / "jobs.csv").read_text()
+        assert f'CSV_PATH="{run}/jobs.csv"' in (run / "submit_evals.sbatch").read_text()
