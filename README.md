@@ -22,9 +22,9 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 `oellm-eval collect --push` sends results from the login node to the [ELLIOT dashboard](http://test.openml.org/elliot-dashboard), so results from all clusters end up in one place.
 
 <p align="center">
-  <img src="docs/images/dashboard-leaderboard.png" alt="Dashboard text leaderboard: score per model and benchmark, colour-scaled, with the best score in each column outlined" width="100%">
+  <img src="docs/images/dashboard-leaderboard.png" alt="Dashboard home page: the best model for text, languages, images, video and audio, and the text models ranked by their average score" width="100%">
 </p>
-<p align="center"><sub>Text leaderboard with full evaluations of small public models</sub></p>
+<p align="center"><sub>Home page with the ranking per modality</sub></p>
 
 <p align="center">
   <img src="docs/images/dashboard-flow.svg" alt="How results reach the dashboard: evaluations run on offline compute nodes, the login node runs oellm-eval collect --push, and the results travel over HTTPS with a personal token to the dashboard, which checks and stores them" width="100%">
@@ -332,9 +332,9 @@ Pushing the same results twice is harmless, and a failed push never fails
 `$OELLM_DASH_TOKEN_FILE`, `$OELLM_DASH_TOKEN`.
 
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="Dashboard overview page: average score per model and modality" width="100%">
+  <img src="docs/images/dashboard-overview.png" alt="Dashboard models page: one score per model and modality, with the best in each column marked" width="100%">
 </p>
-<p align="center"><sub>Overview page</sub></p>
+<p align="center"><sub>Models page</sub></p>
 
 ## SLURM Overrides
 
