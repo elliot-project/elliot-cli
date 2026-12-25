@@ -37,6 +37,7 @@ it before comparing runs made with different versions.
 - Add MareNostrum 5 cluster (`marenostrum5`). Users need to export their own `ACCOUNT`, `EVAL_BASE_DIR` and `HF_HOME`. New optional cluster settings `QOS` and `CPUS_PER_TASK` required for MN5 to accept jobs and `SLURM_MEM: "none"` drops `--mem`.
 - NotSoTiny RTL benchmark contrib plugin (`notsotiny-26-07`, `notsotiny-25-12`) (#64).
 - CLIP_benchmark image and audio contrib plugins (`image-clip-benchmark*`, `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}`) (#70).
+- Seven task groups that run on lmms-eval: `image-countbench`, `image-pixmo-count`, `video-worldsense`, `audio-mmar`, `audio-mmau` (test-mini), `audio-open-asr` (Earnings-22, GigaSpeech, SPGISpeech and Common Voice) and `audio-voicebench-no-judge` (OpenBookQA, MMSU and AdvBench).
 
 ### Changed
 
@@ -48,6 +49,8 @@ it before comparing runs made with different versions.
 ### Fixed
 
 - `image-ocrbench-v2` runs in the general venv. Packages it loads were missing there, and nltk 3.10 refuses its long texts (now `nltk<3.10`). Its text-spotting questions also need `Polygon3`; `schedule` refuses the group without it, because they would all score 0.
+- Whisper models get a real score on VoxPopuli. The task allows more tokens than Whisper can write, and lmms-eval hid the error and scored empty answers (WER 100); the job script now sets a limit Whisper accepts.
+- The venv recipe for newer Qwen models (docs/VENV.md) takes transformers 5.14.1 instead of 5.17.0. With 5.15 or newer, lmms-eval 0.7.4 gets no answer from Qwen2.5-Omni and scores empty ones. The packages the omni models and the audio groups need there are listed too.
 - lm-eval's code tasks (`mbpp`, `humaneval`) run: the job passes `--confirm_run_unsafe_code` and sets `HF_ALLOW_CODE_EVAL=1`.
 - `xcsqa-eu` names `acc` as its primary metric. It still named `acc_norm`, which #142 stopped computing, so `collect` kept every metric for XCSQA.
 - `collect` no longer reports lm-eval's `sample_len` document count as a metric for tasks outside the task groups or with `--fetch_all_metrics`.

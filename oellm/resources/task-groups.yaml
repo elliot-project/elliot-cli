@@ -548,6 +548,24 @@ task_groups:
       - task: pope
         dataset: lmms-lab-encoder/POPE
 
+  image-countbench:
+    description: "CountBench object counting (CountBenchQA) via lmms-eval"
+    suite: lmms_eval
+    metric: acc
+    n_shots: [0]
+    tasks:
+      - task: countbench
+        dataset: vikhyatk/CountBenchQA
+
+  image-pixmo-count:
+    description: "PixMo-Count object counting (test split) via lmms-eval"
+    suite: lmms_eval
+    metric: acc
+    n_shots: [0]
+    tasks:
+      - task: pixmo_count
+        dataset: kcz358/pixmo-count
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"
@@ -639,6 +657,15 @@ task_groups:
     tasks:
       - task: longvideobench_val_v
         dataset: longvideobench/LongVideoBench
+
+  video-worldsense:
+    description: "WorldSense questions on videos with sound via lmms-eval (needs an omni model)"
+    suite: lmms_eval
+    metric: worldsense_score
+    n_shots: [0]
+    tasks:
+      - task: worldsense
+        dataset: lmms-lab/worldsense
 
   # Every task below MUST be a leaf (metric-emitting) task. Group names like
   # air_bench_chat / common_voice_15 / fleurs expand to subtask keys at runtime,
@@ -750,6 +777,23 @@ task_groups:
     tasks:
       - task: ami_test
         dataset: edinburghcstr/ami
+
+  audio-open-asr:
+    description: "Open ASR Leaderboard test sets via lmms-eval (Earnings-22, GigaSpeech, SPGISpeech, Common Voice)"
+    suite: lmms_eval
+    metric: wer
+    n_shots: [0]
+    # the name lmms-eval reads; the Hub forwards it to hf-audio/open-asr-leaderboard
+    dataset: hf-audio/esb-datasets-test-only-sorted
+    tasks:
+      - task: open_asr_earnings22
+        subset: earnings22
+      - task: open_asr_gigaspeech
+        subset: gigaspeech
+      - task: open_asr_spgispeech
+        subset: spgispeech
+      - task: open_asr_common_voice
+        subset: common_voice
 
   audio-wenet-speech:
     description: "WenetSpeech Chinese ASR via lmms-eval (MER on test_meeting / test_net)"
@@ -903,6 +947,62 @@ task_groups:
     tasks:
       - task: voicebench_commoneval
         dataset: lmms-lab-audio/voicebench
+
+  audio-voicebench-no-judge:
+    description: "VoiceBench parts scored without a judge model via lmms-eval (OpenBookQA, MMSU, AdvBench)"
+    suite: lmms_eval
+    metric: accuracy
+    n_shots: [0]
+    dataset: lmms-lab-audio/voicebench
+    tasks:
+      # BBH is left out: lmms-eval 0.7.4 reads a plain "B" as (A) in one of its parts.
+      # IFEval too: it needs packages our venvs don't have and scores 0 without them.
+      - task: voicebench_openbookqa
+        subset: openbookqa
+      - task: voicebench_advbench
+        subset: advbench
+      - task: voicebench_mmsu_biology
+        subset: mmsu
+      - task: voicebench_mmsu_business
+        subset: mmsu
+      - task: voicebench_mmsu_chemistry
+        subset: mmsu
+      - task: voicebench_mmsu_economics
+        subset: mmsu
+      - task: voicebench_mmsu_engineering
+        subset: mmsu
+      - task: voicebench_mmsu_health
+        subset: mmsu
+      - task: voicebench_mmsu_history
+        subset: mmsu
+      - task: voicebench_mmsu_law
+        subset: mmsu
+      - task: voicebench_mmsu_other
+        subset: mmsu
+      - task: voicebench_mmsu_philosophy
+        subset: mmsu
+      - task: voicebench_mmsu_physics
+        subset: mmsu
+      - task: voicebench_mmsu_psychology
+        subset: mmsu
+
+  audio-mmau:
+    description: "MMAU audio understanding and reasoning MCQ (test-mini, the split with public answers) via lmms-eval"
+    suite: lmms_eval
+    metric: accuracy
+    n_shots: [0]
+    tasks:
+      - task: mmau_test_mini
+        dataset: lmms-lab-audio/mmau
+
+  audio-mmar:
+    description: "MMAR deep audio reasoning MCQ (speech, sound, music and mixes) via lmms-eval"
+    suite: lmms_eval
+    metric: mmar_accuracy
+    n_shots: [0]
+    tasks:
+      - task: mmar
+        dataset: ngqtrung/mmar
 
   dclm-core-22:
     description: "DCLM core 22 evaluation tasks (lm-eval-harness, matching LLM Foundry task types)"

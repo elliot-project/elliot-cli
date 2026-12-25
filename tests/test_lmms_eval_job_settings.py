@@ -1,5 +1,6 @@
 """Per-row lmms-eval settings in the job script: thinking off for the Qwen3
-classes, and a placeholder OpenAI key for tasks that load an unused judge.
+classes, a placeholder OpenAI key for tasks that load an unused judge, and a
+token limit Whisper can take.
 
 The tests render a real script through `schedule_evals` for several rows in
 one array task and run it against a stub `python`, which records what each
@@ -26,12 +27,14 @@ for arg in "$@"; do
         --model) model="$arg" ;;
         --model_args) model_args="$arg" ;;
         --tasks) tasks="$arg" ;;
+        --gen_kwargs) gen_kwargs="$arg" ;;
         --output_path) mkdir -p "$arg/model" && touch "$arg/model/1_results.json" ;;
     esac
     prev="$arg"
 done
 printf '%s\\t%s\\t%s\\t%s\\n' "$model" "$model_args" "$tasks" \\
     "${OPENAI_API_KEY-<unset>}" >> "$LAUNCH_LOG"
+printf '%s\\t%s\\n' "$tasks" "${gen_kwargs-<unset>}" >> "$LAUNCH_LOG.gen_kwargs"
 exit 0
 """
 
@@ -56,6 +59,7 @@ def _run(
     rows: list[tuple[str, str, str]],
     env: dict[str, str],
     system: str = "Linux",
+    gen_kwargs: str | None = None,
 ):
     """Run the job script for (model, task, class) rows on `system` (what
     `uname -s` prints); return each call's (class, model args, task,
@@ -96,6 +100,7 @@ def _run(
             skip_checks=True,
             venv_path=str(venv),
             dry_run=True,
+            gen_kwargs=gen_kwargs,
         )
     script = next(iter(tmp_path.glob("**/submit_evals.sbatch")))
     log = tmp_path / "launch.log"
@@ -127,6 +132,7 @@ def _run(
 QWEN = "Qwen/Qwen3.5-2B"
 LLAVA = "llava-hf/llava-interleave-qwen-0.5b-hf"
 QWEN_AUDIO = "Qwen/Qwen2-Audio-7B-Instruct"
+WHISPER = "openai/whisper-large-v3"
 
 
 def test_qwen3_classes_answer_without_thinking(tmp_path):
@@ -189,6 +195,9 @@ def test_tasks_that_load_an_unused_judge_get_a_placeholder_key(tmp_path):
             (QWEN_AUDIO, "wenet_speech_test_meeting", "qwen2_audio"),
             (QWEN_AUDIO, "librispeech_test_clean", "qwen2_audio"),
             (QWEN_AUDIO, "wenet_speech_test_net", "qwen2_audio"),
+            (QWEN_AUDIO, "voicebench_openbookqa", "qwen2_audio"),
+            (QWEN_AUDIO, "voicebench_advbench", "qwen2_audio"),
+            (QWEN_AUDIO, "voicebench_mmsu_law", "qwen2_audio"),
             (LLAVA, "mathvista_testmini_cot", "llava_hf"),
         ],
         env={},
@@ -197,8 +206,46 @@ def test_tasks_that_load_an_unused_judge_get_a_placeholder_key(tmp_path):
         ("wenet_speech_test_meeting", "unused-placeholder"),
         ("librispeech_test_clean", "<unset>"),  # removed again after the row
         ("wenet_speech_test_net", "unused-placeholder"),
+        ("voicebench_openbookqa", "unused-placeholder"),
+        ("voicebench_advbench", "unused-placeholder"),
+        ("voicebench_mmsu_law", "unused-placeholder"),
         # its GPT fallback would call the API with the placeholder
         ("mathvista_testmini_cot", "<unset>"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "user_settings, open_asr, other",
+    [
+        (None, "max_new_tokens=440", "<unset>"),
+        ("num_beams=5", "max_new_tokens=440,num_beams=5", "num_beams=5"),
+        # lmms-eval takes the last value of a key
+        (
+            "max_new_tokens=200",
+            "max_new_tokens=440,max_new_tokens=200",
+            "max_new_tokens=200",
+        ),
+    ],
+    ids=["no-settings", "beam-search", "own-limit"],
+)
+def test_whisper_gets_a_token_limit_it_can_take(tmp_path, user_settings, open_asr, other):
+    _run(
+        tmp_path,
+        [
+            (WHISPER, "open_asr_earnings22", "whisper"),
+            (WHISPER, "librispeech_test_clean", "whisper"),
+            (WHISPER, "voxpopuli_en", "whisper"),
+            (QWEN_AUDIO, "open_asr_earnings22", "qwen2_audio"),
+        ],
+        env={},
+        gen_kwargs=user_settings,
+    )
+    log = (tmp_path / "launch.log.gen_kwargs").read_text().splitlines()
+    assert [line.split("\t") for line in log] == [
+        ["open_asr_earnings22", open_asr],
+        ["librispeech_test_clean", other],  # its own limit is low enough
+        ["voxpopuli_en", open_asr],
+        ["open_asr_earnings22", other],  # only Whisper has the limit
     ]
 
 
