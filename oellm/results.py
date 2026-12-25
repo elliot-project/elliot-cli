@@ -57,6 +57,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "chrf++": 100.0,
     "chrf": 100.0,
     "mathvision_standard_eval": 100.0,
+    "mmar_accuracy": 100.0,
+    "worldsense_score": 100.0,
     # ── 0–5 Likert scale (GPT-judge style) ──
     "gpt_eval": 5.0,
     # ── Unbounded / non-standard ──
@@ -118,14 +120,14 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
 TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("squadv2", "f1"): 100.0,
     ("voicebench_commoneval", "llm_as_judge_eval"): 5.0,
-    # lmms-eval 45c766f: alpaca_audio and openhermes report 0–100, air_bench_chat 1–10.
+    # lmms-eval 0.7.4: alpaca_audio and openhermes report 0–100, air_bench_chat 1–10.
     ("alpaca_audio", "gpt_eval"): 100.0,
     ("openhermes", "gpt_eval"): 100.0,
     ("air_bench_chat_sound", "gpt_eval"): 10.0,
     ("air_bench_chat_music", "gpt_eval"): 10.0,
     ("air_bench_chat_speech", "gpt_eval"): 10.0,
     ("air_bench_chat_mixed", "gpt_eval"): 10.0,
-    # lmms-eval 45c766f: these speech-recognition tasks report the error rate
+    # lmms-eval 0.7.4: these speech-recognition tasks report the error rate
     # as a percentage already. Their aggregation returns the corpus WER times
     # 100, and WenetSpeech's per-sample MER is a percentage too. voxpopuli_en
     # and ami_test average a 0–1 rate per sample and keep the default, and so
@@ -143,8 +145,28 @@ TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("common_voice_15_fr", "wer"): 100.0,
     ("common_voice_15_zh-CN", "wer"): 100.0,
     ("people_speech_val", "wer"): 100.0,
+    ("open_asr_earnings22", "wer"): 100.0,
+    ("open_asr_gigaspeech", "wer"): 100.0,
+    ("open_asr_spgispeech", "wer"): 100.0,
+    ("open_asr_common_voice", "wer"): 100.0,
     ("wenet_speech_test_meeting", "mer"): 100.0,
     ("wenet_speech_test_net", "mer"): 100.0,
+    # lmms-eval 0.7.4: MMAU and these VoiceBench parts report accuracy as a percentage.
+    ("mmau_test_mini", "accuracy"): 100.0,
+    ("voicebench_openbookqa", "accuracy"): 100.0,
+    ("voicebench_advbench", "accuracy"): 100.0,
+    ("voicebench_mmsu_biology", "accuracy"): 100.0,
+    ("voicebench_mmsu_business", "accuracy"): 100.0,
+    ("voicebench_mmsu_chemistry", "accuracy"): 100.0,
+    ("voicebench_mmsu_economics", "accuracy"): 100.0,
+    ("voicebench_mmsu_engineering", "accuracy"): 100.0,
+    ("voicebench_mmsu_health", "accuracy"): 100.0,
+    ("voicebench_mmsu_history", "accuracy"): 100.0,
+    ("voicebench_mmsu_law", "accuracy"): 100.0,
+    ("voicebench_mmsu_other", "accuracy"): 100.0,
+    ("voicebench_mmsu_philosophy", "accuracy"): 100.0,
+    ("voicebench_mmsu_physics", "accuracy"): 100.0,
+    ("voicebench_mmsu_psychology", "accuracy"): 100.0,
 }
 
 # Counters in engine output, never scores.
@@ -957,7 +979,7 @@ def collect_results(
             if n_shot == "unknown" and parsed_n is not None:
                 n_shot = parsed_n
 
-            # Lmms-eval emits some groups (e.g. mvbench) as empty-placeholder
+            # Lmms-eval emits some groups (mvbench before 0.7.4) as empty-placeholder
             # parents whose actual values live on the children in
             # `group_subtasks`. Aggregate (mean) to recover the headline.
             if set(task_results.keys()) <= {"alias", " ", ""}:

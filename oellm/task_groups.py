@@ -11,7 +11,7 @@ import yaml
 # snapshot_download only fetches the URLs, not the media — they MUST go through
 # load_dataset()+_materialize_external_urls() so the per-row HTTP fetch runs on
 # the (online) login node. Excluded from the snapshot-only fast path below.
-# Currently empty: every in-tree dataset embeds its media (e.g. lmms-lab/textvqa
+# Currently empty: every in-tree dataset embeds its media (e.g. lmms-lab-encoder/textvqa
 # ships image bytes in its parquet). Add a repo id here only if it genuinely
 # stores external media URLs.
 _URL_BASED_DATASETS: set[str] = set()

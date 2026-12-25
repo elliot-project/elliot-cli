@@ -203,7 +203,7 @@ class TestCollectResultsLmmsEvalFormat:
         assert df.iloc[0]["performance"] == pytest.approx(0.49)
 
     def test_mvbench_group_aggregates_from_subtasks(self, tmp_path):
-        """lmms-eval emits MVBench as an empty-placeholder parent
+        """lmms-eval before 0.7.4 emits MVBench as an empty-placeholder parent
         (``{" ": " ", "alias": "mvbench"}``) plus 20 metric-bearing
         children, with the parent listed in ``group_subtasks``. Without an
         aggregation fallback, both parent (empty placeholder) and children
@@ -213,7 +213,7 @@ class TestCollectResultsLmmsEvalFormat:
             "model_name": "qwen2_vl",
             "model_name_or_path": "/models/Qwen2-VL-2B-Instruct",
             "results": {
-                # Empty parent — what lmms-eval actually writes for MVBench.
+                # Empty parent — what lmms-eval before 0.7.4 writes for MVBench.
                 "mvbench": {" ": " ", "alias": "mvbench"},
                 "mvbench_action_antonym": {
                     "mvbench_action_antonym/mvbench_accuracy,none": 75.0,
@@ -248,6 +248,34 @@ class TestCollectResultsLmmsEvalFormat:
         assert row["performance"] == pytest.approx(50.0)
         # The metric_name should come from a child (mvbench_accuracy,none).
         assert "mvbench_accuracy" in row["metric_name"]
+
+    def test_mvbench_group_with_its_own_score(self, tmp_path):
+        """lmms-eval 0.7.4 writes the score of the whole MVBench group itself, on the
+        parent and under ``groups``: one row with that score, none for the parts."""
+        parent = {"mvbench_accuracy,none": 62.5, "alias": "mvbench"}
+        parts = {
+            "mvbench_action_antonym": 75.0,
+            "mvbench_moving_direction": 50.0,
+        }
+        data = {
+            "model_name": "qwen2_vl",
+            "model_name_or_path": "/models/Qwen2-VL-2B-Instruct",
+            "results": {
+                "mvbench": parent,
+                **{
+                    part: {"mvbench_accuracy,none": score, "alias": f" - {part}"}
+                    for part, score in parts.items()
+                },
+            },
+            "groups": {"mvbench": parent},
+            "n-shot": dict.fromkeys(parts, 0),
+            "group_subtasks": {"mvbench": list(parts)},
+        }
+        df = run_collect(tmp_path, data)
+
+        assert df["task"].tolist() == ["mvbench"]
+        assert df.iloc[0]["performance"] == pytest.approx(62.5)
+        assert df.iloc[0]["n_shot"] == 0
 
     def test_multiple_image_tasks_in_one_file(self, tmp_path):
         data = {

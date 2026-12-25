@@ -283,7 +283,7 @@ def _lmms_eval_run(tmp_path: Path) -> Path:
                 "configs": {"realworldqa": {}},
                 "n-shot": {"realworldqa": 0},
                 "model_name": MODEL,
-                "lmms_eval_version": "0.7.2",
+                "lmms_eval_version": "0.7.4",
             }
         )
     )

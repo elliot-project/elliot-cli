@@ -15,6 +15,17 @@ import importlib.util as _ilu
 import os as _os
 import re
 
+import sympy.parsing.latex._parse_latex_antlr as _sympy_latex
+
+# --- LaTeX parser ------------------------------------------------------------
+# PolyMath's own setup has antlr4-python3-runtime 4.11, and sympy's parse_latex
+# refuses any other version. lmms-eval and most containers bring 4.13, which reads
+# the same parser files, so let sympy use it: without parse_latex the judge does
+# not accept "2^8" for 256.
+_sympy_latex.version = lambda package: "4.11"
+for _parser in filter(None, (_sympy_latex.LaTeXLexer, _sympy_latex.LaTeXParser)):
+    _parser.checkVersion = lambda self, version: None  # it only prints a warning
+
 # --- Vendored upstream judge (polymath_eval.py, sibling file) ---------------
 # lm-eval loads this module via spec_from_file_location, so __file__ is set but
 # the task dir is not on sys.path; load the sibling scorer by absolute path.

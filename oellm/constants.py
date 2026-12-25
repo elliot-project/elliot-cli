@@ -69,8 +69,8 @@ LMMS_MODEL_TYPE_ADAPTERS: dict[str, str] = {
     "qwen2_vl": "qwen2_vl",
     "qwen2_5_vl": "qwen2_5_vl",
     # lmms-eval's qwen3_vl class loads Qwen3-VL and Qwen3.5-family models,
-    # dense and MoE. Its qwen3_5 class only changes defaults: thinking on,
-    # sampling, and images capped at 131,072 pixels (about 362x362).
+    # dense and MoE. Its qwen3_5 and qwen3_6 classes only change defaults:
+    # thinking on, sampling, and images capped at 131,072 pixels (about 362x362).
     "qwen3_vl": "qwen3_vl",
     "qwen3_vl_moe": "qwen3_vl",
     "qwen3_5": "qwen3_vl",

@@ -23,6 +23,9 @@ it before comparing runs made with different versions.
 - lighteval's corpus chrF, chrF++ and TER score every translation, as its BLEU does, instead of the first one alone. This changes every `flores-200-eu-to-eng` and `flores-200-eng-to-eu` chrF++ score; earlier ones are not comparable (#169, huggingface/lighteval#1112).
 - lighteval starts every evaluation with an empty cache. It kept its answers inside the checkpoint folder and reused them by path, so a checkpoint replaced by new weights in the same folder got the scores of the old ones.
 - `collect` keeps the 4-bit, 8-bit and full-precision scores of a task as separate rows. The newest one used to replace the others.
+- Image, video and audio groups run on lmms-eval 0.7.4 instead of 0.7.2. Not comparable with earlier scores: MMStar (every question counts the same, as in the official scorer; before, every sub-category did), MMMU (reading of open answers, transparent images get a white background), MathVista (transparent images), MMMU-Pro (reading of answers), EgoSchema (answers of at most 16 tokens), VoiceBench (judge prompt), and video groups with Qwen3-VL (larger frames) or LLaVA-Video (reading of videos).
+- With lmms-eval 0.7.4, RealWorldQA, MMBench, MMStar, VideoMMMU and Video-MME find the answer letter in a new way, and MathVision and OCRBench accept more spellings of a right answer. Short answers score as before.
+- PolyMath (`polymath-eu-*`) accepts answers such as `2^8` for `256` or `n(n+1)/2` in every environment, as the original scorer does. Before, that needed antlr 4.11, which most containers don't have.
 
 ### Added
 
@@ -36,11 +39,20 @@ it before comparing runs made with different versions.
 - Add MareNostrum 5 cluster (`marenostrum5`). Users need to export their own `ACCOUNT`, `EVAL_BASE_DIR` and `HF_HOME`. New optional cluster settings `QOS` and `CPUS_PER_TASK` required for MN5 to accept jobs and `SLURM_MEM: "none"` drops `--mem`.
 - NotSoTiny RTL benchmark contrib plugin (`notsotiny-26-07`, `notsotiny-25-12`) (#64).
 - CLIP_benchmark image and audio contrib plugins (`image-clip-benchmark*`, `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}`) (#70).
+- Seven task groups that run on lmms-eval: `image-countbench`, `image-pixmo-count`, `video-worldsense`, `audio-mmar`, `audio-mmau` (test-mini), `audio-open-asr` (Earnings-22, GigaSpeech, SPGISpeech and Common Voice) and `audio-voicebench-no-judge` (OpenBookQA, MMSU and AdvBench).
 
 ### Changed
 
+- lmms-eval 0.7.4 comes from PyPI, in one command with our extras; the clone is no longer needed. Existing venvs have to be updated, `schedule` refuses an older lmms-eval ([docs/VENV.md](docs/VENV.md#updating-lmms-eval)).
+- 32 image, video and audio datasets have new names on the Hub (`lmms-lab/VQAv2` is now `lmms-lab-encoder/VQAv2`), and `schedule` downloads them under the new name. [docs/VENV.md](docs/VENV.md#updating-lmms-eval) shows how to keep using the copies you have.
+- The `image` and `video` extras install on ARM (JUPITER, Macs) with `decord2` as the video reader. The venv for newer Qwen models gets `decord2` too; it had no video reader, so video groups failed there.
+- lm-eval's `minerva_math` tasks (`--tasks` only) need antlr 4.11 and don't run in the general venv any more, because lmms-eval 0.7.4 needs 4.13. They run in a venv with `lm-eval[math]` and no lmms-eval.
+
 ### Fixed
 
+- `image-ocrbench-v2` runs in the general venv. Packages it loads were missing there, and nltk 3.10 refuses its long texts (now `nltk<3.10`). Its text-spotting questions also need `Polygon3`; `schedule` refuses the group without it, because they would all score 0.
+- Whisper models get a real score on VoxPopuli. The task allows more tokens than Whisper can write, and lmms-eval hid the error and scored empty answers (WER 100); the job script now sets a limit Whisper accepts.
+- The venv recipe for newer Qwen models (docs/VENV.md) takes transformers 5.14.1 instead of 5.17.0. With 5.15 or newer, lmms-eval 0.7.4 gets no answer from Qwen2.5-Omni and scores empty ones. The packages the omni models and the audio groups need there are listed too.
 - lm-eval's code tasks (`mbpp`, `humaneval`) run: the job passes `--confirm_run_unsafe_code` and sets `HF_ALLOW_CODE_EVAL=1`.
 - `xcsqa-eu` names `acc` as its primary metric. It still named `acc_norm`, which #142 stopped computing, so `collect` kept every metric for XCSQA.
 - `collect` no longer reports lm-eval's `sample_len` document count as a metric for tasks outside the task groups or with `--fetch_all_metrics`.

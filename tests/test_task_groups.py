@@ -219,8 +219,8 @@ class TestPreDownloadMatchesWhatTheTaskLoads:
             ("arc-challenge-mt-eu[isl_Latn]", "mideind/icelandic-arc-challenge"),
             # lm-eval 0.4.12 tasks/xcopa/default_et.yaml: dataset_path: xcopa
             ("generic-multilingual", "xcopa"),
-            # lmms-eval 45c766f tasks/mmmu/mmmu_val.yaml: dataset_path: lmms-lab/MMMU
-            ("image-mmmu", "lmms-lab/MMMU"),
+            # lmms-eval 0.7.4 tasks/mmmu/mmmu_val.yaml: dataset_path: lmms-lab-encoder/MMMU
+            ("image-mmmu", "lmms-lab-encoder/MMMU"),
         ],
     )
     def test_spec_names_the_loaded_dataset(self, group, repo_id):
