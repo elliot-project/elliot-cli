@@ -139,6 +139,12 @@ SNAPSHOTS: dict[str, dict] = {
         "pope/pope_accuracy,none": 0.861,
         "pope/pope_f1_score,none": 0.853,
     },
+    "omnidocbench": {
+        "omnidocbench_overall,none": 74.5,
+        "omnidocbench_text_edit,none": 0.12,
+        "omnidocbench_table_teds,none": 0.78,
+        "omnidocbench_formula_edit,none": 0.42,
+    },
     # ── Per-task scale overrides (TASK_METRIC_SCALE_OVERRIDES) ──
     # lm-eval squadv2 wraps the official squad_v2 metric → 0–100 percentages.
     "squadv2": {

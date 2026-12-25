@@ -548,6 +548,17 @@ task_groups:
       - task: pope
         dataset: lmms-lab/POPE
 
+  image-omnidocbench:
+    description: "OmniDocBench end-to-end document-to-markdown parsing (text edit, table TEDS, formula edit) via lmms-eval"
+    suite: lmms_eval
+    metric: omnidocbench_overall
+    n_shots: [0]
+    tasks:
+      # lmms-eval's omnidocbench.yaml sets dataset_kwargs: {token: True}, so
+      # HF_TOKEN (or $HF_HOME/token) must be available even though the repo is public.
+      - task: omnidocbench
+        dataset: ouyanglinke/OmniDocBench_tsv
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"

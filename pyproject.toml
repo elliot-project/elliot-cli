@@ -54,6 +54,15 @@ image = [
     # platform markers; no usable macOS wheel on Python >= 3.12.
     "decord; platform_system != 'Darwin'",
     "eva-decord; platform_system == 'Darwin' and python_version < '3.12'",
+    # lmms-eval's omnidocbench task imports Levenshtein at module load and
+    # uses ocrbench_v2's TEDS metric (apted, lxml, zss, distance, editdistance)
+    # for table scoring.
+    "Levenshtein",
+    "apted",
+    "lxml",
+    "zss",
+    "distance",
+    "editdistance",
 ]
 docvqa2026 = [
     "Levenshtein",
