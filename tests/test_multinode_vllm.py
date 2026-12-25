@@ -235,3 +235,60 @@ def test_lm_eval_vllm_with_chat_template_args_preserves_vllm_settings(tmp_path):
     assert r"\"enforce_eager\": true" in sbatch
     assert r"\"enable_thinking\": true" in sbatch
     subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_vllm_qwen3_thinking_models_get_nothink_chat_template(tmp_path):
+    """Under LMMS_BACKEND=vllm, Qwen3/3.5+ thinking models get the bundled
+    no-think Jinja template unless VLLM_CHAT_TEMPLATE or enable_thinking=True
+    overrides it."""
+    sbatch_q35, _ = _schedule_vllm(tmp_path / "q35", tp=1)
+    assert "vllm_nothink_qwen3.jinja" in sbatch_q35
+
+    env = {
+        "EVAL_OUTPUT_DIR": str(tmp_path / "q35_think"),
+        "LMMS_BACKEND": "vllm",
+        "LMMS_MODEL_ARGS": "enable_thinking=True",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        schedule_evals(
+            models="Qwen/Qwen3.5-2B",
+            task_groups="image-realworldqa",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    sbatch_think = next(
+        (tmp_path / "q35_think").glob("**/submit_evals.sbatch")
+    ).read_text()
+    assert "vllm_nothink_qwen3.jinja" not in sbatch_think
+
+
+def test_evalchemy_vllm_passes_debug_with_limit(tmp_path):
+    sbatch, script_path = _schedule_vllm(tmp_path, tp=1)
+    assert sbatch.count("${LIMIT:+--limit $LIMIT --debug}") == 2
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_relative_venv_path_is_resolved_before_cd(tmp_path):
+    rel_venv = tmp_path / "my-venv"
+    (rel_venv / "bin").mkdir(parents=True)
+    sbatch, script_path = _schedule_vllm(tmp_path / "run", tp=1)
+    assert 'VENV_PATH="$(cd "$VENV_PATH" && pwd)"' in sbatch
+    out = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'cd "{tmp_path}" && VENV_PATH="my-venv" && '
+            'if [ -n "$VENV_PATH" ] && [ -d "$VENV_PATH" ]; then VENV_PATH="$(cd "$VENV_PATH" && pwd)"; fi && '
+            'cd / && echo "$VENV_PATH"',
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert out == str(rel_venv.resolve())
+    subprocess.run(["bash", "-n", str(script_path)], check=True)

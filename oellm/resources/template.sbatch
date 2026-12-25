@@ -32,6 +32,11 @@ export OELLM_QUANTIZATION="{quantization}"
 LM_EVAL_TRC="{lm_eval_trc}"
 LM_EVAL_MODEL="{lm_eval_model}"
 VENV_PATH="{venv_path}"
+# Resolve relative --venv-path once up front so suites that cd to another workdir
+# (evalchemy, AudioBench) still find python/accelerate on PATH.
+if [ -n "$VENV_PATH" ] && [ -d "$VENV_PATH" ]; then
+    VENV_PATH="$(cd "$VENV_PATH" && pwd)"
+fi
 # CUDA_MODULE is cluster-specific (clusters.yaml); empty on clusters whose
 # venv/conda env already bundles its own nvcc, or that use a different
 # module name for it.
@@ -686,7 +691,7 @@ do
                         --model_args "{evalchemy_model_args}${{EVALCHEMY_VLLM_ARGS:+,$EVALCHEMY_VLLM_ARGS}}" \
                         --batch_size "${{LM_EVAL_BATCH_SIZE:-auto}}" \
                         --output_path "$RESULTS_SUBDIR" \
-                        ${{LIMIT:+--limit $LIMIT}} < /dev/null
+                        ${{LIMIT:+--limit $LIMIT --debug}} < /dev/null
                 ) &
                 _VLLM_PIDS+=($!)
                 _VLLM_ROW_DESC+=("$task_path ($eval_suite) for model=$model_path n_shot=$n_shot")

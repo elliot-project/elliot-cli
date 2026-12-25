@@ -651,6 +651,28 @@ def schedule_evals(
                 "model_args are built once per run and shared by every CSV row — "
                 "schedule vllm-routed models separately."
             )
+        _vllm_chat_template = os.environ.get("VLLM_CHAT_TEMPLATE")
+        if (
+            not _vllm_chat_template
+            and "vllm" in _lmms_adapters_in_run
+            and "enable_thinking=true"
+            not in os.environ.get("LMMS_MODEL_ARGS", "").lower()
+            and any(
+                any(
+                    pat in str(j.model_path).lower()
+                    for pat in ("qwen3", "qwen3.5", "qwen3_5", "qwen3.6", "qwen3.8")
+                )
+                for j in expanded_eval_jobs
+            )
+        ):
+            # lmms-eval's vLLM backend does not accept enable_thinking=False via
+            # chat_template_kwargs, so Qwen3/3.5+ thinking models default to
+            # <think>\n and get cut off at max_new_tokens. Pass the bundled
+            # no-think template unless VLLM_CHAT_TEMPLATE or enable_thinking=True
+            # overrides it.
+            _vllm_chat_template = str(
+                Path(files("oellm.resources") / "vllm_nothink_qwen3.jinja").resolve()
+            )
         _vllm_adapter = VLLMAdapter(
             trust_remote_code=trust_remote_code,
             tensor_parallel_size=int(os.environ.get("VLLM_TENSOR_PARALLEL_SIZE", "1")),
@@ -664,7 +686,7 @@ def schedule_evals(
                 else None
             ),
             max_new_tokens=int(os.environ.get("VLLM_MAX_NEW_TOKENS", "16")),
-            chat_template=os.environ.get("VLLM_CHAT_TEMPLATE"),
+            chat_template=_vllm_chat_template,
             enforce_eager=os.environ.get("VLLM_ENFORCE_EAGER", "").strip().lower()
             in ("1", "true"),
             extra_args=quantization_model_args,

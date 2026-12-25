@@ -396,9 +396,6 @@ def _is_evalchemy(data: dict) -> bool:
 
 def _sample_limit(data: dict, provenance: dict | None) -> int | float | None:
     """The --limit behind a result, None for a full evaluation."""
-    if _is_evalchemy(data):
-        # evalchemy's chat benchmarks ignore --limit and always run in full.
-        return None
     config = data.get("config")
     config_general = data.get("config_general")
     for value in (
@@ -1064,14 +1061,10 @@ def collect_results(
                 f"runs, not full evaluations (marked in the outputs)"
             )
 
-        run_provenance = []
-        for _dir in sorted({row_run[id(r)] for r in rows if id(r) in row_run}):
-            _prov = {**provenance_cache[_dir], "_path": str(_dir / "provenance.json")}
-            # A run whose rows all ran in full (evalchemy ignores --limit) is
-            # not a test run, whatever --limit it was scheduled with.
-            if all(r.get("limit") is None for r in rows if row_run.get(id(r)) == _dir):
-                _prov["limit"] = None
-            run_provenance.append(_prov)
+        run_provenance = [
+            {**provenance_cache[_dir], "_path": str(_dir / "provenance.json")}
+            for _dir in sorted({row_run[id(r)] for r in rows if id(r) in row_run})
+        ]
 
         df = pd.DataFrame(rows)
         # The CSV holds the sampling settings as JSON text ({} = not used).
