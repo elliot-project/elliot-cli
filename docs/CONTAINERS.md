@@ -28,22 +28,18 @@ lmms-eval benchmarks require a custom venv:
 
 **Option 1 — Custom venv (recommended):**
 Follow the general-venv setup in [VENV.md](VENV.md) — note that `lmms-eval`
-is **not** provided by any pyproject extra; it must be installed editable
-from git (its wheel build drops required template files), alongside the
+is **not** provided by any pyproject extra; it is installed alongside the
 `[text,image,audio]` extras.
 
 **Option 2 — Build a container with lmms-eval:**
-Extend a `.def` file — install lmms-eval **editable from git** (a plain
-`pip install lmms-eval` produces a broken install — the wheel drops
-`_default_template_yaml` files) and include the `oellm` package if contrib
-suites should run in the container:
+Extend a `.def` file with the lmms-eval version from [VENV.md](VENV.md), and
+include the `oellm` package if contrib suites should run in the container:
 
 ```singularity
 %post
     uv pip install --system --break-system-packages \
-        lm-eval torch transformers accelerate "datasets<4.0.0"
-    uv pip install --system --break-system-packages \
-        -e "git+https://github.com/EvolvingLMMs-Lab/lmms-eval.git#egg=lmms-eval"
+        "lmms-eval==0.7.4" lm-eval torch transformers accelerate \
+        "datasets<4.0.0" "filelock<4.3" "nltk<3.10"
 ```
 
 Then set `EVAL_CONTAINER_IMAGE` in `clusters.yaml` to point to this image.

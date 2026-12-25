@@ -29,12 +29,12 @@ EXPECTED_TASKS = {
 }
 
 EXPECTED_DATASETS = {
-    "lmms-lab/VQAv2",
-    "lmms-lab/MMBench",
-    "lmms-lab/MMMU",
-    "lmms-lab/ChartQA",
-    "lmms-lab/DocVQA",
-    "lmms-lab/textvqa",
+    "lmms-lab-encoder/VQAv2",
+    "lmms-lab-encoder/MMBench",
+    "lmms-lab-encoder/MMMU",
+    "lmms-lab-encoder/ChartQA",
+    "lmms-lab-encoder/DocVQA",
+    "lmms-lab-encoder/textvqa",
     "echo840/OCRBench",
     "AI4Math/MathVista",
 }
@@ -94,12 +94,12 @@ class TestImageTaskGroupDatasetSpecs:
     def test_vqav2_dataset_included(self):
         specs = _collect_dataset_specs([IMAGE_TASK_GROUP])
         repo_ids = {s.repo_id for s in specs}
-        assert "lmms-lab/VQAv2" in repo_ids
+        assert "lmms-lab-encoder/VQAv2" in repo_ids
 
     def test_mmmu_dataset_included(self):
         specs = _collect_dataset_specs([IMAGE_TASK_GROUP])
         repo_ids = {s.repo_id for s in specs}
-        assert "lmms-lab/MMMU" in repo_ids
+        assert "lmms-lab-encoder/MMMU" in repo_ids
 
 
 class TestImageTaskGroupScheduleEvals:

@@ -126,6 +126,7 @@ def _run(
 
 QWEN = "Qwen/Qwen3.5-2B"
 LLAVA = "llava-hf/llava-interleave-qwen-0.5b-hf"
+QWEN_AUDIO = "Qwen/Qwen2-Audio-7B-Instruct"
 
 
 def test_qwen3_classes_answer_without_thinking(tmp_path):
@@ -135,6 +136,7 @@ def test_qwen3_classes_answer_without_thinking(tmp_path):
             (QWEN, "docvqa_val", "qwen3_vl"),
             (LLAVA, "realworldqa", "llava_hf"),
             (QWEN, "chartqa", "qwen3_5"),
+            (QWEN, "chartqa", "qwen3_6"),
         ],
         env={},
     )
@@ -143,6 +145,7 @@ def test_qwen3_classes_answer_without_thinking(tmp_path):
         # other classes refuse the argument, and the previous row's is undone
         ("llava_hf", f"pretrained={LLAVA},device_map=auto"),
         ("qwen3_5", f"pretrained={QWEN},device_map=auto,enable_thinking=False"),
+        ("qwen3_6", f"pretrained={QWEN},device_map=auto,enable_thinking=False"),
     ]
 
 
@@ -183,17 +186,17 @@ def test_tasks_that_load_an_unused_judge_get_a_placeholder_key(tmp_path):
     calls = _run(
         tmp_path,
         [
-            (LLAVA, "mmmu_val", "llava_hf"),
-            (LLAVA, "realworldqa", "llava_hf"),
-            (LLAVA, "mathvision_test", "llava_hf"),
+            (QWEN_AUDIO, "wenet_speech_test_meeting", "qwen2_audio"),
+            (QWEN_AUDIO, "librispeech_test_clean", "qwen2_audio"),
+            (QWEN_AUDIO, "wenet_speech_test_net", "qwen2_audio"),
             (LLAVA, "mathvista_testmini_cot", "llava_hf"),
         ],
         env={},
     )
     assert [(task, key) for _, _, task, key in calls] == [
-        ("mmmu_val", "unused-placeholder"),
-        ("realworldqa", "<unset>"),  # removed again after the row
-        ("mathvision_test", "unused-placeholder"),
+        ("wenet_speech_test_meeting", "unused-placeholder"),
+        ("librispeech_test_clean", "<unset>"),  # removed again after the row
+        ("wenet_speech_test_net", "unused-placeholder"),
         # its GPT fallback would call the API with the placeholder
         ("mathvista_testmini_cot", "<unset>"),
     ]
@@ -202,7 +205,10 @@ def test_tasks_that_load_an_unused_judge_get_a_placeholder_key(tmp_path):
 def test_a_real_key_is_never_replaced(tmp_path):
     calls = _run(
         tmp_path,
-        [(LLAVA, "mmmu_val", "llava_hf"), (LLAVA, "realworldqa", "llava_hf")],
+        [
+            (QWEN_AUDIO, "wenet_speech_test_net", "qwen2_audio"),
+            (LLAVA, "realworldqa", "llava_hf"),
+        ],
         env={"OPENAI_API_KEY": "sk-real"},
     )
     assert [key for _, _, _, key in calls] == ["sk-real", "sk-real"]

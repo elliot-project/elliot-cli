@@ -319,23 +319,23 @@ task_groups:
     tasks:
       - task: vqav2_val
         metric: exact_match  # lmms-eval misnomer: the soft VQA accuracy min(matching/3, 1), not strict equality
-        dataset: lmms-lab/VQAv2
+        dataset: lmms-lab-encoder/VQAv2
       - task: mmbench_en_dev
         metric: gpt_eval_score
-        dataset: lmms-lab/MMBench
+        dataset: lmms-lab-encoder/MMBench
       - task: mmmu_val
         metric: mmmu_acc
-        dataset: lmms-lab/MMMU
+        dataset: lmms-lab-encoder/MMMU
       - task: chartqa
         metric: relaxed_overall
-        dataset: lmms-lab/ChartQA
+        dataset: lmms-lab-encoder/ChartQA
       - task: docvqa_val
         metric: anls
-        dataset: lmms-lab/DocVQA
+        dataset: lmms-lab-encoder/DocVQA
         subset: DocVQA
       - task: textvqa_val
         metric: exact_match  # same soft VQA accuracy as vqav2_val
-        dataset: lmms-lab/textvqa
+        dataset: lmms-lab-encoder/textvqa
       - task: ocrbench
         metric: ocrbench_accuracy
         dataset: echo840/OCRBench
@@ -357,7 +357,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: vqav2_val
-        dataset: lmms-lab/VQAv2
+        dataset: lmms-lab-encoder/VQAv2
 
   image-mmbench:
     description: "MMBench multi-modal benchmark via lmms-eval"
@@ -366,7 +366,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: mmbench_en_dev
-        dataset: lmms-lab/MMBench
+        dataset: lmms-lab-encoder/MMBench
 
   image-mmmu:
     description: "MMMU massive multi-discipline multimodal understanding via lmms-eval"
@@ -375,7 +375,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: mmmu_val
-        dataset: lmms-lab/MMMU
+        dataset: lmms-lab-encoder/MMMU
 
   image-chartqa:
     description: "ChartQA chart question answering via lmms-eval"
@@ -384,7 +384,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: chartqa
-        dataset: lmms-lab/ChartQA
+        dataset: lmms-lab-encoder/ChartQA
 
   image-docvqa:
     description: "DocVQA document visual question answering via lmms-eval"
@@ -393,7 +393,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: docvqa_val
-        dataset: lmms-lab/DocVQA
+        dataset: lmms-lab-encoder/DocVQA
         subset: DocVQA
 
   image-textvqa:
@@ -403,7 +403,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: textvqa_val
-        dataset: lmms-lab/textvqa
+        dataset: lmms-lab-encoder/textvqa
 
   image-ocrbench:
     description: "OCRBench optical character recognition benchmark via lmms-eval"
@@ -421,7 +421,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: mme
-        dataset: lmms-lab/MME
+        dataset: lmms-lab-encoder/MME
 
   image-mathvista:
     description: "MathVista mathematical reasoning in visual contexts via lmms-eval (testmini CoT/format/solution leaves)"
@@ -451,7 +451,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: realworldqa
-        dataset: lmms-lab/RealWorldQA
+        dataset: lmms-lab-encoder/RealWorldQA
 
   image-mme-realworld:
     description: "MME-RealWorld (EN) high-resolution real-world MCQ via lmms-eval"
@@ -478,7 +478,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: ai2d
-        dataset: lmms-lab/ai2d
+        dataset: lmms-lab-encoder/ai2d
 
   image-mathvision:
     description: "MathVision math reasoning over images (test split, rule-based) via lmms-eval"
@@ -496,7 +496,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: seedbench
-        dataset: lmms-lab/SEED-Bench
+        dataset: lmms-lab-encoder/SEED-Bench
 
   image-gqa:
     description: "GQA compositional visual question answering (testdev balanced) via lmms-eval"
@@ -506,7 +506,7 @@ task_groups:
     tasks:
       # no subset: the task reads two configs (questions and images)
       - task: gqa
-        dataset: lmms-lab/GQA
+        dataset: lmms-lab-encoder/GQA
 
   image-scienceqa:
     description: "ScienceQA questions that come with an image via lmms-eval"
@@ -515,7 +515,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: scienceqa_img
-        dataset: lmms-lab/ScienceQA
+        dataset: lmms-lab-encoder/ScienceQA
         subset: ScienceQA-IMG
 
   image-mmmu-pro:
@@ -536,7 +536,7 @@ task_groups:
     tasks:
       # same dataset repo as image-docvqa, another subset
       - task: infovqa_val
-        dataset: lmms-lab/DocVQA
+        dataset: lmms-lab-encoder/DocVQA
         subset: InfographicVQA
 
   image-pope:
@@ -546,7 +546,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: pope
-        dataset: lmms-lab/POPE
+        dataset: lmms-lab-encoder/POPE
 
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
@@ -556,27 +556,27 @@ task_groups:
     tasks:
       - task: video_mmmu_perception
         metric: mmmu_acc
-        dataset: lmms-lab/VideoMMMU
+        dataset: lmms-eval/VideoMMMU
       - task: video_mmmu_comprehension
         metric: mmmu_acc
-        dataset: lmms-lab/VideoMMMU
+        dataset: lmms-eval/VideoMMMU
       - task: video_mmmu_adaptation
         metric: mmmu_acc
-        dataset: lmms-lab/VideoMMMU
+        dataset: lmms-eval/VideoMMMU
       - task: mvbench
-        metric: mvbench_accuracy  # group of 20 subtasks; collect aggregates the per-subtask values into one row
+        metric: mvbench_accuracy  # group of 20 subtasks; collected as one row with their mean
         dataset: OpenGVLab/MVBench
         # MVBench parquet on `main`, .mp4 files on `video` — fetch both.
         revisions: [main, video]
       - task: egoschema_subset
         metric: score  # val split with ground truth; bare `egoschema` is Kaggle-submission-only
-        dataset: lmms-lab/egoschema
+        dataset: lmms-eval/egoschema
       - task: videomme
         metric: videomme_perception_score  # IS the overall accuracy despite the name
-        dataset: lmms-lab/Video-MME
+        dataset: lmms-eval/Video-MME
       - task: activitynetqa
         metric: gpt_eval_accuracy  # needs GPT API access (LLM-as-judge)
-        dataset: lmms-lab/ActivityNetQA
+        dataset: lmms-eval/ActivityNetQA
       - task: longvideobench_val_v
         metric: lvb_acc
         dataset: longvideobench/LongVideoBench
@@ -587,7 +587,7 @@ task_groups:
     suite: lmms_eval
     metric: mmmu_acc
     n_shots: [0]
-    dataset: lmms-lab/VideoMMMU
+    dataset: lmms-eval/VideoMMMU
     tasks:
       - task: video_mmmu_perception
       - task: video_mmmu_comprehension
@@ -611,7 +611,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: egoschema_subset
-        dataset: lmms-lab/egoschema
+        dataset: lmms-eval/egoschema
 
   video-videomme:
     description: "Video-MME full-spectrum video understanding (11s-1h) via lmms-eval"
@@ -620,7 +620,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: videomme
-        dataset: lmms-lab/Video-MME
+        dataset: lmms-eval/Video-MME
 
   video-activitynet-qa:
     description: "ActivityNet-QA open-ended activity video QA via lmms-eval (requires GPT API for scoring)"
@@ -629,7 +629,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: activitynetqa
-        dataset: lmms-lab/ActivityNetQA
+        dataset: lmms-eval/ActivityNetQA
 
   video-longvideobench:
     description: "LongVideoBench long-video cross-segment reasoning via lmms-eval"
@@ -651,28 +651,28 @@ task_groups:
     tasks:
       - task: librispeech_test_clean
         metric: wer
-        dataset: lmms-lab/librispeech
+        dataset: lmms-lab-audio/librispeech
       - task: fleurs_en
         metric: wer
-        dataset: lmms-lab/fleurs
+        dataset: lmms-lab-audio/fleurs
       - task: gigaspeech_test
         metric: wer
-        dataset: lmms-lab/gigaspeech
+        dataset: lmms-lab-audio/gigaspeech
       - task: tedlium_dev_test
         metric: wer
-        dataset: lmms-lab/tedlium
+        dataset: lmms-lab-audio/tedlium
       - task: wenet_speech_test_meeting
         metric: mer
-        dataset: lmms-lab/WenetSpeech
+        dataset: lmms-lab-audio/WenetSpeech
       - task: covost2_en_zh_test
         metric: bleu
-        dataset: lmms-lab/covost2_en-zh
+        dataset: lmms-lab-audio/covost2_en-zh
       - task: vocalsound_test
         metric: accuracy
-        dataset: lmms-lab/vocalsound
+        dataset: lmms-lab-audio/vocalsound
       - task: muchomusic
         metric: accuracy
-        dataset: lmms-lab/muchomusic
+        dataset: lmms-lab-audio/muchomusic
 
   audio-librispeech:
     description: "LibriSpeech ASR benchmark via lmms-eval (WER on test-clean)"
@@ -681,14 +681,14 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: librispeech_test_clean
-        dataset: lmms-lab/librispeech
+        dataset: lmms-lab-audio/librispeech
 
   audio-librispeech-all:
     description: "LibriSpeech all four splits (dev-clean, dev-other, test-clean, test-other) via lmms-eval"
     suite: lmms_eval
     metric: wer
     n_shots: [0]
-    dataset: lmms-lab/librispeech
+    dataset: lmms-lab-audio/librispeech
     tasks:
       - task: librispeech_dev_clean
       - task: librispeech_dev_other
@@ -700,7 +700,7 @@ task_groups:
     suite: lmms_eval
     metric: wer
     n_shots: [0]
-    dataset: lmms-lab/common_voice_15
+    dataset: lmms-lab-audio/common_voice_15
     tasks:
       - task: common_voice_15_en
       - task: common_voice_15_fr
@@ -713,7 +713,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: gigaspeech_test
-        dataset: lmms-lab/gigaspeech
+        dataset: lmms-lab-audio/gigaspeech
 
   audio-tedlium:
     description: "TED-LIUM v3 ASR via lmms-eval"
@@ -722,7 +722,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: tedlium_dev_test
-        dataset: lmms-lab/tedlium
+        dataset: lmms-lab-audio/tedlium
 
   audio-people-speech:
     description: "People's Speech ASR via lmms-eval"
@@ -731,7 +731,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: people_speech_val
-        dataset: lmms-lab/peoples_speech
+        dataset: lmms-lab-audio/peoples_speech
 
   audio-voxpopuli:
     description: "VoxPopuli multilingual ASR via lmms-eval (English split)"
@@ -756,7 +756,7 @@ task_groups:
     suite: lmms_eval
     metric: mer
     n_shots: [0]
-    dataset: lmms-lab/WenetSpeech
+    dataset: lmms-lab-audio/WenetSpeech
     tasks:
       - task: wenet_speech_test_meeting
       - task: wenet_speech_test_net
@@ -768,14 +768,14 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: covost2_en_zh_test
-        dataset: lmms-lab/covost2_en-zh
+        dataset: lmms-lab-audio/covost2_en-zh
 
   audio-fleurs:
     description: "FLEURS multilingual speech benchmark via lmms-eval"
     suite: lmms_eval
     metric: wer
     n_shots: [0]
-    dataset: lmms-lab/fleurs
+    dataset: lmms-lab-audio/fleurs
     tasks:
       - task: fleurs_en
       - task: fleurs_cmn_hans_cn
@@ -788,7 +788,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: alpaca_audio
-        dataset: lmms-lab/alpaca_audio
+        dataset: lmms-lab-audio/alpaca_audio
 
   audio-clotho-aqa:
     description: "Clotho-AQA audio question answering via lmms-eval"
@@ -797,7 +797,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: clotho_aqa_test
-        dataset: lmms-lab/ClothoAQA
+        dataset: lmms-lab-audio/ClothoAQA
 
   audio-openhermes:
     description: "OpenHermes-Audio instruction following via lmms-eval (uses GPT-4 judge)"
@@ -806,7 +806,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: openhermes
-        dataset: lmms-lab/openhermes_instruction
+        dataset: lmms-lab-audio/openhermes_instruction
 
   audio-wavcaps:
     description: "WavCaps audio captioning via lmms-eval (uses GPT-4 judge)"
@@ -847,7 +847,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: muchomusic
-        dataset: lmms-lab/muchomusic
+        dataset: lmms-lab-audio/muchomusic
 
   audio-vocalsound:
     description: "VocalSound non-speech vocalisation classification via lmms-eval"
@@ -856,14 +856,14 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: vocalsound_test
-        dataset: lmms-lab/vocalsound
+        dataset: lmms-lab-audio/vocalsound
 
   audio-step2-paralinguistic:
     description: "Step2 audio paralinguistic probes (age, emotion, event, gender, pitch, rhythm, scene, speed, vocalsound, voice-styles, voice-tone) via lmms-eval"
     suite: lmms_eval
     metric: semantic_match
     n_shots: [0]
-    dataset: lmms-lab/StepEval-Audio-Paralinguistic
+    dataset: lmms-lab-audio/StepEval-Audio-Paralinguistic
     tasks:
       - task: step2_audio_paralinguistic_age
       - task: step2_audio_paralinguistic_emotions
@@ -902,7 +902,7 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: voicebench_commoneval
-        dataset: lmms-lab/voicebench
+        dataset: lmms-lab-audio/voicebench
 
   dclm-core-22:
     description: "DCLM core 22 evaluation tasks (lm-eval-harness, matching LLM Foundry task types)"

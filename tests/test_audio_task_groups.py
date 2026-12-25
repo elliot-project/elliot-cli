@@ -37,14 +37,14 @@ EXPECTED_TASKS = {
 }
 
 EXPECTED_DATASETS = {
-    "lmms-lab/librispeech",
-    "lmms-lab/fleurs",
-    "lmms-lab/gigaspeech",
-    "lmms-lab/tedlium",
-    "lmms-lab/WenetSpeech",
-    "lmms-lab/covost2_en-zh",
-    "lmms-lab/vocalsound",
-    "lmms-lab/muchomusic",
+    "lmms-lab-audio/librispeech",
+    "lmms-lab-audio/fleurs",
+    "lmms-lab-audio/gigaspeech",
+    "lmms-lab-audio/tedlium",
+    "lmms-lab-audio/WenetSpeech",
+    "lmms-lab-audio/covost2_en-zh",
+    "lmms-lab-audio/vocalsound",
+    "lmms-lab-audio/muchomusic",
 }
 
 # All individual audio-* groups that must be registered so users can target
@@ -194,7 +194,7 @@ class TestAudioTaskGroupExpansion:
 
 
 # How lmms-eval reports each error-rate task in task-groups.yaml, read from its
-# source at the commit docs/VENV.md installs (45c766f). "percent": the task's
+# source at the version docs/VENV.md installs (0.7.4). "percent": the task's
 # aggregation returns the corpus WER times 100, or for WenetSpeech the
 # per-sample MER is a percentage. "rate": a 0–1 rate, averaged over samples.
 ERROR_RATE_REPORTED_AS = {
@@ -277,7 +277,7 @@ class TestAudioTaskGroupDatasetSpecs:
     def test_librispeech_dataset_included(self):
         specs = _collect_dataset_specs([AUDIO_TASK_GROUP])
         repo_ids = {s.repo_id for s in specs}
-        assert "lmms-lab/librispeech" in repo_ids
+        assert "lmms-lab-audio/librispeech" in repo_ids
 
 
 class TestAudioTaskGroupScheduleEvals:
