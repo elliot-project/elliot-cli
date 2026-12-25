@@ -43,6 +43,20 @@ GROUP_VERSION_PINS: dict[str, tuple[tuple[str, str], ...]] = {
     "dclm-core-22": (("lm_eval", "0.4.9.2"),),
 }
 
+# Packages a task group needs besides its engine: (module, package on PyPI, what
+# happens without it). Only for those whose absence changes the scores instead of
+# stopping the job.
+GROUP_PACKAGES: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "image-ocrbench-v2": (
+        ("Polygon", "Polygon3", "its text-spotting questions would all score 0"),
+    ),
+}
+
+# The lmms-eval release docs/VENV.md installs. Older ones look for many datasets
+# under the names they had before moving on the Hub, while `schedule` downloads
+# the new names, so their jobs fail on nodes without internet.
+LMMS_EVAL_VERSION = "0.7.4"
+
 _PROBE_TIMEOUT_S = 120
 
 
@@ -124,9 +138,23 @@ def canonical_suites(suites: set[str] | list[str]) -> set[str]:
     return out
 
 
+# lmms-eval has no __version__; the version it was installed as is in its metadata.
+_VERSION_PROBE = """
+import importlib.metadata
+import {module} as m
+version = getattr(m, "__version__", None)
+if version is None:
+    try:
+        version = importlib.metadata.version("{module}")
+    except importlib.metadata.PackageNotFoundError:
+        version = "unknown version"
+print(version)
+"""
+
+
 def probe_import(python_bin: str | Path, module: str) -> tuple[bool, str]:
     """Import *module* with *python_bin*; return (ok, version-or-error)."""
-    code = f"import {module} as _m; print(getattr(_m, '__version__', 'unknown version'))"
+    code = _VERSION_PROBE.format(module=module)
     try:
         r = subprocess.run(
             [str(python_bin), "-c", code],
@@ -140,6 +168,16 @@ def probe_import(python_bin: str | Path, module: str) -> tuple[bool, str]:
         return True, r.stdout.strip()
     err_lines = r.stderr.strip().splitlines()
     return False, err_lines[-1] if err_lines else "import failed"
+
+
+def _lmms_eval_too_old(version: str) -> bool:
+    """Whether *version* is older than the lmms-eval docs/VENV.md installs."""
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        return Version(version) < Version(LMMS_EVAL_VERSION)
+    except InvalidVersion:
+        return False
 
 
 def lmms_adapters_from_suites(suites: set[str] | list[str]) -> set[str]:
@@ -253,6 +291,13 @@ def collect_problems(
                 )
         if suite == "lmms_eval" and modules_ok:
             lmms_importable = True
+            if _lmms_eval_too_old(detail):
+                problems.append(
+                    f"suite 'lmms_eval': venv {venv_path} has lmms-eval {detail}, "
+                    f"but {LMMS_EVAL_VERSION} is needed: older ones look for many "
+                    f"datasets under their old names. See 'Updating lmms-eval' in "
+                    f"docs/VENV.md"
+                )
 
         for exe in req.executables:
             if _find_executable(exe, venv_path) is None:
@@ -310,6 +355,15 @@ def collect_problems(
                     f"would be silently wrong. Use the dedicated venv "
                     f"(docs/VENV.md)."
                 )
+        for module, package, effect in GROUP_PACKAGES.get(group, ()):
+            # Without a venv, the suite itself is already reported above.
+            if venv_path is None or probe_import(venv_python, module)[0]:
+                continue
+            problems.append(
+                f"task group '{group}': venv {venv_path} has no {package}, and "
+                f"{effect}. Install it: uv pip install --python "
+                f"{venv_path}/bin/python {package}"
+            )
 
     return problems
 
@@ -528,6 +582,9 @@ def run_doctor_checks(
             needed = suite in required_suites
             for module in req.modules:
                 ok, detail = probe_import(python_bin, module)
+                if ok and module == "lmms_eval" and _lmms_eval_too_old(detail):
+                    ok = False
+                    detail += f", but {LMMS_EVAL_VERSION} is needed (docs/VENV.md)"
                 status = OK if ok else (FAIL if needed else WARN)
                 d.add(f"venv: import {module} ({suite})", status, detail)
             for exe in req.executables:

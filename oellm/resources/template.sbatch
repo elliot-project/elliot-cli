@@ -337,19 +337,19 @@ do
             # LMMS_MODEL_ARGS and raise max_new_tokens with --gen-kwargs.
             _lmms_row_args=""
             case "$_lmms_adapter" in
-                qwen3_vl|qwen3_5)
+                qwen3_vl|qwen3_5|qwen3_6)
                     case ",${{LMMS_MODEL_ARGS:-}}," in
                         *,enable_thinking=*) ;;
                         *) _lmms_row_args=",enable_thinking=False" ;;
                     esac
                     ;;
             esac
-            # In lmms-eval 0.7.2 these tasks set up an OpenAI judge client as
-            # they load and stop without a key, although their scores never
-            # call the judge. A placeholder lets them load; a real key is kept.
+            # lmms-eval's WenetSpeech tasks set up an OpenAI judge client as they
+            # load and stop without a key, although their scores never call the
+            # judge. A placeholder lets them load; a real key is kept.
             _lmms_placeholder_key=""
             case "$task_path" in
-                mmmu_val|ami_test|mathvision_test|wenet_speech_test_meeting|wenet_speech_test_net)
+                wenet_speech_test_meeting|wenet_speech_test_net)
                     if [ -z "${{OPENAI_API_KEY:-}}" ]; then
                         export OPENAI_API_KEY="unused-placeholder"
                         _lmms_placeholder_key=1

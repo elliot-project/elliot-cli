@@ -21,6 +21,9 @@ it before comparing runs made with different versions.
 - LUMI container: `lm-eval[api,tasks]` 0.4.13 with `datasets>=4` and `transformers<5.20`, PolyMath's scoring dependencies, and patches so `dclm-core-22`'s `agieval_lsat_ar`, `squadv2` and `coqa` run at n_shot>0. Applies once the image is rebuilt (#130).
 - `belebele-eu-cf` no longer runs Latvian, Lithuanian, Maltese and Slovenian, whose cf tasks lighteval can't build (huggingface/lighteval#1471). `belebele-eu-5-shot` still covers them.
 - lighteval's corpus chrF, chrF++ and TER score every translation, as its BLEU does, instead of the first one alone. This changes every `flores-200-eu-to-eng` and `flores-200-eng-to-eu` chrF++ score; earlier ones are not comparable (#169, huggingface/lighteval#1112).
+- Image, video and audio groups run on lmms-eval 0.7.4 instead of 0.7.2. Not comparable with earlier scores: MMStar (every question counts the same, as in the official scorer; before, every sub-category did), MMMU (reading of open answers, transparent images get a white background), MathVista (transparent images), MMMU-Pro (reading of answers), EgoSchema (answers of at most 16 tokens), VoiceBench (judge prompt), and video groups with Qwen3-VL (larger frames) or LLaVA-Video (reading of videos).
+- With lmms-eval 0.7.4, RealWorldQA, MMBench, MMStar, VideoMMMU and Video-MME find the answer letter in a new way, and MathVision and OCRBench accept more spellings of a right answer. Short answers score as before.
+- PolyMath (`polymath-eu-*`) accepts answers such as `2^8` for `256` or `n(n+1)/2` in every environment, as the original scorer does. Before, that needed antlr 4.11, which most containers don't have.
 
 ### Added
 
@@ -37,8 +40,14 @@ it before comparing runs made with different versions.
 
 ### Changed
 
+- lmms-eval 0.7.4 comes from PyPI, in one command with our extras; the clone is no longer needed. Existing venvs have to be updated, `schedule` refuses an older lmms-eval ([docs/VENV.md](docs/VENV.md#updating-lmms-eval)).
+- 32 image, video and audio datasets have new names on the Hub (`lmms-lab/VQAv2` is now `lmms-lab-encoder/VQAv2`), and `schedule` downloads them under the new name. [docs/VENV.md](docs/VENV.md#updating-lmms-eval) shows how to keep using the copies you have.
+- The `image` and `video` extras install on ARM (JUPITER, Macs) with `decord2` as the video reader. The venv for newer Qwen models gets `decord2` too; it had no video reader, so video groups failed there.
+- lm-eval's `minerva_math` tasks (`--tasks` only) need antlr 4.11 and don't run in the general venv any more, because lmms-eval 0.7.4 needs 4.13. They run in a venv with `lm-eval[math]` and no lmms-eval.
+
 ### Fixed
 
+- `image-ocrbench-v2` runs in the general venv. Packages it loads were missing there, and nltk 3.10 refuses its long texts (now `nltk<3.10`). Its text-spotting questions also need `Polygon3`; `schedule` refuses the group without it, because they would all score 0.
 - lm-eval's code tasks (`mbpp`, `humaneval`) run: the job passes `--confirm_run_unsafe_code` and sets `HF_ALLOW_CODE_EVAL=1`.
 - `xcsqa-eu` names `acc` as its primary metric. It still named `acc_norm`, which #142 stopped computing, so `collect` kept every metric for XCSQA.
 - `collect` no longer reports lm-eval's `sample_len` document count as a metric for tasks outside the task groups or with `--fetch_all_metrics`.
