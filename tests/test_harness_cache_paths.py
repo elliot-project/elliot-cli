@@ -1,4 +1,4 @@
-"""Both harnesses must cache under HF_HOME, not in $HOME or the install dir."""
+"""Neither harness may cache in $HOME, its install dir or a checkpoint folder."""
 
 import json
 import os
@@ -31,16 +31,15 @@ def script(tmp_path) -> str:
     return next(iter(tmp_path.glob("**/submit_evals.sbatch"))).read_text()
 
 
-def test_cache_dirs_live_under_hf_home(script):
-    assert f'export LIGHTEVAL_CACHE_DIR="{HF_HOME}/lighteval"' in script
+def test_lm_eval_caches_under_hf_home(script):
     assert f'export LM_HARNESS_CACHE_PATH="{HF_HOME}/lm_eval"' in script
-    assert 'mkdir -p "$LIGHTEVAL_CACHE_DIR" "$LM_HARNESS_CACHE_PATH"' in script
+    assert 'mkdir -p "$LM_HARNESS_CACHE_PATH"' in script
 
 
-def test_lighteval_is_told_where_to_cache(script):
-    """lighteval ignores HF_HOME, so it only honours cache_dir as a model arg."""
-    assert 'LIGHT_CACHE="$LIGHTEVAL_CACHE_DIR/run-$RUN_ID"' in script
-    assert script.count("cache_dir=$LIGHT_CACHE") == 2  # venv and container
+def test_lighteval_gets_its_model_and_cache_folder(script):
+    # in a venv and in a container
+    assert script.count("model_name=$LIGHT_MODEL,trust_remote_code=") == 2
+    assert script.count("cache_dir=$LIGHT_CACHE,") == 2
 
 
 # Stands in for lighteval: it caches where the real one does (cache_dir /
@@ -119,7 +118,9 @@ def test_lighteval_leaves_a_local_checkpoint_alone(tmp_path):
 
     assert sorted(checkpoint.rglob("*")) == before
     assert (checkpoint / "model.safetensors").read_text() == "weights"
-    assert list((tmp_path / "hf" / "lighteval").iterdir()) == []
+    assert not list((tmp_path / "first").glob("lighteval_cache_*"))
+    # On clusters HF_HOME is shared, and its folders can belong to another user.
+    assert not (tmp_path / "hf" / "lighteval").exists()
 
     (result,) = (tmp_path / "first").rglob("results_*.json")
     general = json.loads(result.read_text())["config_general"]
@@ -129,6 +130,18 @@ def test_lighteval_leaves_a_local_checkpoint_alone(tmp_path):
     collect_results(str(tmp_path / "first"), output_csv=str(tmp_path / "out.csv"))
     (row,) = json.loads((tmp_path / "out.json").read_text())["results"]
     assert row["model"] == str(checkpoint)
+
+
+def test_links_of_a_stopped_lighteval_job_are_no_results(tmp_path):
+    old = tmp_path / "checkpoint" / "results.json"
+    old.parent.mkdir()
+    old.write_text(json.dumps({"model_name": "m", "results": {"copa": {"acc,none": 1}}}))
+    links = tmp_path / "output" / "lighteval_cache_1a2b3c4d5e" / "checkpoint"
+    links.mkdir(parents=True)
+    (links / "results.json").symlink_to(old)
+
+    collect_results(str(tmp_path / "output"), output_csv=str(tmp_path / "out.csv"))
+    assert not (tmp_path / "out.csv").exists()
 
 
 def test_lighteval_starts_a_hub_model_with_an_empty_cache(tmp_path):

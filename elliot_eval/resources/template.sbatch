@@ -58,18 +58,11 @@ export HF_ALLOW_CODE_EVAL=1
 export HF_XET_CACHE="$HF_HOME/xet_cache"
 export TRITON_CACHE_DIR="$HF_HOME/triton_cache"
 
-# Neither harness caches under HF_HOME on its own. lighteval hardcodes
-# ~/.cache/huggingface/lighteval and never reads HF_HOME, which fills the user's
-# home directory and fails mid-run on clusters with a small home quota
-# ("OSError: [Errno 122] Disk quota exceeded"). lm-eval keeps request caches
-# inside its own install directory, which is read-only in the container. Point
-# both at the shared cache instead.
-export LIGHTEVAL_CACHE_DIR="$HF_HOME/lighteval"
+# lm-eval keeps request caches inside its own install directory, which is
+# read-only in the container. Point it at the shared cache instead.
 export LM_HARNESS_CACHE_PATH="$HF_HOME/lm_eval"
-mkdir -p "$LIGHTEVAL_CACHE_DIR" "$LM_HARNESS_CACHE_PATH"
+mkdir -p "$LM_HARNESS_CACHE_PATH"
 
-# lighteval caches unconditionally; every row gets its own folder in
-# LIGHTEVAL_CACHE_DIR (see the lighteval case below).
 # lm-eval only caches with --cache_requests, which stays opt-in: set
 # CACHE_REQUESTS=true to enable it, or =refresh to rebuild entries after editing
 # a task YAML (the cache key covers task, shots and tokenizer, but not the task
@@ -316,12 +309,12 @@ do
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
             EVAL_OUT_PAT="*"
 
-            # lighteval reuses cached answers without looking at the weights,
-            # and it keeps the cache of a local checkpoint inside the checkpoint
-            # folder. So each row starts with an empty cache, and a local
-            # checkpoint is passed as a folder of links to its files: no answers
-            # of older weights, and nothing written next to the weights.
-            LIGHT_CACHE="$LIGHTEVAL_CACHE_DIR/run-$RUN_ID"
+            # lighteval reuses cached answers without looking at the weights. It
+            # keeps them in the user's home, which is often small, or inside the
+            # folder of a local checkpoint. So each row gets an empty cache in the
+            # output folder, which this user can write to, unlike a shared HF_HOME,
+            # and a local checkpoint is passed as a folder of links to its files.
+            LIGHT_CACHE="$EVAL_OUTPUT_DIR/lighteval_cache_$RUN_ID"
             mkdir -p "$RESULTS_SUBDIR" "$LIGHT_CACHE"
             LIGHT_MODEL="$model_path"
             if [ -d "$model_path" ]; then

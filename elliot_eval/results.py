@@ -475,41 +475,63 @@ def _quantization(data: dict) -> str | None:
     """Quantization the engine used; lighteval and contrib suites ignore the flag."""
     config = data.get("config")
     args = config.get("model_args") if isinstance(config, dict) else None
-    text = json.dumps(args) if isinstance(args, dict) else str(args or "")
+    text = (json.dumps(args) if isinstance(args, dict) else str(args or "")).lower()
     for bits in ("4bit", "8bit"):
-        if f"load_in_{bits}=True" in text or f'"load_in_{bits}": true' in text:
+        if f"load_in_{bits}=true" in text or f'"load_in_{bits}": true' in text:
             return bits
     return None
 
 
-def _schedule_command(provenance: dict | None, quantization: str | None = None) -> str:
-    """The `schedule` call for more jobs with the settings of a run, "" if unknown.
+def _lmms_model_args(run: dict, suites: list) -> str:
+    """LMMS_MODEL_ARGS of a run. Only lmms-eval reads it; any shell may have it set."""
+    if any(str(suite).lower().startswith("lmms") for suite in suites):
+        return str(run.get("lmms_model_args") or "")
+    return ""
 
-    Holds only what makes a score a different one (4-bit or 8-bit, thinking and
-    other chat template settings, sampling), so two runs give comparable scores
-    when their commands are equal. *quantization* is what the engine recorded.
+
+def _settings(
+    provenance: dict | None, suite: object, quantization: str | None = None
+) -> str:
+    """What makes a score of *suite* a different one, "" if unknown.
+
+    4-bit or 8-bit, thinking and other chat template settings, and sampling.
+    *quantization* is what the engine recorded.
     """
     if provenance is None and not quantization:
         return ""
-    provenance = provenance or {}
-    quantization = quantization or provenance.get("quantization")
+    if str(suite).lower().startswith("light"):
+        return "none"  # lighteval gets none of them
+    run = provenance or {}
+    lmms_args = _lmms_model_args(run, [suite])
+    return json.dumps(
+        [
+            quantization
+            or run.get("quantization")
+            or _quantization({"config": {"model_args": lmms_args}}),
+            re.findall(r"\benable_thinking=[^,\s]+", lmms_args.lower()),
+            run.get("chat_template_args") or None,
+            sorted((run.get("gen_kwargs") or "").split(",")),
+        ],
+        sort_keys=True,
+    )
+
+
+def _schedule_command(provenance: dict | None) -> str:
+    """The `schedule` call for more jobs with the settings of a run."""
+    run = provenance or {}
     command = ["elliot-eval", "schedule"]
-    if quantization:
-        command.append(f"--load-in-{quantization}")
-    if provenance.get("chat_template_args"):
-        settings = json.dumps(provenance["chat_template_args"], sort_keys=True)
+    if run.get("quantization"):
+        command.append(f"--load-in-{run['quantization']}")
+    if run.get("chat_template_args"):
+        settings = json.dumps(run["chat_template_args"], sort_keys=True)
         command += ["--chat-template-args", settings]
-    if provenance.get("gen_kwargs"):
-        command += ["--gen-kwargs", provenance["gen_kwargs"]]
-    # lmms-eval models get their thinking switch from this variable. It may just be
-    # set in the shell of a run that has no lmms-eval tasks.
-    suites = provenance.get("eval_suites") or []
-    if any(str(suite).lower().startswith("lmms") for suite in suites):
-        model_args = str(provenance.get("lmms_model_args") or "").lower()
-        thinking = re.search(r"\benable_thinking=[^,\s]+", model_args)
-        if thinking:
-            command.insert(0, f"LMMS_MODEL_ARGS={thinking[0]}")
-    return shlex.join(command)
+    if run.get("gen_kwargs"):
+        command += ["--gen-kwargs", run["gen_kwargs"]]
+    if run.get("limit"):
+        command += ["--limit", str(run["limit"])]
+    lmms_args = _lmms_model_args(run, run.get("eval_suites") or [])
+    variable = f"LMMS_MODEL_ARGS={shlex.quote(lmms_args)} " if lmms_args else ""
+    return variable + shlex.join(command)
 
 
 # Stop sequences belong to the task's prompt format, not to the sampling settings.
@@ -732,14 +754,16 @@ def collect_results(
     provenance_cache: dict[Path, dict | None] = {}
     run_root = results_path.resolve().parent
 
-    def _job_needs(jobs_csv: Path) -> dict[str, object]:
-        """Whether the run was scheduled without --limit, and with which settings."""
+    def _read_jobs(jobs_csv: Path) -> pd.DataFrame:
+        """The jobs of a run, with whether it had a --limit and its settings."""
+        jobs = pd.read_csv(jobs_csv)
         provenance = _run_of(jobs_csv, provenance_cache, run_root)[1]
-        return {
-            "_needs_full": provenance is not None
-            and _sample_limit({}, provenance) is None,
-            "_command": _schedule_command(provenance),
-        }
+        suites = jobs["eval_suite"] if "eval_suite" in jobs else [None] * len(jobs)
+        return jobs.assign(
+            _needs_full=provenance is not None and _sample_limit({}, provenance) is None,
+            _settings=[_settings(provenance, suite) for suite in suites],
+            _command=_schedule_command(provenance),
+        )
 
     if not json_files:
         logging.warning(f"No JSON files found in {results_dir}")
@@ -766,8 +790,7 @@ def collect_results(
                 f"{[str(p) for p in jobs_csv_paths]}"
             )
             jobs_df = pd.concat(
-                [pd.read_csv(p).assign(**_job_needs(p)) for p in jobs_csv_paths],
-                ignore_index=True,
+                [_read_jobs(p) for p in jobs_csv_paths], ignore_index=True
             )
             dup_cols = [
                 c for c in ("model_path", "task_path", "n_shot") if c in jobs_df.columns
@@ -778,21 +801,25 @@ def collect_results(
                 # adds nothing to the same job of a run whose settings are known.
                 jobs_df = jobs_df.sort_values(
                     "_needs_full", kind="stable"
-                ).drop_duplicates(subset=[*dup_cols, "_command"], keep="last")
+                ).drop_duplicates(subset=[*dup_cols, "_settings"], keep="last")
                 jobs_df = jobs_df[
-                    jobs_df["_command"].ne("")
+                    jobs_df["_settings"].ne("")
                     | ~jobs_df.duplicated(subset=dup_cols, keep=False)
                 ]
             logging.info(f"Merged jobs.csv: {len(jobs_df)} unique scheduled jobs")
 
     rows = []
-    # (model, task, n_shot) -> (is a full evaluation, _schedule_command) per result
-    completed_jobs: dict[tuple, set[tuple[bool, str]]] = {}
+    # (model, task, n_shot) -> (is a full evaluation, provenance, quantization)
+    completed_jobs: dict[tuple, list[tuple]] = {}
     file_ctx: dict = {}
     row_run: dict[int, Path] = {}
 
     def _metric_pairs(task_name: str, result_dict: dict) -> list[tuple[str, float]]:
         if fetch_all_metrics:
+            value, name = _find_metric(task_name, result_dict, task_metrics)
+            if value is not None and not math.isfinite(value):
+                logging.warning(f"'{name}' of '{task_name}' is NaN")
+                file_ctx["failed"].add(task_name)
             return _extract_all_metrics(result_dict)
         performance, metric_name = _resolve_metric(task_name, result_dict, task_metrics)
         if performance is None:
@@ -806,9 +833,13 @@ def collect_results(
         pairs: list[tuple[str, float]],
         generation: dict | None = None,
     ) -> None:
-        if check and pairs:
-            completed_jobs.setdefault((model, task, n_shot), set()).add(
-                (file_ctx["limit"] is None, file_ctx["command"])
+        if check and pairs and task not in file_ctx["failed"]:
+            completed_jobs.setdefault((model, task, n_shot), []).append(
+                (
+                    file_ctx["limit"] is None,
+                    file_ctx["provenance"],
+                    file_ctx["quantization"],
+                )
             )
         for metric_name, performance in pairs:
             row = {
@@ -834,6 +865,9 @@ def collect_results(
     for json_file in json_files:
         # Provenance sidecars are consumed separately above, not result files.
         if json_file.name == "provenance.json":
+            continue
+        # A stopped lighteval job leaves its links to the checkpoint's files.
+        if json_file.is_symlink() and "/lighteval_cache_" in json_file.as_posix():
             continue
         # A truncated file (OOM-killed / timed-out SLURM task) must not abort
         # the whole collection; skip it and let --check report the job missing.
@@ -861,7 +895,8 @@ def collect_results(
             run_dir=run_dir,
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
-            command=_schedule_command(provenance, _quantization(data)),
+            provenance=provenance,
+            failed=set(),  # tasks whose main metric is NaN
             evaluated_at=_evaluated_at(data, json_file),
             chat_template_args=_chat_template_args(data),
         )
@@ -943,7 +978,10 @@ def collect_results(
         # its child groups so the file still contributes rows.
         groups_map = data.get("groups", {})
         group_subtasks_map = data.get("group_subtasks", {})
-        group_aggregate_names = set(groups_map.keys()) | set(group_subtasks_map.keys())
+        # Older lm-eval versions list single tasks there too, with no subtasks.
+        group_aggregate_names = set(groups_map) | {
+            name for name, subtasks in group_subtasks_map.items() if subtasks
+        }
         group_subtask_names: set[str] = set()
         for _agg, _subs in group_subtasks_map.items():
             for _s in _subs:
@@ -1215,16 +1253,17 @@ def collect_results(
 
         missing_jobs = []
 
-        def _covers(found: set[tuple[bool, str]], job: pd.Series) -> bool:
+        def _covers(found: list[tuple], job: pd.Series) -> bool:
             """Whether one of the results found for *job* is the one it asked for.
 
             A --limit result doesn't stand in for a full one, and neither does one
             with other settings: without thinking for with thinking, for example.
             """
+            wanted, suite = job["_settings"], job.get("eval_suite")
             return any(
                 (full or not job["_needs_full"])
-                and (not command or job["_command"] in ("", command))
-                for full, command in found
+                and (not wanted or _settings(run, suite, bits) in ("", wanted))
+                for full, run, bits in found
             )
 
         for _, job in jobs_df.iterrows():
@@ -1232,7 +1271,7 @@ def collect_results(
 
             is_completed = False
 
-            if _covers(completed_jobs.get(job_tuple, set()), job):
+            if _covers(completed_jobs.get(job_tuple, []), job):
                 is_completed = True
             else:
                 for completed_job, found in completed_jobs.items():
@@ -1267,14 +1306,12 @@ def collect_results(
         if len(missing_jobs) > 0:
             missing_df = (
                 pd.DataFrame(missing_jobs)
-                .drop(columns=["_needs_full", "_command"])
+                .drop(columns=["_needs_full", "_settings", "_command"])
                 .drop_duplicates()
             )
             missing_df.to_csv(missing_csv, index=False)
             logging.info(f"Missing jobs saved to: {missing_csv}")
-            commands = Counter(
-                job["_command"] or "elliot-eval schedule" for job in missing_jobs
-            )
+            commands = Counter(job["_command"] for job in missing_jobs)
             if len(commands) == 1:
                 logging.info(
                     f"You can run these with: {next(iter(commands))} --eval-csv-path "

@@ -537,7 +537,7 @@ The `--check` flag outputs a `results_missing.csv` that can be used to re-schedu
 elliot-eval schedule --eval-csv-path results_missing.csv
 ```
 
-The CSV doesn't hold the settings of the run. `collect` prints the full command with them; a score of NaN counts as missing too.
+The CSV doesn't hold the settings of the run. `collect` prints the command with them; add your `--venv-path`. A score of NaN counts as missing too.
 
 ## CSV-Based Scheduling
 

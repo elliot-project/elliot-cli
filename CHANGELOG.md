@@ -63,12 +63,12 @@ it before comparing runs made with different versions.
 - `collect --check` over several runs tells their settings apart: 4-bit or 8-bit, thinking, and sampling. A finished run without thinking used to hide a failed one with thinking. The command it prints for the missing jobs now has the settings.
 - A score of NaN no longer counts as a result. `collect` leaves it out with a warning and `--check` lists the job as missing; before, it made the JSON file invalid.
 - `collect --check` removes the list of missing jobs of an earlier check once nothing is missing.
-- `collect` keeps benchmarks whose names start like MMLU's (`mmlu_prox_fr_math`, `mmlu_pro_law`) when a result file also has `mmlu`.
+- `collect` keeps benchmarks whose names start like MMLU's (`mmlu_prox_fr_math`, `mmlu_pro_law`) when a result file also has `mmlu`. In files of lm-eval 0.4.11 and older it lost every single task next to a group such as `mmlu`.
 - `schedule` calls in the same second each get their own run folder. They shared one, and all but one of them were lost.
 - A job whose `jobs.csv` is gone or cut short fails. It used to end as finished without having run anything.
 - Quoted flags in a `--config` file (`dry_run: "false"`) mean what they say. Any text used to count as true.
 - `--config` files can set `chat_template_args`, `gen_kwargs`, `nodelist` and `allow_missing_judge`. They were ignored with a warning.
-- The lm-eval version check for `dclm-core-22` also covers `--task-groups all`, and its tasks scheduled with `--tasks` or a CSV give a warning.
+- The lm-eval version check for `dclm-core-22` also covers `--task-groups all`, and tasks only this group has give a warning when scheduled with `--tasks` or a CSV.
 - A new lighteval install starts again: huggingface-hub 2 broke it, so docs/VENV.md and the JUPITER, JURECA and Snellius recipes now ask for `huggingface-hub<2`. Applies to the images once they are rebuilt.
 - The contributing guide names `metric:` as the key for a task's main metric. `task_metrics:`, which it named before, is not read.
 
