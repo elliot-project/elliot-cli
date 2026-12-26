@@ -152,6 +152,9 @@ SNAPSHOTS: dict[str, dict] = {
     "worldsense": {
         "worldsense/worldsense_score,none": 45.4,
     },
+    "daily_omni": {
+        "daily_omni/daily_omni_acc,none": 0.621,
+    },
     "mmar": {
         "mmar/mmar_accuracy,none": 56.7,
     },
