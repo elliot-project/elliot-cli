@@ -29,6 +29,7 @@ it before comparing runs made with different versions.
 
 - `timeseries-timesage-ev` task group: TimeSage-EV, agentic analysis of 20 public time series over 24 data releases each. One agent episode per scenario with the reference's own runner, agent and four-axis evaluator, read from a local clone (`TIMESAGE_EV_DIR`); a judge model is required.
 - `image-boundingdocs` task group: BoundingDocs v2.0 (ELLIOT), document question answering with the answer's bounding box, on a fixed 940-question test subset balanced over its 11 sources. Scored with ANLS* on the answer and IoU on its box (`boundingdocs` extra).
+- `elliot_localization` contrib suite: the Elliot localization evaluator (Rex-Omni protocol) inside elliot-cli, with `qwen35` and `elliot` (SFT) recipes covering all 44 benchmarks (228,133 queries): RefCOCOg (`localization-refcocog`), RefCOCO & RefCOCO+ (`localization-refcoco`), COCO & LVIS boxes via FastEvaluate (`localization-coco-lvis`), HumanRef/VisDrone/Dense200/DocLayNet/M6Doc boxes, OCR (`localization-ocr`), pointing (`localization-point`), ODinW13 (`localization-odinw13`), RefSpatialBench (`localization-refspatial`), and ScreenSpot-v2 & ScreenSpot-Pro GUI grounding (`localization-gui`). Scores match the standalone evaluator.
 - `bpb-corpus` task group: bits-per-byte on WikiText-2 for comparing small models.
 - `bpb-flores-eu` task group: bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages.
 - `bpb-mc-en` task group: gold-answer bits-per-byte on seven English multiple-choice tasks.

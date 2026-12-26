@@ -108,6 +108,13 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "MRR": 1.0,
     "GmeanF1": 1.0,
     "Accuracy": 1.0,
+    # Elliot localization suite: share of referring queries whose first box
+    # reaches IoU >= 0.5, Rex-Omni's box F1 averaged over IoU 0.5:0.95, and
+    # Rex-Omni's point F1 (a point is correct inside the object mask); ODinW13's
+    # COCO box AP shares the 0–1 `mAP` entry above.
+    "Acc@IoU0.5": 1.0,
+    "F1@mean": 1.0,
+    "F1@0.5": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
