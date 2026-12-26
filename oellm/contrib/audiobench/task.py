@@ -142,7 +142,7 @@ _NEW_REASONING = [
 
 # Dual-registered duplicates of benchmarks also in lmms-eval.  These use
 # AudioBench's scorer/normaliser for paper-comparable numbers; the lmms-eval
-# versions stay in place.  HF repos differ (AudioLLMs/* vs lmms-lab/*) so
+# versions stay in place.  HF repos differ (AudioLLMs/* vs lmms-lab-audio/*) so
 # snapshot_download does not collide.
 _DUAL = [
     _t("librispeech_test_clean", "AudioLLMs/librispeech_test_clean", "wer", "asr"),

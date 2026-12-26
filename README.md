@@ -22,9 +22,9 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 `oellm-eval collect --push` sends results from the login node to the [ELLIOT dashboard](http://test.openml.org/elliot-dashboard), so results from all clusters end up in one place.
 
 <p align="center">
-  <img src="docs/images/dashboard-leaderboard.png" alt="Dashboard text leaderboard: score per model and benchmark, colour-scaled, with the best score in each column outlined" width="100%">
+  <img src="docs/images/dashboard-leaderboard.png" alt="Dashboard home page: the best model for text, languages, images, video and audio, and the text models ranked by their average score" width="100%">
 </p>
-<p align="center"><sub>Text leaderboard with full evaluations of small public models</sub></p>
+<p align="center"><sub>Home page with the ranking per modality</sub></p>
 
 <p align="center">
   <img src="docs/images/dashboard-flow.svg" alt="How results reach the dashboard: evaluations run on offline compute nodes, the login node runs oellm-eval collect --push, and the results travel over HTTPS with a personal token to the dashboard, which checks and stores them" width="100%">
@@ -133,9 +133,11 @@ task group reaches them any more.
 | `image-seedbench` | SEED-Bench (image split) | lmms-eval |
 | `image-gqa` | GQA (testdev balanced; the dataset repo is 30 GB) | lmms-eval |
 | `image-scienceqa` | ScienceQA (questions with an image) | lmms-eval |
-| `image-mmmu-pro` | MMMU-Pro (standard, 10 options) | lmms-eval |
+| `image-mmmu-pro` | MMMU-Pro (standard 10-option + vision-only) | lmms-eval |
 | `image-infovqa` | InfographicVQA (validation) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
+| `image-countbench` | CountBench (object counting, only a bare number counts as an answer) | lmms-eval |
+| `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
 
 ### Video
 
@@ -147,6 +149,7 @@ task group reaches them any more.
 | `video-videomme` | Video-MME (11s-1h clips) | lmms-eval |
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
+| `video-worldsense` | WorldSense (videos with sound, needs an [omni model](docs/VENV.md#newer-qwen-models); the dataset repo is 47 GB) | lmms-eval |
 
 The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Qwen3-VL and newer Qwen models need a venv of their own, see [docs/VENV.md](docs/VENV.md#newer-qwen-models). Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
 
@@ -163,8 +166,12 @@ The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) 
 | `audio-covost2` | CoVoST2 en→zh speech translation (BLEU) | lmms-eval |
 | `audio-fleurs` | FLEURS multilingual speech | lmms-eval |
 | `audio-voxpopuli`, `audio-ami`, `audio-people-speech` | Additional ASR corpora | lmms-eval |
+| `audio-open-asr` | Open ASR Leaderboard sets: Earnings-22, GigaSpeech, SPGISpeech, Common Voice (the dataset repo is 25 GB) | lmms-eval |
 | `audio-vocalsound` | Non-speech vocalisation classification | lmms-eval |
 | `audio-muchomusic` | Music understanding MCQ | lmms-eval |
+| `audio-mmau` | MMAU (test-mini) audio understanding and reasoning MCQ | lmms-eval |
+| `audio-mmar` | MMAR deep audio reasoning MCQ | lmms-eval |
+| `audio-voicebench-no-judge` | VoiceBench parts scored without a judge: OpenBookQA, MMSU, AdvBench | lmms-eval |
 | `audio-air-bench-chat` | AIR-Bench chat (requires GPT judge) | lmms-eval |
 | `audio-air-bench-foundation` | AIR-Bench foundation MCQ | lmms-eval |
 | `audio-alpaca-audio`, `audio-openhermes`, `audio-wavcaps` | Instruction / captioning (GPT judge) | lmms-eval |
@@ -325,9 +332,9 @@ Pushing the same results twice is harmless, and a failed push never fails
 `$OELLM_DASH_TOKEN_FILE`, `$OELLM_DASH_TOKEN`.
 
 <p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="Dashboard overview page: average score per model and modality" width="100%">
+  <img src="docs/images/dashboard-overview.png" alt="Dashboard models page: one score per model and modality, with the best in each column marked" width="100%">
 </p>
-<p align="center"><sub>Overview page</sub></p>
+<p align="center"><sub>Models page</sub></p>
 
 ## SLURM Overrides
 

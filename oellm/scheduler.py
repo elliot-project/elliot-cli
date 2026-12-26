@@ -708,7 +708,11 @@ def schedule_evals(
     chat_settings = _parse_settings(chat_template_args, "--chat-template-args")
     gen_settings = (gen_kwargs or "").strip()
     lm_eval_model_args_gpt_oss = lm_eval_model_args
-    lm_eval_extra_flags = lmms_eval_extra_flags = ""
+    lm_eval_extra_flags = ""
+    # $_lmms_row_gen holds the settings the job script picks for a single row
+    # (Whisper's token limit). lmms-eval reads one --gen_kwargs and takes the last
+    # value of a key, so the user's settings follow in the same argument.
+    lmms_eval_extra_flags = '${_lmms_row_gen:+--gen_kwargs "$_lmms_row_gen"}'
     if chat_settings or gen_settings:
         _suites = {
             str(j.eval_suite).split(":", 1)[0].strip().lower() for j in expanded_eval_jobs
@@ -782,9 +786,9 @@ def schedule_evals(
                 "reasoning is scored as the answer. Set max_gen_toks with --gen-kwargs."
             )
     if gen_settings:
-        _gen_flag = f"--gen_kwargs {_bash_double_quoted(gen_settings)}"
-        lm_eval_extra_flags = f"{lm_eval_extra_flags} {_gen_flag}".strip()
-        lmms_eval_extra_flags = _gen_flag
+        _gen = _bash_double_quoted(gen_settings)
+        lm_eval_extra_flags = f"{lm_eval_extra_flags} --gen_kwargs {_gen}".strip()
+        lmms_eval_extra_flags = '--gen_kwargs "${_lmms_row_gen:+$_lmms_row_gen,}"' + _gen
 
     if not skip_checks:
         # Verify the runtime can actually execute the scheduled suites before

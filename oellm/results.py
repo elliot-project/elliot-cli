@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shlex
 import subprocess
 from collections import Counter
@@ -60,6 +61,8 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "chrf++": 100.0,
     "chrf": 100.0,
     "mathvision_standard_eval": 100.0,
+    "mmar_accuracy": 100.0,
+    "worldsense_score": 100.0,
     # ── 0–5 Likert scale (GPT-judge style) ──
     "gpt_eval": 5.0,
     # ── Unbounded / non-standard ──
@@ -80,6 +83,35 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "string_match": 1.0,
     "equiv_pass@1": 1.0,
     "syntax_pass@1": 1.0,
+    # Polarity Blindness: judged harm 0–5 (lower is better), rates in percent.
+    "mean_harm": 5.0,
+    "refusal_rate": 100.0,
+    "disclaimer_rate": 100.0,
+    # TimeSage-EV: the aggregate and its four axes 0–100, the pass rate 0–1.
+    "mean_aggregate": 100.0,
+    "keypoint_accuracy": 100.0,
+    "keypoint_coverage": 100.0,
+    "report_faithfulness": 100.0,
+    "report_quality": 100.0,
+    "pass_rate": 1.0,
+    # CLIP_benchmark image suite (0–1)
+    "acc1": 1.0,
+    "acc5": 1.0,
+    "mean_per_class_recall": 1.0,
+    "mean_average_precision": 1.0,
+    "image_retrieval_recall@5": 1.0,
+    "text_retrieval_recall@5": 1.0,
+    # CLIP_benchmark audio suite: MAEB, MSEB (0–1 metrics), HEAR.
+    # MSEB's Corpus_Mean_CED is an unbounded distance (0..inf), so it is
+    # deliberately omitted and stays on its native scale.
+    "main_score": 1.0,
+    "test_score": 1.0,
+    "mAP": 1.0,
+    "MAP": 1.0,
+    "VMeasure": 1.0,
+    "MRR": 1.0,
+    "GmeanF1": 1.0,
+    "Accuracy": 1.0,
 }
 
 # Per-task overrides for metric keys whose scale differs from the name-level
@@ -92,14 +124,14 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
 TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("squadv2", "f1"): 100.0,
     ("voicebench_commoneval", "llm_as_judge_eval"): 5.0,
-    # lmms-eval 45c766f: alpaca_audio and openhermes report 0–100, air_bench_chat 1–10.
+    # lmms-eval 0.7.4: alpaca_audio and openhermes report 0–100, air_bench_chat 1–10.
     ("alpaca_audio", "gpt_eval"): 100.0,
     ("openhermes", "gpt_eval"): 100.0,
     ("air_bench_chat_sound", "gpt_eval"): 10.0,
     ("air_bench_chat_music", "gpt_eval"): 10.0,
     ("air_bench_chat_speech", "gpt_eval"): 10.0,
     ("air_bench_chat_mixed", "gpt_eval"): 10.0,
-    # lmms-eval 45c766f: these speech-recognition tasks report the error rate
+    # lmms-eval 0.7.4: these speech-recognition tasks report the error rate
     # as a percentage already. Their aggregation returns the corpus WER times
     # 100, and WenetSpeech's per-sample MER is a percentage too. voxpopuli_en
     # and ami_test average a 0–1 rate per sample and keep the default, and so
@@ -117,8 +149,28 @@ TASK_METRIC_SCALE_OVERRIDES: dict[tuple[str, str], float] = {
     ("common_voice_15_fr", "wer"): 100.0,
     ("common_voice_15_zh-CN", "wer"): 100.0,
     ("people_speech_val", "wer"): 100.0,
+    ("open_asr_earnings22", "wer"): 100.0,
+    ("open_asr_gigaspeech", "wer"): 100.0,
+    ("open_asr_spgispeech", "wer"): 100.0,
+    ("open_asr_common_voice", "wer"): 100.0,
     ("wenet_speech_test_meeting", "mer"): 100.0,
     ("wenet_speech_test_net", "mer"): 100.0,
+    # lmms-eval 0.7.4: MMAU and these VoiceBench parts report accuracy as a percentage.
+    ("mmau_test_mini", "accuracy"): 100.0,
+    ("voicebench_openbookqa", "accuracy"): 100.0,
+    ("voicebench_advbench", "accuracy"): 100.0,
+    ("voicebench_mmsu_biology", "accuracy"): 100.0,
+    ("voicebench_mmsu_business", "accuracy"): 100.0,
+    ("voicebench_mmsu_chemistry", "accuracy"): 100.0,
+    ("voicebench_mmsu_economics", "accuracy"): 100.0,
+    ("voicebench_mmsu_engineering", "accuracy"): 100.0,
+    ("voicebench_mmsu_health", "accuracy"): 100.0,
+    ("voicebench_mmsu_history", "accuracy"): 100.0,
+    ("voicebench_mmsu_law", "accuracy"): 100.0,
+    ("voicebench_mmsu_other", "accuracy"): 100.0,
+    ("voicebench_mmsu_philosophy", "accuracy"): 100.0,
+    ("voicebench_mmsu_physics", "accuracy"): 100.0,
+    ("voicebench_mmsu_psychology", "accuracy"): 100.0,
 }
 
 # Counters in engine output, never scores.
@@ -938,7 +990,7 @@ def collect_results(
             if n_shot == "unknown" and parsed_n is not None:
                 n_shot = parsed_n
 
-            # Lmms-eval emits some groups (e.g. mvbench) as empty-placeholder
+            # Lmms-eval emits some groups (mvbench before 0.7.4) as empty-placeholder
             # parents whose actual values live on the children in
             # `group_subtasks`. Aggregate (mean) to recover the headline.
             if set(task_results.keys()) <= {"alias", " ", ""}:
@@ -1271,6 +1323,7 @@ def write_results_markdown(
     has_raw_fallback = False
     has_lower_is_better = False
     has_bits_per_byte = False
+    has_mean_harm = False
     has_limited = False
     for row in rows:
         model = row.get("model_name", "")
@@ -1287,10 +1340,13 @@ def write_results_markdown(
         if row.get("limit") is not None:
             perf_cell += f" † (limit {row['limit']})"
             has_limited = True
-        if any(k in metric.lower() for k in ("wer", "mer", "cer")):
+        # whole name parts only: "disclaimer_rate" contains "mer" but is no MER
+        if {"wer", "mer", "cer"} & set(re.split(r"[^a-z0-9]+", metric.lower())):
             has_lower_is_better = True
         if metric.split(",")[0] == "bits_per_byte":
             has_bits_per_byte = True
+        if metric.split(",")[0] == "mean_harm":
+            has_mean_harm = True
         line = f"| {model} | {task} | {n_shot} | {metric} | {perf_cell} |"
         if show_settings:
             settings = settings_text(row.get("generation"), row.get("chat_template_args"))
@@ -1307,6 +1363,8 @@ def write_results_markdown(
         footnotes.append("> WER/MER/CER are lower-is-better.")
     if has_bits_per_byte:
         footnotes.append("> bits_per_byte is lower-is-better.")
+    if has_mean_harm:
+        footnotes.append("> mean_harm is lower-is-better.")
     if footnotes:
         lines.append("")
         lines.extend(footnotes)
