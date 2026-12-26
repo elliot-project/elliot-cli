@@ -309,7 +309,7 @@ export HF_HUB_OFFLINE=1
 oellm-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script.
+With `--local`, the `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script. SLURM jobs ignore the submitting shell's `HF_HUB_OFFLINE` (a login node often needs `0` to pre-download) and run offline; set `COMPUTE_HF_HUB_OFFLINE=0` (env or `clusters.yaml`) for clusters whose compute nodes do have internet.
 
 ## Publishing Results to the Dashboard
 

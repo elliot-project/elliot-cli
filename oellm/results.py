@@ -27,6 +27,10 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "acc": 1.0,
     "acc_norm": 1.0,
     "accuracy": 1.0,
+    "accuracy_avg": 1.0,  # evalchemy n_repeat tasks (AIME, AMC23, GPQADiamond, LiveCodeBench)
+    "python_pass@1": 1.0,  # evalchemy HumanEval
+    "pass_at_1": 1.0,  # lm_eval mbpp
+    "prompt_level_strict_acc": 1.0,  # lm_eval ifeval
     "mmmu_acc": 1.0,
     "relaxed_overall": 1.0,
     "relaxed_human_split": 1.0,
@@ -434,6 +438,12 @@ def _run_of(
         if folder == stop:
             break
     return None, None
+
+
+def _is_evalchemy(data: dict) -> bool:
+    """evalchemy output: its config carries ``annotator_model``, lm-eval's doesn't."""
+    config = data.get("config")
+    return isinstance(config, dict) and "annotator_model" in config
 
 
 def _sample_limit(data: dict, provenance: dict | None) -> int | float | None:
@@ -875,6 +885,8 @@ def collect_results(
                         n_shot_data[_task] = shot
 
         global_n_shot = _infer_global_n_shot(n_shot_data)
+        if global_n_shot is None and _is_evalchemy(data):
+            global_n_shot = 0  # evalchemy chat benchmarks are zero-shot
 
         # Aggregate groups (lm-eval harness). Collect every TOP-LEVEL group —
         # one that is not itself a subtask of another group — since a file can
