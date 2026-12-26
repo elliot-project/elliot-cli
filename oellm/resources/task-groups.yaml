@@ -568,6 +568,33 @@ task_groups:
       - task: pixmo_count
         dataset: kcz358/pixmo-count
 
+  image-screenspot:
+    description: "ScreenSpot GUI grounding (test split, center accuracy) via lmms-eval"
+    suite: lmms_eval
+    metric: screenspot_Center_ACC
+    n_shots: [0]
+    tasks:
+      - task: screenspot_rec_test
+        dataset: rootsautomation/ScreenSpot
+
+  image-screenspot-v2:
+    description: "ScreenSpot-v2 GUI grounding (action accuracy) via lmms-eval"
+    suite: lmms_eval
+    metric: screenspot_v2_action_acc
+    n_shots: [0]
+    tasks:
+      - task: screenspot_v2
+        dataset: HongxinLi/ScreenSpot_v2
+
+  image-screenspot-pro:
+    description: "ScreenSpot-Pro high-resolution GUI grounding (action accuracy) via lmms-eval"
+    suite: lmms_eval
+    metric: screenspot_pro_action_acc
+    n_shots: [0]
+    tasks:
+      - task: screenspot_pro
+        dataset: TIGER-Lab/ScreenSpot-Pro
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"
