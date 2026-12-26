@@ -45,6 +45,9 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "average": 1.0,  # MMStar headline = mean of per-category accuracies
     "seed_image": 1.0,  # SEED-Bench image submetric
     "pope_f1_score": 1.0,
+    "screenspot_Center_ACC": 1.0,
+    "screenspot_v2_action_acc": 1.0,
+    "screenspot_pro_action_acc": 1.0,
     "gpqa_pass@k:k=1": 1.0,  # gpqa-diamond (custom lighteval task)
     # ── 0–100 scale (no scaling needed) ──
     "gpt_eval_score": 100.0,

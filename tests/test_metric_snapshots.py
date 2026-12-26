@@ -148,6 +148,21 @@ SNAPSHOTS: dict[str, dict] = {
     "pixmo_count": {
         "pixmo_count/acc,none": 0.612,
     },
+    "screenspot_rec_test": {
+        "screenspot_rec_test/screenspot_IoU,none": 0.412,
+        "screenspot_rec_test/screenspot_ACC@0.5,none": 0.485,
+        "screenspot_rec_test/screenspot_Center_ACC,none": 0.631,
+    },
+    "screenspot_v2": {
+        "screenspot_v2/screenspot_v2_action_acc,none": 0.724,
+        "screenspot_v2/screenspot_v2_text_acc,none": 0.781,
+        "screenspot_v2/screenspot_v2_icon_acc,none": 0.642,
+    },
+    "screenspot_pro": {
+        "screenspot_pro/screenspot_pro_action_acc,none": 0.312,
+        "screenspot_pro/screenspot_pro_text_acc,none": 0.398,
+        "screenspot_pro/screenspot_pro_icon_acc,none": 0.184,
+    },
     # WorldSense and MMAR report percentages.
     "worldsense": {
         "worldsense/worldsense_score,none": 45.4,
