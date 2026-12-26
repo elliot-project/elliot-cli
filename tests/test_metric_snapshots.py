@@ -147,7 +147,7 @@ SNAPSHOTS: dict[str, dict] = {
         "omnidocbench_text_edit,none": 0.12,
         "omnidocbench_table_teds,none": 0.78,
         "omnidocbench_formula_edit,none": 0.42,
-    },  
+    },
     "countbench": {
         "countbench/acc,none": 0.803,
     },
