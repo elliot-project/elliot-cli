@@ -295,7 +295,7 @@ elliot-eval schedule \
     --limit 1
 ```
 
-Results are written to `./elliot-output/<timestamp>/results/`.
+Results are written to `./elliot-output/pythia-160m_<timestamp>/results/`.
 
 lmms-eval tasks (image, video, audio) target MPS automatically on macOS; set
 `LMMS_MODEL_ARGS` (for example `device=cpu,device_map=cpu`) to override the
@@ -555,7 +555,7 @@ elliot-eval schedule --eval-csv-path custom_evals.csv
 uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 ```
 
-If you installed it as `oellm-eval`, run `uv tool uninstall oellm-eval` first (`uv pip uninstall oellm-eval` in a venv).
+If you installed it as `oellm-eval`, let your queued jobs finish first (their scripts use files of the old version), then run `uv tool uninstall oellm-eval` (`uv pip uninstall oellm-eval` in a venv).
 
 Update to latest:
 ```bash

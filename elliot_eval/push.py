@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.client
 import json
 import logging
+import os
 import shlex
 import socket
 import time
@@ -66,18 +67,31 @@ def resolve_server(server: str | None) -> str:
     return url
 
 
-def resolve_token(token_file: str | None) -> str:
+def resolve_token(token_file: str | None, server: str | None = None) -> str:
     """--token-file, $ELLIOT_DASH_TOKEN_FILE, $ELLIOT_DASH_TOKEN, then the default
     file. There is no option taking the token itself: command lines show up in
-    ``ps`` and shell history."""
+    ``ps`` and shell history.
+
+    A token under an old name comes after those, or before the default file when the
+    address has its old name too. It never goes to an $ELLIOT_DASH_URL that differs
+    from $OELLM_DASH_URL."""
     if token_file:
         return _read_token_file(Path(token_file).expanduser(), must_exist=True)
-    name, value = read_env("DASH_TOKEN_FILE", "DASH_TOKEN")
-    if name == "DASH_TOKEN_FILE":
-        return _read_token_file(Path(value).expanduser(), must_exist=True)
-    if name == "DASH_TOKEN":
-        return value
-    token = _read_token_file(Path(DEFAULT_TOKEN_FILE).expanduser(), must_exist=False)
+    url, old_url = (
+        os.environ.get(f"{prefix}_DASH_URL", "").strip().rstrip("/")
+        for prefix in ("ELLIOT", "OELLM")
+    )
+    token = _token_variable(old=not server and not url) or _read_token_file(
+        Path(DEFAULT_TOKEN_FILE).expanduser(), must_exist=False
+    )
+    if token:
+        return token
+    if url and not server and old_url not in ("", url):
+        raise PushError(
+            f"no token for {url}: put it in {DEFAULT_TOKEN_FILE} (chmod 600), or set "
+            f"ELLIOT_DASH_TOKEN. One under an old name is only used for {old_url}"
+        )
+    token = _token_variable(old=True)
     if token:
         return token
     token = _read_token_file(Path(OLD_DEFAULT_TOKEN_FILE).expanduser(), must_exist=False)
@@ -91,6 +105,13 @@ def resolve_token(token_file: str | None) -> str:
         f"no dashboard token: put it in {DEFAULT_TOKEN_FILE} (chmod 600), "
         "or set ELLIOT_DASH_TOKEN_FILE or ELLIOT_DASH_TOKEN"
     )
+
+
+def _token_variable(*, old: bool) -> str:
+    name, value = read_env("DASH_TOKEN_FILE", "DASH_TOKEN", old=old)
+    if name == "DASH_TOKEN_FILE":
+        return _read_token_file(Path(value).expanduser(), must_exist=True)
+    return value
 
 
 def _read_token_file(path: Path, *, must_exist: bool) -> str:
@@ -250,7 +271,7 @@ def push_path(
                 else PushOutcome(f, "skipped", detail="not an eval_results envelope")
             )
         return outcomes
-    token = resolve_token(token_file)
+    token = resolve_token(token_file, server)
     outcomes = []
     for i, f in enumerate(envelopes):
         outcome = push_envelope(f, url, token)

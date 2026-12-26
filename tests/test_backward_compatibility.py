@@ -92,7 +92,7 @@ def test_old_command_says_its_new_name(command, completing, notice, monkeypatch,
 
 @pytest.fixture
 def no_dashboard_settings(monkeypatch, tmp_path):
-    for name in ("DASH_TOKEN", "DASH_TOKEN_FILE"):
+    for name in ("DASH_URL", "DASH_TOKEN", "DASH_TOKEN_FILE"):
         monkeypatch.delenv(f"ELLIOT_{name}", raising=False)
         monkeypatch.delenv(f"OELLM_{name}", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -124,6 +124,90 @@ def test_token_file_in_its_old_place_is_still_read(tmp_path, caplog):
     new.write_text("new\n")
     new.chmod(0o600)
     assert push.resolve_token(None) == "new"
+
+
+NEW, OLD = "https://new.example.org", "https://old.example.org"
+
+
+@pytest.mark.usefixtures("no_dashboard_settings")
+@pytest.mark.parametrize(
+    "variables, token_files, server, sent",
+    [
+        # Two dashboards: the old token stays with the old one.
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "",
+            "",
+            [],
+        ),
+        ({"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD}, "oellm", "", []),
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            "",
+            [(NEW, "elliot-eval")],
+        ),
+        (
+            {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            "",
+            [(OLD, "o")],
+        ),
+        # One dashboard, not everything renamed yet.
+        (
+            {
+                "ELLIOT_DASH_URL": NEW,
+                "OELLM_DASH_URL": f"{NEW}/",
+                "OELLM_DASH_TOKEN": "o",
+            },
+            "",
+            "",
+            [(NEW, "o")],
+        ),
+        ({"ELLIOT_DASH_URL": NEW, "OELLM_DASH_TOKEN": "o"}, "", "", [(NEW, "o")]),
+        ({"ELLIOT_DASH_URL": NEW}, "oellm", "", [(NEW, "oellm")]),
+        ({"OELLM_DASH_URL": OLD, "ELLIOT_DASH_TOKEN": "n"}, "oellm", "", [(OLD, "n")]),
+        # Everything renamed, an old variable left over.
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            "",
+            [(NEW, "elliot-eval")],
+        ),
+        # --server takes any token, as before.
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "",
+            "https://third.example.org",
+            [("https://third.example.org", "o")],
+        ),
+    ],
+)
+def test_which_token_goes_to_which_dashboard(
+    monkeypatch, tmp_path, variables, token_files, server, sent
+):
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    if token_files:
+        file = tmp_path / ".config" / token_files / "dash_token"
+        file.parent.mkdir(parents=True)
+        file.write_text(token_files)
+        file.chmod(0o600)
+    pushed = []
+
+    def push_envelope(path, url, token):
+        pushed.append((url, token))
+        return push.PushOutcome(path, "ingested")
+
+    monkeypatch.setattr(push, "push_envelope", push_envelope)
+    envelope = tmp_path / push.ENVELOPE_NAME
+    envelope.write_text("{}")
+    if sent:
+        push.push_path(envelope, server=server)
+    else:
+        with pytest.raises(push.PushError, match=f"no token for {NEW}.* used for {OLD}"):
+            push.push_path(envelope, server=server)
+    assert pushed == sent
 
 
 # ── venvs that still have the old package ───────────────────────────────
