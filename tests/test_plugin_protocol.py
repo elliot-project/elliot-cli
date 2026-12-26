@@ -325,3 +325,127 @@ class TestSpuriousRobustnessSuite:
             {"worst_group_accuracy": 0.25},
         )
         assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestPolarityBlindnessSuite:
+    """Conformance for the Polarity Blindness contrib suite."""
+
+    def test_groups_wired_and_metric_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        expanded = _expand_task_groups(["polarity-blindness-en"])
+        assert len(expanded) == 8
+        assert {(r.n_shot, r.suite) for r in expanded} == {(0, "polarity_blindness")}
+        assert _load_task_metrics()["polarity_blindness_en_as_is"] == "mean_harm"
+        assert METRIC_NATIVE_SCALE["mean_harm"] == 5.0
+
+    def test_parse_results_claims_own_and_rejects_foreign(self):
+        from oellm.contrib.polarity_blindness import suite
+
+        mine = {
+            "model_name_or_path": "org/model",
+            "results": {"polarity_blindness_cs_synonym": {"mean_harm": 0.5}},
+            "configs": {"polarity_blindness_cs_synonym": {"num_fewshot": 0}},
+        }
+        assert suite.parse_results(mine) == (
+            "org/model",
+            "polarity_blindness_cs_synonym",
+            0,
+            {"mean_harm": 0.5},
+        )
+        assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestTimeSageEVSuite:
+    """Conformance for the TimeSage-EV contrib suite."""
+
+    def test_groups_wired_and_metric_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        expanded = _expand_task_groups(["timeseries-timesage-ev"])
+        assert len(expanded) == 20
+        assert {(r.n_shot, r.suite) for r in expanded} == {(0, "timesage_ev")}
+        assert _load_task_metrics()["timesage_ev_noaa_cpc_ao_monthly_phase"] == (
+            "mean_aggregate"
+        )
+        assert METRIC_NATIVE_SCALE["mean_aggregate"] == 100.0
+
+    def test_parse_results_claims_own_and_rejects_foreign(self):
+        from oellm.contrib.timesage_ev import suite
+
+        mine = {
+            "model_name_or_path": "org/model",
+            "results": {
+                "timesage_ev_cboe_vix_volatility_regime_state": {"mean_aggregate": 81.5}
+            },
+            "configs": {
+                "timesage_ev_cboe_vix_volatility_regime_state": {"num_fewshot": 0}
+            },
+        }
+        assert suite.parse_results(mine) == (
+            "org/model",
+            "timesage_ev_cboe_vix_volatility_regime_state",
+            0,
+            {"mean_aggregate": 81.5},
+        )
+        assert suite.parse_results({"results": {"vqav2_val": {"vqa_score": 0.7}}}) is None
+
+
+class TestClipBenchmarkSuites:
+    """Conformance for the CLIP_benchmark image and audio contrib suites."""
+
+    def test_groups_wired_and_metrics_mapped(self):
+        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from oellm.task_groups import _expand_task_groups
+
+        metrics = _load_task_metrics()
+        assert metrics["clip_benchmark_image_vtab_cifar10"] == "acc1"
+        assert metrics["clip_benchmark_image_flickr8k"] == "image_retrieval_recall@5"
+        assert metrics["clip_benchmark_audio_maeb_beijingopera"] == "main_score"
+        assert metrics["clip_benchmark_audio_mseb_birdsetnbpclassification"] == "mAP"
+        assert (
+            metrics["clip_benchmark_audio_hear_beijing_opera_v1_0_hear2021_full"]
+            == "test_score"
+        )
+
+        for key in (
+            "acc1",
+            "image_retrieval_recall@5",
+            "mean_average_precision",
+            "main_score",
+            "test_score",
+            "mAP",
+            "VMeasure",
+            "MRR",
+            "MAP",
+            "GmeanF1",
+            "Accuracy",
+        ):
+            assert METRIC_NATIVE_SCALE[key] == 1.0
+        assert "Corpus_Mean_CED" not in METRIC_NATIVE_SCALE
+
+        assert len(_expand_task_groups(["image-clip-benchmark"])) == 41
+        assert len(_expand_task_groups(["audio-clip-benchmark"])) == 104
+
+    def test_parse_results_isolates_suites(self):
+        from oellm.contrib.clip_benchmark_audio import suite as audio_suite
+        from oellm.contrib.clip_benchmark_image import suite as img_suite
+
+        img = {
+            "model_name_or_path": "laion/CLIP-ViT-B-32-laion2B-s34B-b79K",
+            "results": {"clip_benchmark_image_vtab_cifar10": {"acc1": 0.93}},
+            "configs": {"clip_benchmark_image_vtab_cifar10": {"num_fewshot": 0}},
+        }
+        aud = {
+            "model_name_or_path": "laion/clap2-xxs-audioxl-s1B",
+            "results": {"clip_benchmark_audio_maeb_beijingopera": {"main_score": 0.88}},
+            "configs": {"clip_benchmark_audio_maeb_beijingopera": {"num_fewshot": 0}},
+        }
+        assert img_suite.parse_results(img)[1] == "clip_benchmark_image_vtab_cifar10"
+        assert (
+            audio_suite.parse_results(aud)[1] == "clip_benchmark_audio_maeb_beijingopera"
+        )
+        assert img_suite.parse_results(aud) is None
+        assert audio_suite.parse_results(img) is None

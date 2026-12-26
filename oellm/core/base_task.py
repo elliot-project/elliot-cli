@@ -103,11 +103,13 @@ class BaseTask(ABC):
         return []
 
     @property
-    def hf_models(self) -> list[str]:
+    def hf_models(self) -> list[str | dict]:
         """Auxiliary HF model repos pre-downloaded via ``snapshot_download()``.
 
         List repos required at eval time but not the primary model under
-        evaluation (e.g. a task router or segmentation model).
+        evaluation (e.g. a task router or segmentation model). An entry is a
+        repo id, or ``{"repo_id": ..., "patterns": [...]}`` to stage only the
+        matching files.
         """
         return []
 

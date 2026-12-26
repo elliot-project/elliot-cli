@@ -26,11 +26,11 @@ EXPECTED_TASKS = {
 }
 
 EXPECTED_DATASETS = {
-    "lmms-lab/VideoMMMU",
+    "lmms-eval/VideoMMMU",
     "OpenGVLab/MVBench",
-    "lmms-lab/egoschema",
-    "lmms-lab/Video-MME",
-    "lmms-lab/ActivityNetQA",
+    "lmms-eval/egoschema",
+    "lmms-eval/Video-MME",
+    "lmms-eval/ActivityNetQA",
     "longvideobench/LongVideoBench",
 }
 
@@ -61,6 +61,7 @@ class TestVideoTaskGroupInRegistry:
             "video-videomme",
             "video-activitynet-qa",
             "video-longvideobench",
+            "video-worldsense",
         ]:
             assert name in all_groups, f"{name} not in task group registry"
 
@@ -109,7 +110,7 @@ class TestVideoTaskGroupDatasetSpecs:
     def test_videomme_dataset_included(self):
         specs = _collect_dataset_specs([VIDEO_TASK_GROUP])
         repo_ids = {s.repo_id for s in specs}
-        assert "lmms-lab/Video-MME" in repo_ids
+        assert "lmms-eval/Video-MME" in repo_ids
 
     def test_needs_snapshot_download_flag_set_on_specs(self):
         """video-* groups must mark their DatasetSpecs as

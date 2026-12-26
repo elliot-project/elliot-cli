@@ -23,7 +23,7 @@ TOTAL_EVALS={total_evals}
 export LIMIT="{limit}"
 # Non-empty only when every sample should be saved. Full sample dumps are
 # large, so this stays off unless explicitly requested.
-LOG_SAMPLES="{log_samples}"
+export LOG_SAMPLES="{log_samples}"
 # Quantization request ("4bit" / "8bit" / empty). HF-style engines receive it
 # via --model_args below; contrib plugins may opt in by reading this variable.
 export OELLM_QUANTIZATION="{quantization}"
@@ -337,23 +337,33 @@ do
             # LMMS_MODEL_ARGS and raise max_new_tokens with --gen-kwargs.
             _lmms_row_args=""
             case "$_lmms_adapter" in
-                qwen3_vl|qwen3_5)
+                qwen3_vl|qwen3_5|qwen3_6)
                     case ",${{LMMS_MODEL_ARGS:-}}," in
                         *,enable_thinking=*) ;;
                         *) _lmms_row_args=",enable_thinking=False" ;;
                     esac
                     ;;
             esac
-            # In lmms-eval 0.7.2 these tasks set up an OpenAI judge client as
-            # they load and stop without a key, although their scores never
-            # call the judge. A placeholder lets them load; a real key is kept.
+            # lmms-eval's WenetSpeech and VoiceBench tasks set up an OpenAI judge
+            # client as they load and stop without a key, although the ones named
+            # here never call the judge. A placeholder lets them load; a real key
+            # is kept.
             _lmms_placeholder_key=""
             case "$task_path" in
-                mmmu_val|ami_test|mathvision_test|wenet_speech_test_meeting|wenet_speech_test_net)
+                wenet_speech_test_meeting|wenet_speech_test_net|voicebench_openbookqa|voicebench_advbench|voicebench_mmsu_*)
                     if [ -z "${{OPENAI_API_KEY:-}}" ]; then
                         export OPENAI_API_KEY="unused-placeholder"
                         _lmms_placeholder_key=1
                     fi
+                    ;;
+            esac
+            # Whisper writes at most 448 tokens. When a task allows more, lmms-eval
+            # hides Whisper's error and scores empty answers (WER 100), so these
+            # tasks get the 440 that lmms-eval sets for AMI.
+            _lmms_row_gen=""
+            case "$_lmms_adapter:$task_path" in
+                whisper:open_asr_*|whisper:voxpopuli_en)
+                    _lmms_row_gen="max_new_tokens=440"
                     ;;
             esac
             OUTPUT_JSON="{evals_dir}/$(openssl rand -hex 5).json"
