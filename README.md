@@ -136,6 +136,7 @@ task group reaches them any more.
 | `image-mmmu-pro` | MMMU-Pro (standard, 10 options) | lmms-eval |
 | `image-infovqa` | InfographicVQA (validation) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
+| `image-omnidocbench` | OmniDocBench (document-to-markdown parsing: text edit, table TEDS, formula edit) | lmms-eval |
 
 ### Video
 
