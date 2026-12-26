@@ -588,9 +588,9 @@ def _flag(raw: dict[str, Any], key: str, *, default: bool = False) -> bool:
     if not isinstance(value, str):
         return bool(value)
     text = value.strip().lower()
-    if text in ("true", "yes", "on", "1"):
+    if text in ("true", "yes", "y", "on", "1"):
         return True
-    if text in ("false", "no", "off", "0", ""):
+    if text in ("false", "no", "n", "off", "0", ""):
         return False
     raise ValueError(f"{key} must be true or false, got: {value!r}")
 

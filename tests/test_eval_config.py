@@ -2,6 +2,7 @@
 
 import inspect
 import textwrap
+from dataclasses import fields
 
 import pytest
 
@@ -602,16 +603,26 @@ class TestYamlFlags:
             ('"False"', False),
             ('"no"', False),
             ('"0"', False),
+            ("n", False),
             ("true", True),
+            ("y", True),
             ('"true"', True),
             ('" Yes "', True),
         ],
     )
-    @pytest.mark.parametrize("key", ["dry_run", "trust_remote_code", "local"])
-    def test_flags_mean_what_they_say(self, tmp_path, key, written, value):
+    def test_flags_mean_what_they_say(self, tmp_path, written, value):
         cfg_file = tmp_path / "eval.yaml"
-        cfg_file.write_text(f"models: [m]\ntask_groups: [g]\n{key}: {written}\n")
-        assert getattr(EvalConfig.from_yaml(str(cfg_file)), key) is value
+        cfg_file.write_text(f"models: [m]\ntask_groups: [g]\ndry_run: {written}\n")
+        assert EvalConfig.from_yaml(str(cfg_file)).dry_run is value
+
+    def test_every_flag_is_read_this_way(self, tmp_path):
+        flags = [f.name for f in fields(EvalConfig) if isinstance(f.default, bool)]
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text("".join(f'{flag}: "false"\n' for flag in flags))
+        config = EvalConfig.from_yaml(str(cfg_file))
+        assert {flag: getattr(config, flag) for flag in flags} == dict.fromkeys(
+            flags, False
+        )
 
     def test_anything_else_is_refused(self, tmp_path):
         cfg_file = tmp_path / "eval.yaml"

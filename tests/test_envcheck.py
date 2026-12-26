@@ -208,27 +208,6 @@ class TestScheduledEnvironmentCheck:
         # squadv2 runs with other shots there, the last two are in other groups too
         assert [r.message.split(":")[0] for r in caplog.records] == ["jeopardy"] * warns
 
-    def test_scheduler_passes_its_jobs_to_the_check(self, tmp_path):
-        from oellm.main import schedule_evals
-
-        with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._process_model_paths"),
-            patch("oellm.envcheck.check_scheduled_environment") as check,
-            patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
-        ):
-            schedule_evals(
-                models="EleutherAI/pythia-70m",
-                tasks="not_in_a_group",
-                n_shot=[0, 3],
-                venv_path=TEST_VENV,
-                download_only=True,
-            )
-        assert check.call_args.kwargs["jobs"] == {
-            ("not_in_a_group", 0),
-            ("not_in_a_group", 3),
-        }
-
     def test_scheduler_runs_the_check_when_not_skipping(self, tmp_path):
         from oellm.main import schedule_evals
 

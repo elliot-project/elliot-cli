@@ -186,25 +186,25 @@ class TestGroupCollection:
         )
         assert [r["task"] for r in rows] == ["mmlu"]
 
-    def test_other_benchmarks_named_like_mmlu_are_kept(self, tmp_path):
-        """lm-eval lists MMLU's own subtasks, so the rest are other benchmarks."""
+    @pytest.mark.parametrize("single_tasks_listed", [False, True])
+    def test_single_tasks_next_to_mmlu_are_kept(self, tmp_path, single_tasks_listed):
+        """lm-eval 0.4.11 and older list them too, as groups without subtasks."""
+        single = ["copa", "mmlu_prox_fr_math", "mmlu_pro_law"]
         acc = {"acc,none": 0.5}
         rows = self._collect(
             tmp_path,
             {
                 **M,
-                "results": {
-                    "mmlu": acc,
-                    "mmlu_anatomy": acc,
-                    "mmlu_prox_fr_math": acc,
-                    "mmlu_pro_law": acc,
-                },
+                "results": dict.fromkeys(["mmlu", "mmlu_anatomy", *single], acc),
                 "groups": {"mmlu": acc},
-                "group_subtasks": {"mmlu": ["mmlu_anatomy"]},
-                "n-shot": {"mmlu_anatomy": 5, "mmlu_prox_fr_math": 5},
+                "group_subtasks": {
+                    "mmlu": ["mmlu_anatomy"],
+                    **({task: [] for task in single} if single_tasks_listed else {}),
+                },
+                "n-shot": dict.fromkeys(["mmlu_anatomy", *single], 5),
             },
         )
-        assert {r["task"] for r in rows} == {"mmlu", "mmlu_prox_fr_math", "mmlu_pro_law"}
+        assert {r["task"] for r in rows} == {"mmlu", *single}
 
     def test_global_mmlu_underscore_language_aggregate_kept(self, tmp_path):
         rows = self._collect(

@@ -1120,11 +1120,14 @@ class TestCheckTellsSettingsApart:
 
     THINKING = {"chat_template_args": {"enable_thinking": True}}
 
-    def _run(self, runs, name, *, done, **settings):
+    def _run(self, runs, name, *, done, suite="lm_eval", **settings):
         run = _make_run(runs, name, None, jobs=True)
-        (run / "provenance.json").write_text(json.dumps({"limit": None, **settings}))
+        (run / "jobs.csv").write_text(JOBS_CSV.replace("lm_eval", suite))
+        (run / "provenance.json").write_text(json.dumps(settings))
         if done:
-            write_result(run / "results", _lm_eval_result("copa", 0.5))
+            engine_args = settings.get("lmms_model_args", "")
+            result = _lm_eval_result("copa", 0.5, model_args=engine_args)
+            write_result(run / "results", result)
 
     def _check(self, tmp_path, caplog, monkeypatch):
         """The missing tasks and the log of `collect --check` over all runs."""
@@ -1151,13 +1154,22 @@ class TestCheckTellsSettingsApart:
             ),
             (
                 {
+                    "suite": "lmms_eval:qwen3_vl",
                     "eval_suites": ["lmms_eval:qwen3_vl"],
                     "lmms_model_args": "max_pixels=1,enable_thinking=True",
                 },
-                "LMMS_MODEL_ARGS=enable_thinking=true oellm-eval schedule",
+                "LMMS_MODEL_ARGS=max_pixels=1,enable_thinking=True oellm-eval schedule",
+            ),
+            (
+                {
+                    "suite": "lmms_eval:qwen3_vl",
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "load_in_4bit=True",
+                },
+                "LMMS_MODEL_ARGS=load_in_4bit=True oellm-eval schedule",
             ),
         ],
-        ids=["thinking", "4bit", "sampling", "lmms-eval-thinking"],
+        ids=["thinking", "4bit", "sampling", "lmms-eval-thinking", "lmms-eval-4bit"],
     )
     def test_a_failed_run_is_reported_with_its_settings(
         self, tmp_path, caplog, monkeypatch, settings, command
@@ -1184,17 +1196,46 @@ class TestCheckTellsSettingsApart:
         assert "1 job(s): oellm-eval schedule\n" in caplog.text
         assert "1 job(s): oellm-eval schedule --chat-template-args" in caplog.text
 
-    def test_lmms_settings_dont_count_without_lmms_eval_tasks(
-        self, tmp_path, caplog, monkeypatch
+    @pytest.mark.parametrize("suites", [["lm_eval"], ["lm_eval", "lmms_eval:llava"]])
+    def test_lmms_settings_dont_count_for_the_tasks_of_other_engines(
+        self, tmp_path, caplog, monkeypatch, suites
     ):
         exported = {
-            "eval_suites": ["lm_eval"],
+            "eval_suites": suites,
             "lmms_model_args": "enable_thinking=True",
         }
         self._run(tmp_path / "runs", "failed", done=False, **exported)
         self._run(tmp_path / "runs", "repeated", done=True)
 
         assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    @pytest.mark.parametrize(
+        "failed, repeated",
+        [
+            (
+                {"gen_kwargs": "temperature=0.6,top_p=0.9"},
+                {"gen_kwargs": "top_p=0.9,temperature=0.6"},
+            ),
+            (
+                {"suite": "lighteval", "quantization": "4bit", **THINKING},
+                {"suite": "lighteval"},
+            ),
+        ],
+        ids=["order", "lighteval-gets-none"],
+    )
+    def test_settings_that_make_no_difference(
+        self, tmp_path, caplog, monkeypatch, failed, repeated
+    ):
+        self._run(tmp_path / "runs", "failed", done=False, **failed)
+        self._run(tmp_path / "runs", "repeated", done=True, **repeated)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    def test_a_test_run_is_repeated_as_a_test_run(self, tmp_path, caplog, monkeypatch):
+        self._run(tmp_path / "runs", "smoke", done=False, limit=4)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+        assert "oellm-eval schedule --limit 4 --eval-csv-path" in caplog.text
 
     def test_a_run_without_provenance_adds_no_job(self, tmp_path, caplog, monkeypatch):
         _make_run(tmp_path / "runs", "old", None, jobs=True, provenance=False)
@@ -1243,12 +1284,16 @@ class TestNotANumber:
     def test_the_other_metrics_are_still_listed(self, tmp_path):
         result = _lm_eval_result("copa", float("nan"))
         result["results"]["copa"]["f1,none"] = 0.4
-        write_result(tmp_path, result)
+        run = _make_run(tmp_path / "runs", "r", None, [result], jobs=True)
         collect_results(
-            str(tmp_path), output_csv=str(tmp_path / "out.csv"), fetch_all_metrics=True
+            str(run),
+            output_csv=str(tmp_path / "out.csv"),
+            check=True,
+            fetch_all_metrics=True,
         )
         rows = _envelope(tmp_path)["results"]
         assert [(r["metric"], r["performance"]) for r in rows] == [("f1,none", 0.4)]
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
 
 
 class TestCounters:
@@ -1279,7 +1324,13 @@ class TestJudgeArenaResults:
             },
             "results": {
                 "task": "arena-hard-v2.0",
-                "metrics": {"arena_hard_v20": {"winrate": 0.625, "num_battles": 500}},
+                "metrics": {
+                    "arena_hard_v20": {
+                        "winrate": 0.625,
+                        "num_battles": 500,
+                        "elo": float("nan"),
+                    }
+                },
             },
         }
         run = tmp_path / "run"
