@@ -280,7 +280,9 @@ def _is_nan(result_dict: dict) -> bool:
     )
 
 
-def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
+def _extract_all_metrics(
+    result_dict: dict, keep_nan: bool = False
+) -> list[tuple[str, float]]:
     """Every numeric metric as ``(engine_key, value)``; keys keep their ``,filter`` suffix."""
     pairs: list[tuple[str, float]] = []
     seen: set[str] = set()
@@ -288,7 +290,9 @@ def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
         key = raw_key.split("/", 1)[1] if "/" in raw_key else raw_key
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             continue
-        if not math.isfinite(value) or key in seen or key in _NON_METRIC_KEYS:
+        if key in seen or key in _NON_METRIC_KEYS:
+            continue
+        if not keep_nan and not math.isfinite(value):
             continue
         seen.add(key)
         pairs.append((key, float(value)))
@@ -489,30 +493,46 @@ def _lmms_model_args(run: dict, suites: list) -> str:
     return ""
 
 
-def _settings(
-    provenance: dict | None, suite: object, quantization: str | None = None
-) -> str:
+def _recorded_settings(data: dict) -> dict:
+    """The settings in a result file, for a run without provenance.json.
+
+    Such a run is older than the options for them, or its engine was called by hand.
+    """
+    config = data.get("config")
+    config = config if isinstance(config, dict) else {}
+    args, sampling = config.get("model_args"), config.get("gen_kwargs")
+    settings = {"gen_kwargs": sampling if isinstance(sampling, (dict, str)) else None}
+    if isinstance(args, str):  # lmms-eval
+        return {**settings, "lmms_model_args": args}
+    return {**settings, "chat_template_args": _chat_template_args(data)}
+
+
+def _settings(run: dict | None, suite: object, quantization: str | None = None) -> str:
     """What makes a score of *suite* a different one, "" if unknown.
 
     4-bit or 8-bit, thinking and other chat template settings, and sampling.
     *quantization* is what the engine recorded.
     """
-    if provenance is None and not quantization:
+    if run is None:
         return ""
     if str(suite).lower().startswith("light"):
         return "none"  # lighteval gets none of them
-    run = provenance or {}
+    from elliot_eval.scheduler import _parse_settings
+
     lmms_args = _lmms_model_args(run, [suite])
+    sampling = run.get("gen_kwargs")
+    try:  # JSON or key=value pairs, in any order
+        sampling = _parse_settings(sampling, "--gen-kwargs")
+    except ValueError:
+        sampling = {"": sampling}
     return json.dumps(
         [
             quantization
             or run.get("quantization")
             or _quantization({"config": {"model_args": lmms_args}}),
-            re.findall(r"\benable_thinking=[^,\s]+", lmms_args.lower()),
-            run.get("chat_template_args") or None,
-            sorted((run.get("gen_kwargs") or "").split(",")),
-        ],
-        sort_keys=True,
+            re.findall(r"\benable_thinking=(?!false)[^,\s]+", lmms_args.lower()),
+            settings_text(sampling, run.get("chat_template_args")),
+        ]
     )
 
 
@@ -809,7 +829,7 @@ def collect_results(
             logging.info(f"Merged jobs.csv: {len(jobs_df)} unique scheduled jobs")
 
     rows = []
-    # (model, task, n_shot) -> (is a full evaluation, provenance, quantization)
+    # (model, task, n_shot) -> (is a full evaluation, settings, quantization)
     completed_jobs: dict[tuple, list[tuple]] = {}
     file_ctx: dict = {}
     row_run: dict[int, Path] = {}
@@ -837,7 +857,7 @@ def collect_results(
             completed_jobs.setdefault((model, task, n_shot), []).append(
                 (
                     file_ctx["limit"] is None,
-                    file_ctx["provenance"],
+                    file_ctx["settings"],
                     file_ctx["quantization"],
                 )
             )
@@ -895,8 +915,8 @@ def collect_results(
             run_dir=run_dir,
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
-            provenance=provenance,
-            failed=set(),  # tasks whose main metric is NaN
+            settings=provenance or _recorded_settings(data),
+            failed=set(),  # tasks without a complete score, for --check
             evaluated_at=_evaluated_at(data, json_file),
             chat_template_args=_chat_template_args(data),
         )
@@ -1095,7 +1115,9 @@ def collect_results(
                     per_metric: dict[str, list[float]] = {}
                     children_present = 0
                     for subtask_name in subtasks:
-                        sub_pairs = _extract_all_metrics(results.get(subtask_name, {}))
+                        sub_pairs = _extract_all_metrics(
+                            results.get(subtask_name, {}), keep_nan=True
+                        )
                         if sub_pairs:
                             children_present += 1
                         for sub_metric, sub_val in sub_pairs:
@@ -1105,7 +1127,7 @@ def collect_results(
                     child_values: list[float] = []
                     child_metric_name: str | None = None
                     for subtask_name in subtasks:
-                        sub_val, sub_metric = _resolve_metric(
+                        sub_val, sub_metric = _find_metric(
                             task_name_clean, results.get(subtask_name, {}), task_metrics
                         )
                         if sub_val is not None:
@@ -1121,11 +1143,14 @@ def collect_results(
                 if not pairs:
                     continue
                 if children_present < len(subtasks):
+                    file_ctx["failed"].add(task_name_clean)
                     logging.warning(
                         f"Aggregate '{task_name_clean}' in {json_file.name}: only "
                         f"{children_present}/{len(subtasks)} subtasks present — "
                         f"missing children are excluded from the mean"
                     )
+                # A failed subtask (NaN) makes the mean NaN: no score for the group.
+                pairs = _metric_pairs(task_name_clean, dict(pairs))
             else:
                 pairs = _metric_pairs(task_name_clean, task_results)
                 generation = _task_generation(data, task_name)
@@ -1262,7 +1287,7 @@ def collect_results(
             wanted, suite = job["_settings"], job.get("eval_suite")
             return any(
                 (full or not job["_needs_full"])
-                and (not wanted or _settings(run, suite, bits) in ("", wanted))
+                and (not wanted or _settings(run, suite, bits) == wanted)
                 for full, run, bits in found
             )
 
