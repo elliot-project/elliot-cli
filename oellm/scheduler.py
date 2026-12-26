@@ -231,6 +231,22 @@ _MAX_TOKEN_KEYS = (
 )
 
 
+def _new_run_dir(path: Path) -> Path:
+    """Create *path*, or *path*-2, -3, ... when another submission already has it.
+
+    The name ends in the second of the submission, and creating a folder either
+    works or fails as a whole, so two submissions never end up in the same one.
+    """
+    run_dir, number = path, 1
+    while True:
+        try:
+            run_dir.mkdir(parents=True)
+            return run_dir
+        except FileExistsError:
+            number += 1
+            run_dir = path.with_name(f"{path.name}-{number}")
+
+
 def _parse_settings(value: str | dict | None, option: str) -> dict | None:
     """Settings given as a JSON object or key=value pairs; None when empty.
 
@@ -697,6 +713,7 @@ def schedule_evals(
             {job.eval_suite for job in expanded_eval_jobs},
             venv_path=venv_path,
             group_names=group_names,
+            jobs={(str(job.task_path), job.n_shot) for job in expanded_eval_jobs},
         )
 
         hub_models: set[str | Path] = {
@@ -871,8 +888,7 @@ def schedule_evals(
     model_names = "+".join(m.split("/")[-1].lower() for m in (models or []))
     group_label = "+".join(g.lower() for g in (group_names or []))
     parts = [p for p in [model_names, group_label, timestamp] if p]
-    evals_dir = Path(os.environ["EVAL_OUTPUT_DIR"]) / "_".join(parts)
-    evals_dir.mkdir(parents=True, exist_ok=True)
+    evals_dir = _new_run_dir(Path(os.environ["EVAL_OUTPUT_DIR"]) / "_".join(parts))
 
     slurm_logs_dir = evals_dir / "slurm_logs"
     slurm_logs_dir.mkdir(parents=True, exist_ok=True)

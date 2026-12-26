@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import shlex
 import subprocess
@@ -199,8 +200,20 @@ def _normalize_to_100(
 def _resolve_metric(
     task_name: str, result_dict: dict, task_metrics: dict
 ) -> tuple[float | None, str | None]:
-    """Return (value, metric_name) for task_name from result_dict."""
+    """Return (value, metric_name) for task_name from result_dict.
 
+    (None, None) when the metric is NaN or infinite: that is a failed evaluation,
+    and taking another metric instead would compare different things.
+    """
+    value, name = _find_metric(task_name, result_dict, task_metrics)
+    if value is None or not math.isfinite(value):
+        return None, None
+    return value, name
+
+
+def _find_metric(
+    task_name: str, result_dict: dict, task_metrics: dict
+) -> tuple[float | None, str | None]:
     # Normalise lmms-eval task-scoped metric keys so lm-eval and lmms-eval
     # output is handled identically.  lmms-eval writes keys like
     # "vqav2/vqa_score,none"; strip the "task_name/" prefix so the lookup
@@ -259,7 +272,17 @@ def _resolve_metric(
     return None, None
 
 
-def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
+def _is_nan(result_dict: dict) -> bool:
+    """Whether a score in *result_dict* is NaN or infinite."""
+    return any(
+        isinstance(value, float) and not math.isfinite(value) and "stderr" not in key
+        for key, value in result_dict.items()
+    )
+
+
+def _extract_all_metrics(
+    result_dict: dict, keep_nan: bool = False
+) -> list[tuple[str, float]]:
     """Every numeric metric as ``(engine_key, value)``; keys keep their ``,filter`` suffix."""
     pairs: list[tuple[str, float]] = []
     seen: set[str] = set()
@@ -268,6 +291,8 @@ def _extract_all_metrics(result_dict: dict) -> list[tuple[str, float]]:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             continue
         if key in seen or key in _NON_METRIC_KEYS:
+            continue
+        if not keep_nan and not math.isfinite(value):
             continue
         seen.add(key)
         pairs.append((key, float(value)))
@@ -279,7 +304,7 @@ def _flatten_numeric_metrics(value: object, prefix: str = "") -> list[tuple[str,
     if isinstance(value, bool):
         return []
     if isinstance(value, (int, float)):
-        return [(prefix, float(value))] if prefix else []
+        return [(prefix, float(value))] if prefix and math.isfinite(value) else []
     if not isinstance(value, dict):
         return []
     metrics: list[tuple[str, float]] = []
@@ -454,11 +479,79 @@ def _quantization(data: dict) -> str | None:
     """Quantization the engine used; lighteval and contrib suites ignore the flag."""
     config = data.get("config")
     args = config.get("model_args") if isinstance(config, dict) else None
-    text = json.dumps(args) if isinstance(args, dict) else str(args or "")
+    text = (json.dumps(args) if isinstance(args, dict) else str(args or "")).lower()
     for bits in ("4bit", "8bit"):
-        if f"load_in_{bits}=True" in text or f'"load_in_{bits}": true' in text:
+        if f"load_in_{bits}=true" in text or f'"load_in_{bits}": true' in text:
             return bits
     return None
+
+
+def _lmms_model_args(run: dict, suites: list) -> str:
+    """LMMS_MODEL_ARGS of a run. Only lmms-eval reads it; any shell may have it set."""
+    if any(str(suite).lower().startswith("lmms") for suite in suites):
+        return str(run.get("lmms_model_args") or "")
+    return ""
+
+
+def _recorded_settings(data: dict) -> dict:
+    """The settings in a result file, for a run without provenance.json.
+
+    Such a run is older than the options for them, or its engine was called by hand.
+    """
+    config = data.get("config")
+    config = config if isinstance(config, dict) else {}
+    args, sampling = config.get("model_args"), config.get("gen_kwargs")
+    settings = {"gen_kwargs": sampling if isinstance(sampling, (dict, str)) else None}
+    if isinstance(args, str):  # lmms-eval
+        return {**settings, "lmms_model_args": args}
+    return {**settings, "chat_template_args": _chat_template_args(data)}
+
+
+def _settings(run: dict | None, suite: object, quantization: str | None = None) -> str:
+    """What makes a score of *suite* a different one, "" if unknown.
+
+    4-bit or 8-bit, thinking and other chat template settings, and sampling.
+    *quantization* is what the engine recorded.
+    """
+    if run is None:
+        return ""
+    if str(suite).lower().startswith("light"):
+        return "none"  # lighteval gets none of them
+    from oellm.scheduler import _parse_settings
+
+    lmms_args = _lmms_model_args(run, [suite])
+    sampling = run.get("gen_kwargs")
+    try:  # JSON or key=value pairs, in any order
+        sampling = _parse_settings(sampling, "--gen-kwargs")
+    except ValueError:
+        sampling = {"": sampling}
+    return json.dumps(
+        [
+            quantization
+            or run.get("quantization")
+            or _quantization({"config": {"model_args": lmms_args}}),
+            re.findall(r"\benable_thinking=(?!false)[^,\s]+", lmms_args.lower()),
+            settings_text(sampling, run.get("chat_template_args")),
+        ]
+    )
+
+
+def _schedule_command(provenance: dict | None) -> str:
+    """The `schedule` call for more jobs with the settings of a run."""
+    run = provenance or {}
+    command = ["oellm-eval", "schedule"]
+    if run.get("quantization"):
+        command.append(f"--load-in-{run['quantization']}")
+    if run.get("chat_template_args"):
+        settings = json.dumps(run["chat_template_args"], sort_keys=True)
+        command += ["--chat-template-args", settings]
+    if run.get("gen_kwargs"):
+        command += ["--gen-kwargs", run["gen_kwargs"]]
+    if run.get("limit"):
+        command += ["--limit", str(run["limit"])]
+    lmms_args = _lmms_model_args(run, run.get("eval_suites") or [])
+    variable = f"LMMS_MODEL_ARGS={shlex.quote(lmms_args)} " if lmms_args else ""
+    return variable + shlex.join(command)
 
 
 # Stop sequences belong to the task's prompt format, not to the sampling settings.
@@ -681,10 +774,16 @@ def collect_results(
     provenance_cache: dict[Path, dict | None] = {}
     run_root = results_path.resolve().parent
 
-    def _needs_full(jobs_csv: Path) -> bool:
-        """Scheduled without --limit according to its provenance.json."""
+    def _read_jobs(jobs_csv: Path) -> pd.DataFrame:
+        """The jobs of a run, with whether it had a --limit and its settings."""
+        jobs = pd.read_csv(jobs_csv)
         provenance = _run_of(jobs_csv, provenance_cache, run_root)[1]
-        return provenance is not None and _sample_limit({}, provenance) is None
+        suites = jobs["eval_suite"] if "eval_suite" in jobs else [None] * len(jobs)
+        return jobs.assign(
+            _needs_full=provenance is not None and _sample_limit({}, provenance) is None,
+            _settings=[_settings(provenance, suite) for suite in suites],
+            _command=_schedule_command(provenance),
+        )
 
     if not json_files:
         logging.warning(f"No JSON files found in {results_dir}")
@@ -711,30 +810,36 @@ def collect_results(
                 f"{[str(p) for p in jobs_csv_paths]}"
             )
             jobs_df = pd.concat(
-                [
-                    pd.read_csv(p).assign(_needs_full=_needs_full(p))
-                    for p in jobs_csv_paths
-                ],
-                ignore_index=True,
+                [_read_jobs(p) for p in jobs_csv_paths], ignore_index=True
             )
             dup_cols = [
                 c for c in ("model_path", "task_path", "n_shot") if c in jobs_df.columns
             ]
             if dup_cols:
-                # A job scheduled with and without --limit counts as full.
+                # The same job with other settings is another job. One scheduled with
+                # and without --limit counts as full. A run without provenance.json
+                # adds nothing to the same job of a run whose settings are known.
                 jobs_df = jobs_df.sort_values(
                     "_needs_full", kind="stable"
-                ).drop_duplicates(subset=dup_cols, keep="last")
+                ).drop_duplicates(subset=[*dup_cols, "_settings"], keep="last")
+                jobs_df = jobs_df[
+                    jobs_df["_settings"].ne("")
+                    | ~jobs_df.duplicated(subset=dup_cols, keep=False)
+                ]
             logging.info(f"Merged jobs.csv: {len(jobs_df)} unique scheduled jobs")
 
     rows = []
-    # (model, task, n_shot) -> a full result exists
-    completed_jobs: dict[tuple, bool] = {}
+    # (model, task, n_shot) -> (is a full evaluation, settings, quantization)
+    completed_jobs: dict[tuple, list[tuple]] = {}
     file_ctx: dict = {}
     row_run: dict[int, Path] = {}
 
     def _metric_pairs(task_name: str, result_dict: dict) -> list[tuple[str, float]]:
         if fetch_all_metrics:
+            value, name = _find_metric(task_name, result_dict, task_metrics)
+            if value is not None and not math.isfinite(value):
+                logging.warning(f"'{name}' of '{task_name}' is NaN")
+                file_ctx["failed"].add(task_name)
             return _extract_all_metrics(result_dict)
         performance, metric_name = _resolve_metric(task_name, result_dict, task_metrics)
         if performance is None:
@@ -748,10 +853,13 @@ def collect_results(
         pairs: list[tuple[str, float]],
         generation: dict | None = None,
     ) -> None:
-        if check and pairs:
-            key = (model, task, n_shot)
-            completed_jobs[key] = completed_jobs.get(key, False) or (
-                file_ctx["limit"] is None
+        if check and pairs and task not in file_ctx["failed"]:
+            completed_jobs.setdefault((model, task, n_shot), []).append(
+                (
+                    file_ctx["limit"] is None,
+                    file_ctx["settings"],
+                    file_ctx["quantization"],
+                )
             )
         for metric_name, performance in pairs:
             row = {
@@ -777,6 +885,9 @@ def collect_results(
     for json_file in json_files:
         # Provenance sidecars are consumed separately above, not result files.
         if json_file.name == "provenance.json":
+            continue
+        # A stopped lighteval job leaves its links to the checkpoint's files.
+        if json_file.is_symlink() and "/lighteval_cache_" in json_file.as_posix():
             continue
         # A truncated file (OOM-killed / timed-out SLURM task) must not abort
         # the whole collection; skip it and let --check report the job missing.
@@ -804,6 +915,8 @@ def collect_results(
             run_dir=run_dir,
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
+            settings=provenance or _recorded_settings(data),
+            failed=set(),  # tasks without a complete score, for --check
             evaluated_at=_evaluated_at(data, json_file),
             chat_template_args=_chat_template_args(data),
         )
@@ -832,7 +945,8 @@ def collect_results(
             else:
                 logging.warning(
                     f"No numeric metric for contrib-parsed '{_c_task}' in "
-                    f"{json_file.name} — check the suite's task_metrics entry"
+                    f"{json_file.name} — value is null or NaN, or the suite's "
+                    f"task_metrics entry names another key"
                 )
             continue
 
@@ -884,7 +998,10 @@ def collect_results(
         # its child groups so the file still contributes rows.
         groups_map = data.get("groups", {})
         group_subtasks_map = data.get("group_subtasks", {})
-        group_aggregate_names = set(groups_map.keys()) | set(group_subtasks_map.keys())
+        # Older lm-eval versions list single tasks there too, with no subtasks.
+        group_aggregate_names = set(groups_map) | {
+            name for name, subtasks in group_subtasks_map.items() if subtasks
+        }
         group_subtask_names: set[str] = set()
         for _agg, _subs in group_subtasks_map.items():
             for _s in _subs:
@@ -926,6 +1043,11 @@ def collect_results(
                         _g_pairs,
                         _subtasks_generation(data, orig_group_name, group_subtasks_map),
                     )
+                elif _is_nan(group_results):
+                    logging.warning(
+                        f"No numeric metric for '{group_name}' in {json_file.name} "
+                        f"— value is NaN"
+                    )
                 else:
                     # Metric-less aggregate: descend into child groups so
                     # aggregating children are still collected.
@@ -944,13 +1066,14 @@ def collect_results(
             if task_name in group_subtask_names:
                 continue
 
-            # Skip MMLU subtasks — but only when this file actually contains
-            # the MMLU aggregate. A lone `mmlu_pro`-style task (a different
-            # benchmark that merely shares the prefix) must NOT be dropped.
+            # Skip MMLU subtasks in files that have the aggregate but don't list
+            # its subtasks. Where they are listed, they are skipped above, and
+            # what is left are other benchmarks with the same prefix, such as
+            # `mmlu_pro` or a single `mmlu_prox_fr_math`: those must be kept.
             if (
                 task_name.startswith("mmlu_")
-                and task_name != "mmlu"
                 and ("mmlu" in results or "mmlu" in groups_map)
+                and not group_subtasks_map.get("mmlu")
             ):
                 continue
 
@@ -992,7 +1115,9 @@ def collect_results(
                     per_metric: dict[str, list[float]] = {}
                     children_present = 0
                     for subtask_name in subtasks:
-                        sub_pairs = _extract_all_metrics(results.get(subtask_name, {}))
+                        sub_pairs = _extract_all_metrics(
+                            results.get(subtask_name, {}), keep_nan=True
+                        )
                         if sub_pairs:
                             children_present += 1
                         for sub_metric, sub_val in sub_pairs:
@@ -1002,7 +1127,7 @@ def collect_results(
                     child_values: list[float] = []
                     child_metric_name: str | None = None
                     for subtask_name in subtasks:
-                        sub_val, sub_metric = _resolve_metric(
+                        sub_val, sub_metric = _find_metric(
                             task_name_clean, results.get(subtask_name, {}), task_metrics
                         )
                         if sub_val is not None:
@@ -1018,11 +1143,14 @@ def collect_results(
                 if not pairs:
                     continue
                 if children_present < len(subtasks):
+                    file_ctx["failed"].add(task_name_clean)
                     logging.warning(
                         f"Aggregate '{task_name_clean}' in {json_file.name}: only "
                         f"{children_present}/{len(subtasks)} subtasks present — "
                         f"missing children are excluded from the mean"
                     )
+                # A failed subtask (NaN) makes the mean NaN: no score for the group.
+                pairs = _metric_pairs(task_name_clean, dict(pairs))
             else:
                 pairs = _metric_pairs(task_name_clean, task_results)
                 generation = _task_generation(data, task_name)
@@ -1036,8 +1164,8 @@ def collect_results(
                 # did not write
                 logging.warning(
                     f"No numeric metric for '{task_name}' in {json_file.name} "
-                    f"— value may be null (LLM judge not configured?) or the declared "
-                    f"metric is absent from the result"
+                    f"— value may be null (LLM judge not configured?) or NaN, or the "
+                    f"declared metric is absent from the result"
                 )
 
         if len(rows) == rows_before_file:
@@ -1052,10 +1180,11 @@ def collect_results(
         return
 
     if rows:
-        # One row per (model, task, n_shot, metric, sampling settings): a full
-        # evaluation beats a --limit run, then the newest wins. Runs with
-        # different sampling settings are kept apart. Dedup the list, not a
-        # DataFrame, so None in performance_normalized doesn't become NaN.
+        # One row per (model, task, n_shot, metric, sampling settings,
+        # quantization): a full evaluation beats a --limit run, then the newest
+        # wins. Runs with different sampling settings or quantization are kept
+        # apart. Dedup the list, not a DataFrame, so None in
+        # performance_normalized doesn't become NaN.
         _deduped: dict[tuple, tuple[tuple, dict]] = {}
         for _i, _row in enumerate(rows):
             _key = (
@@ -1065,6 +1194,7 @@ def collect_results(
                 _row.get("metric_name"),
                 json.dumps(_row.get("generation"), sort_keys=True),
                 json.dumps(_row.get("chat_template_args"), sort_keys=True),
+                _row.get("quantization"),
             )
             _rank = (_row.get("limit") is None, _row.get("evaluated_at") or "", _i)
             if _key not in _deduped:
@@ -1148,24 +1278,34 @@ def collect_results(
 
         missing_jobs = []
 
+        def _covers(found: list[tuple], job: pd.Series) -> bool:
+            """Whether one of the results found for *job* is the one it asked for.
+
+            A --limit result doesn't stand in for a full one, and neither does one
+            with other settings: without thinking for with thinking, for example.
+            """
+            wanted, suite = job["_settings"], job.get("eval_suite")
+            return any(
+                (full or not job["_needs_full"])
+                and (not wanted or _settings(run, suite, bits) == wanted)
+                for full, run, bits in found
+            )
+
         for _, job in jobs_df.iterrows():
             job_tuple = (job["model_path"], job["task_path"], job["n_shot"])
-            needs_full = bool(job.get("_needs_full"))
 
             is_completed = False
 
-            if job_tuple in completed_jobs and (
-                completed_jobs[job_tuple] or not needs_full
-            ):
+            if _covers(completed_jobs.get(job_tuple, []), job):
                 is_completed = True
             else:
-                for completed_job, has_full in completed_jobs.items():
+                for completed_job, found in completed_jobs.items():
                     completed_model, completed_task, completed_n_shot = completed_job
 
                     if (
                         job["n_shot"] == completed_n_shot
                         and job["task_path"] == completed_task
-                        and (has_full or not needs_full)
+                        and _covers(found, job)
                         and _model_paths_match(
                             str(job["model_path"]), str(completed_model)
                         )
@@ -1182,27 +1322,43 @@ def collect_results(
         logging.info(f"Completed jobs: {completed_count}")
         logging.info(f"Missing jobs: {len(missing_jobs)}")
 
+        _out = Path(output_csv)
+        missing_csv = _out.with_name(f"{_out.stem}_missing{_out.suffix or '.csv'}")
+        if not missing_jobs and missing_csv.exists():
+            missing_csv.unlink()
+            logging.info(f"Removed {missing_csv} of an earlier check")
+
         if len(missing_jobs) > 0:
-            missing_df = pd.DataFrame(missing_jobs).drop(columns=["_needs_full"])
-            _out = Path(output_csv)
-            missing_csv = str(
-                _out.with_name(f"{_out.stem}_missing{_out.suffix or '.csv'}")
+            missing_df = (
+                pd.DataFrame(missing_jobs)
+                .drop(columns=["_needs_full", "_settings", "_command"])
+                .drop_duplicates()
             )
             missing_df.to_csv(missing_csv, index=False)
             logging.info(f"Missing jobs saved to: {missing_csv}")
-            logging.info(
-                "You can run these with: oellm-eval schedule --eval-csv-path "
-                + shlex.quote(missing_csv)
-            )
+            commands = Counter(job["_command"] for job in missing_jobs)
+            if len(commands) == 1:
+                logging.info(
+                    f"You can run these with: {next(iter(commands))} --eval-csv-path "
+                    + shlex.quote(str(missing_csv))
+                )
+            else:
+                logging.info(
+                    "These jobs had different settings, which one call can't mix. Run "
+                    "`collect --check` on each run folder and schedule its missing "
+                    "jobs with the settings of that run:"
+                )
+                for command, count in commands.items():
+                    logging.info(f"  {count} job(s): {command}")
 
-            if verbose and len(missing_jobs) > 0:
+            if verbose:
                 logging.info("Example missing jobs:")
                 for _i, (_, job) in enumerate(missing_df.head(5).iterrows()):
                     logging.info(
                         f"  - {job['model_path']} | {job['task_path']} | n_shot={job['n_shot']}"
                     )
-                if len(missing_jobs) > 5:
-                    logging.info(f"  ... and {len(missing_jobs) - 5} more")
+                if len(missing_df) > 5:
+                    logging.info(f"  ... and {len(missing_df) - 5} more")
 
 
 # ---------------------------------------------------------------------------
@@ -1298,7 +1454,13 @@ def write_results_markdown(
 
     # Rows that differ only in their settings get a column that tells them apart.
     keys = Counter(
-        (r.get("model_name"), r.get("task"), r.get("n_shot"), r.get("metric_name"))
+        (
+            r.get("model_name"),
+            r.get("task"),
+            r.get("n_shot"),
+            r.get("metric_name"),
+            r.get("quantization"),
+        )
         for r in rows
     )
     show_settings = any(n > 1 for n in keys.values())
@@ -1313,6 +1475,7 @@ def write_results_markdown(
     has_bits_per_byte = False
     has_mean_harm = False
     has_limited = False
+    has_quantized = False
     for row in rows:
         model = row.get("model_name", "")
         task = row.get("task", "")
@@ -1328,6 +1491,9 @@ def write_results_markdown(
         if row.get("limit") is not None:
             perf_cell += f" † (limit {row['limit']})"
             has_limited = True
+        if row.get("quantization") is not None:
+            perf_cell += f" ‡ ({row['quantization']})"
+            has_quantized = True
         # whole name parts only: "disclaimer_rate" contains "mer" but is no MER
         if {"wer", "mer", "cer"} & set(re.split(r"[^a-z0-9]+", metric.lower())):
             has_lower_is_better = True
@@ -1347,6 +1513,8 @@ def write_results_markdown(
         footnotes.append("> `*` = raw value (metric scale not in `METRIC_NATIVE_SCALE`).")
     if has_limited:
         footnotes.append("> `†` = test run with --limit, not a full evaluation.")
+    if has_quantized:
+        footnotes.append("> `‡` = model loaded in 4-bit or 8-bit, not full precision.")
     if has_lower_is_better:
         footnotes.append("> WER/MER/CER are lower-is-better.")
     if has_bits_per_byte:

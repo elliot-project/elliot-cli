@@ -186,6 +186,26 @@ class TestGroupCollection:
         )
         assert [r["task"] for r in rows] == ["mmlu"]
 
+    @pytest.mark.parametrize("single_tasks_listed", [False, True])
+    def test_single_tasks_next_to_mmlu_are_kept(self, tmp_path, single_tasks_listed):
+        """lm-eval 0.4.11 and older list them too, as groups without subtasks."""
+        single = ["copa", "mmlu_prox_fr_math", "mmlu_pro_law"]
+        acc = {"acc,none": 0.5}
+        rows = self._collect(
+            tmp_path,
+            {
+                **M,
+                "results": dict.fromkeys(["mmlu", "mmlu_anatomy", *single], acc),
+                "groups": {"mmlu": acc},
+                "group_subtasks": {
+                    "mmlu": ["mmlu_anatomy"],
+                    **({task: [] for task in single} if single_tasks_listed else {}),
+                },
+                "n-shot": dict.fromkeys(["mmlu_anatomy", *single], 5),
+            },
+        )
+        assert {r["task"] for r in rows} == {"mmlu", *single}
+
     def test_global_mmlu_underscore_language_aggregate_kept(self, tmp_path):
         rows = self._collect(
             tmp_path,

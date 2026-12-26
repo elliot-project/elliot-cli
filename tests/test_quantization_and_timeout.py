@@ -197,7 +197,7 @@ class TestAdapterRenderedModelArgs:
         )
         assert 'pretrained="$model_path",trust_remote_code=True' in sbatch
         assert "trust_remote_code=True,pretrained=$model_path" in sbatch
-        assert "model_name=$model_path,trust_remote_code=True," in sbatch
+        assert "model_name=$LIGHT_MODEL,trust_remote_code=True," in sbatch
         assert 'LM_EVAL_TRC="1"' in sbatch
         assert prov["trust_remote_code"] is True
         assert "lm_eval" in prov["engine_model_args"]
@@ -214,7 +214,5 @@ class TestAdapterRenderedModelArgs:
         assert "trust_remote_code=True" not in sbatch
         assert 'pretrained="$model_path",trust_remote_code=False' in sbatch
         assert 'LM_EVAL_TRC=""' in sbatch
-        assert (
-            "model_name=$model_path,cache_dir=$LIGHTEVAL_CACHE_DIR,batch_size" in sbatch
-        )
+        assert "model_name=$LIGHT_MODEL,cache_dir=$LIGHT_CACHE,batch_size" in sbatch
         assert prov["trust_remote_code"] is False

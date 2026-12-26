@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -43,11 +44,11 @@ GROUP_VERSION_PINS: dict[str, tuple[tuple[str, str], ...]] = {
     "dclm-core-22": (("lm_eval", "0.4.9.2"),),
 }
 
-# Packages a task group needs besides its engine: (module, package on PyPI, what
-# happens without it). Only for those whose absence changes the scores instead of
-# stopping the job.
-GROUP_PACKAGES: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "image-ocrbench-v2": (
+# Packages a task needs besides its engine: (module, package on PyPI, what happens
+# without it). Only for those whose absence changes the scores instead of stopping
+# the job. By task and not by group, so --tasks and a CSV are checked as well.
+TASK_PACKAGES: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "ocrbench_v2": (
         ("Polygon", "Polygon3", "its text-spotting questions would all score 0"),
     ),
 }
@@ -58,6 +59,44 @@ GROUP_PACKAGES: dict[str, tuple[tuple[str, str, str], ...]] = {
 LMMS_EVAL_VERSION = "0.7.4"
 
 _PROBE_TIMEOUT_S = 120
+
+
+def _pinned_groups(group_names: list[str]) -> list[str]:
+    """Version-pinned task groups among *group_names*, also inside super groups."""
+    from oellm.task_groups import _parse_task_groups, _resolve_group_specs
+
+    specs = _resolve_group_specs(group_names)
+    found = {name for name, _ in specs if name in GROUP_VERSION_PINS}
+    parsed = _parse_task_groups([name for name, _ in specs])
+    for name, languages in specs:
+        for member in getattr(parsed.get(name), "task_groups", []):
+            # all[deu_Latn] runs only the German tasks of its groups
+            if member.name in GROUP_VERSION_PINS and (
+                languages is None
+                or any(set(t.languages) & set(languages) for t in member.tasks)
+            ):
+                found.add(member.name)
+    return sorted(found)
+
+
+def _pinned_tasks(jobs: set[tuple[str, int]]) -> dict[str, list[str]]:
+    """Tasks among the (task, n_shot) *jobs* that only a version-pinned group runs."""
+    from oellm.task_groups import _parse_task_groups, get_all_task_group_names
+
+    groups = _parse_task_groups(get_all_task_group_names())
+    shared = {
+        t.name
+        for g in groups.values()
+        if g.name not in GROUP_VERSION_PINS
+        for t in g.tasks
+    }
+    found: dict[str, list[str]] = {}
+    for name in sorted(GROUP_VERSION_PINS.keys() & groups.keys()):
+        own = {(t.name, s) for t in groups[name].tasks for s in t.n_shots or []}
+        tasks = sorted({task for task, _ in own & jobs if task not in shared})
+        if tasks:
+            found[name] = tasks
+    return found
 
 
 @dataclass(frozen=True)
@@ -245,6 +284,7 @@ def collect_problems(
     *,
     venv_path: str | None,
     group_names: list[str] | None = None,
+    jobs: set[tuple[str, int]] | None = None,
     env: dict | None = None,
 ) -> list[str]:
     """Return a human-readable problem list for the scheduled suite set.
@@ -337,8 +377,8 @@ def collect_problems(
                     f"lmms-eval that provides it."
                 )
 
-    for group in group_names or []:
-        for module, required_version in GROUP_VERSION_PINS.get(group, ()):
+    for group in _pinned_groups(group_names or []):
+        for module, required_version in GROUP_VERSION_PINS[group]:
             if venv_path is None:
                 problems.append(
                     f"task group '{group}': requires {module}=={required_version}, "
@@ -355,14 +395,15 @@ def collect_problems(
                     f"would be silently wrong. Use the dedicated venv "
                     f"(docs/VENV.md)."
                 )
-        for module, package, effect in GROUP_PACKAGES.get(group, ()):
+
+    for task in sorted({task for task, _ in jobs or ()} & TASK_PACKAGES.keys()):
+        for module, package, effect in TASK_PACKAGES[task]:
             # Without a venv, the suite itself is already reported above.
             if venv_path is None or probe_import(venv_python, module)[0]:
                 continue
             problems.append(
-                f"task group '{group}': venv {venv_path} has no {package}, and "
-                f"{effect}. Install it: uv pip install --python "
-                f"{venv_path}/bin/python {package}"
+                f"task '{task}': venv {venv_path} has no {package}, and {effect}. "
+                f"Install it: uv pip install --python {venv_path}/bin/python {package}"
             )
 
     return problems
@@ -373,11 +414,17 @@ def check_scheduled_environment(
     *,
     venv_path: str | None,
     group_names: list[str] | None = None,
+    jobs: set[tuple[str, int]] | None = None,
     env: dict | None = None,
 ) -> None:
-    """Raise ``SystemExit`` if the runtime cannot execute the scheduled suites."""
+    """Raise ``SystemExit`` if the runtime cannot execute the scheduled suites.
+
+    *jobs* are the scheduled (task, n_shot) pairs. Tasks of a version-pinned
+    group that were scheduled on their own (``--tasks``, a CSV) only get a
+    warning on another engine version, since they are also run for their own sake.
+    """
     problems = collect_problems(
-        suites, venv_path=venv_path, group_names=group_names, env=env
+        suites, venv_path=venv_path, group_names=group_names, jobs=jobs, env=env
     )
     if problems:
         bullet_list = "\n".join(f"  - {p}" for p in problems)
@@ -387,6 +434,22 @@ def check_scheduled_environment(
             f"Fix the environment (docs/VENV.md), run `oellm-eval doctor` for "
             f"a full report, or bypass with --skip-checks if you know better."
         )
+
+    for group, tasks in _pinned_tasks(jobs or set()).items():
+        for module, required_version in GROUP_VERSION_PINS[group]:
+            has = "the container image has its own version"
+            if venv_path is not None:
+                python_bin = Path(venv_path).expanduser() / "bin" / "python"
+                version = probe_import(python_bin, module)[1]
+                if version == required_version:
+                    continue
+                has = f"venv {venv_path} has {version}"
+            logging.warning(
+                f"{', '.join(tasks)}: part of {group}, which needs "
+                f"{module}=={required_version}, but {has}. These tasks can fail or "
+                f"score differently there; for {group} results use its own venv "
+                f"(docs/VENV.md)."
+            )
 
 
 # ---------------------------------------------------------------------------

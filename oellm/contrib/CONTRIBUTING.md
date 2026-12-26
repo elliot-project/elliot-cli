@@ -10,13 +10,11 @@ of effort. Pick the first one that fits.
 Add a task group entry to `oellm/resources/task-groups.yaml`.
 
 ```yaml
-task_metrics:
-  my_task_name: acc
-
 task_groups:
   my-benchmark:
     description: "My benchmark via lmms-eval"
     suite: lmms_eval         # or lm-eval-harness / lighteval
+    metric: acc              # the metric `collect` reports; a task can set its own
     n_shots: [0]
     tasks:
       - task: my_task_name
@@ -55,10 +53,9 @@ the platform's existing lm-eval machinery. No core file changes.
    `--include_path` automatically; the `lm_eval_include_path` key in a run
    config (`oellm-eval eval --config …`) can point at an out-of-tree
    directory instead.
-2. Wire `oellm/resources/task-groups.yaml`: a `task_metrics:` entry naming
-   the headline metric, and a task group with `suite: lm-eval-harness`. The
-   YAML `task:` field, the group's `task:` entry, and the `task_metrics:`
-   key must all match.
+2. Wire `oellm/resources/task-groups.yaml`: a task group with
+   `suite: lm-eval-harness` and a `metric:` key naming the headline metric.
+   The `task:` field of the task YAML and the group's `task:` entry must match.
 3. Add a conformance test class in `tests/test_plugin_protocol.py`: group
    expansion, metric mapping, and prompt construction on a synthetic doc.
 
