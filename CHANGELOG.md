@@ -43,6 +43,7 @@ it before comparing runs made with different versions.
 
 ### Changed
 
+- The README now starts with a local evaluation. Find all core groups in the [benchmark catalogue](docs/BENCHMARKS.md) and advanced options in the [running](docs/RUNNING.md) and [results](docs/RESULTS.md) guides.
 - The project is now called ELLIOT Eval. The command is `elliot-eval`, the Python package `elliot_eval`, its environment variables start with `ELLIOT_`, the dashboard token belongs in `~/.config/elliot-eval/dash_token`, and `--local` runs write to `./elliot-output`. The old names still work and say what to use instead. `uv tool upgrade oellm-eval` doesn't work across the rename: run `uv tool uninstall oellm-eval` (in a venv `uv pip uninstall oellm-eval`) and install again. Let queued jobs finish first: their scripts name files of the old version.
 - lmms-eval 0.7.4 comes from PyPI, in one command with our extras; the clone is no longer needed. Existing venvs have to be updated, `schedule` refuses an older lmms-eval ([docs/VENV.md](docs/VENV.md#updating-lmms-eval)).
 - 32 image, video and audio datasets have new names on the Hub (`lmms-lab/VQAv2` is now `lmms-lab-encoder/VQAv2`), and `schedule` downloads them under the new name. [docs/VENV.md](docs/VENV.md#updating-lmms-eval) shows how to keep using the copies you have.
