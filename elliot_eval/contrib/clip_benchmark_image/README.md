@@ -23,12 +23,12 @@ Each task pre-stages only its `test/*` shards and metadata from
 uv pip install '.[clip-benchmark-image]'
 
 # Local smoke test
-oellm-eval schedule --local --venv-path /path/to/venv \
+elliot-eval schedule --local --venv-path /path/to/venv \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --tasks clip_benchmark_image_vtab_cifar10 --n-shot 0 --limit 64
 
 # Cluster run
-oellm-eval schedule --venv-path /path/to/venv \
+elliot-eval schedule --venv-path /path/to/venv \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --task-groups image-clip-benchmark-core
 ```

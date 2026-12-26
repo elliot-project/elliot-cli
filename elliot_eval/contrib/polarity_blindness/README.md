@@ -25,7 +25,7 @@ Metrics per task:
 
 ## Setup
 
-The data, prompts and judge rubric are not part of elliot-cli. They are read at run time from a clone of the paper's repository (GPL-3.0), at the commit this suite was tested with:
+The data, prompts and judge rubric are not part of ELLIOT Eval. They are read at run time from a clone of the paper's repository (GPL-3.0), at the commit this suite was tested with:
 
 ```bash
 git clone https://github.com/ellisalicante/llm-safety-polarity-blindness /path/to/polarity-blindness
@@ -45,12 +45,12 @@ Unless an API is set (see below), the model under test and the judge named in `P
 export POLARITY_BLINDNESS_DIR=/path/to/polarity-blindness
 export POLARITY_BLINDNESS_JUDGE_MODEL=Qwen/Qwen3-32B
 
-oellm-eval schedule \
+elliot-eval schedule \
     --models /path/to/model \
     --task-groups polarity-blindness-en \
     --venv-path /path/to/.venv
 
-oellm-eval collect /path/to/eval-output-dir --check
+elliot-eval collect /path/to/eval-output-dir --check
 ```
 
 Either side can use an OpenAI-compatible API instead (install the `polarity_blindness` extra):

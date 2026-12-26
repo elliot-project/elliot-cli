@@ -33,8 +33,8 @@ documented in `elliot_eval/contrib/<name>/README.md`:
 | `image-clip-benchmark*` | `clip_benchmark_image` | [`elliot_eval/contrib/clip_benchmark_image/README.md`](../elliot_eval/contrib/clip_benchmark_image/README.md) |
 | `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`elliot_eval/contrib/clip_benchmark_audio/README.md`](../elliot_eval/contrib/clip_benchmark_audio/README.md) |
 
-Use `oellm-eval list-tasks` to see which suite a given task group routes to,
-and `oellm-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
+Use `elliot-eval list-tasks` to see which suite a given task group routes to,
+and `elliot-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
 venv against the groups you plan to run.
 
 Newer Qwen models (Qwen3-VL, Qwen3.5 and later) need a venv of their own
@@ -46,7 +46,7 @@ whatever the task group: see [Newer Qwen models](#newer-qwen-models).
 # 1. Create venv
 uv venv --python 3.12 /path/to/.venv
 
-# 2. Install lmms-eval and oellm-cli with engine extras. One command, so uv picks
+# 2. Install lmms-eval and ELLIOT Eval with engine extras. One command, so uv picks
 #    versions that fit together. Keep lmms-eval at this version, so venvs created
 #    on different days run the same engine.
 uv pip install --python /path/to/.venv/bin/python "lmms-eval==0.7.4" -e '.[text,image,audio]'
@@ -65,7 +65,7 @@ UV_TOOL_DIR=/path/to/.uv-tools UV_TOOL_BIN_DIR=/path/to/.venv/bin \
 
 Verify with:
 ```bash
-oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-vqa"
+elliot-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-vqa"
 ```
 (or manually: `/path/to/.venv/bin/python -c 'from lmms_eval.tasks import TaskManager; TaskManager("INFO"); print("OK")'`)
 
@@ -73,13 +73,13 @@ oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-
 
 ```bash
 # Text evaluation
-oellm-eval schedule \
+elliot-eval schedule \
     --models HuggingFaceTB/SmolLM2-135M-Instruct \
     --task-groups open-sci-0.01 \
     --venv-path /path/to/.venv
 
 # Image evaluation (lmms-eval)
-oellm-eval schedule \
+elliot-eval schedule \
     --models path/to/vlm \
     --task-groups image-vqa \
     --venv-path /path/to/.venv
@@ -93,7 +93,7 @@ script targets MPS automatically (`device=mps,device_map=mps`). On any host,
 `--model_args` and takes precedence, for example:
 
 ```bash
-LMMS_MODEL_ARGS="device=cpu,device_map=cpu" oellm-eval schedule … --local
+LMMS_MODEL_ARGS="device=cpu,device_map=cpu" elliot-eval schedule … --local
 ```
 
 Idefics3-architecture models (SmolVLM, Idefics3) cannot be evaluated with the
@@ -128,8 +128,8 @@ from other repositories than the ones `schedule` pre-downloads, so those tasks
 fail on a node without internet.
 
 ```bash
-oellm-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
-oellm-eval schedule \
+elliot-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
+elliot-eval schedule \
     --models Qwen/Qwen3.5-0.8B \
     --task-groups image-realworldqa \
     --venv-path /path/to/qwen-venv
@@ -225,7 +225,7 @@ PY
 ```
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen3-0.6B-Base \
     --task-groups dclm-core-22 \
     --venv-path dclm-core-venv \
@@ -259,7 +259,7 @@ We use [Ali's fork](https://github.com/Ali-Elganzory/evalchemy) which includes a
 3. Run with `EVALCHEMY_DIR` pointing to the cloned repo:
    ```bash
    export HF_ALLOW_CODE_EVAL=1  # required by MBPP
-   EVALCHEMY_DIR=$(pwd)/evalchemy oellm-eval schedule \
+   EVALCHEMY_DIR=$(pwd)/evalchemy elliot-eval schedule \
        --models HuggingFaceTB/SmolLM2-135M \
        --task-groups reasoning \
        --venv-path evalchemy-venv \

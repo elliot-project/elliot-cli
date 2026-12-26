@@ -29,7 +29,7 @@ These are the numbers the reference writes to its `episode_scores.json`. A perio
 
    The suite runs the reference with `/path/to/TimeSage-EV/.venv/bin/python`. Set `TIMESAGE_EV_PYTHON` to use another interpreter that has its packages.
 
-2. To serve models on the node, install `vllm` in the elliot-cli venv and run with `--venv-path`.
+2. To serve models on the node, install `vllm` in the ELLIOT Eval venv and run with `--venv-path`.
 
 The scenario data does not go into the clone. `schedule` downloads it from Hugging Face (revision `7c5d00ffd6`) together with the models.
 
@@ -40,12 +40,12 @@ export TIMESAGE_EV_DIR=/path/to/TimeSage-EV
 export TIMESAGE_EV_JUDGE_MODEL=Qwen/Qwen3-32B
 export TIMESAGE_EV_ARGS="--config /path/to/judge.yaml"
 
-oellm-eval schedule \
+elliot-eval schedule \
     --models /path/to/model \
     --task-groups timeseries-timesage-ev \
     --venv-path /path/to/.venv
 
-oellm-eval collect /path/to/eval-output-dir --check
+elliot-eval collect /path/to/eval-output-dir --check
 ```
 
 Unless an API is set (see below), the model under test is served with vLLM on the node for the length of the run, and so is the judge named in `TIMESAGE_EV_JUDGE_MODEL`. The model gets the first half of the node's GPUs and the judge the rest; on a node with one GPU they share it. `schedule` downloads the judge beforehand like any other model. When the judge is the model under test itself, as in the reference's configuration for open models, one server answers both.

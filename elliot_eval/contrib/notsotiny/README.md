@@ -48,7 +48,7 @@ Values for `NOTSOTINY_SHUTTLES`.
 ## Run
 
 > [!IMPORTANT]
-> Supports both offline vLLM inference (`vllm.LLM`, default) and OpenAI-compatible API inference, where you can serve a model externally (e.g. `vllm serve` or a hosted API) and have `elliot-cli` query it via `OPENAI_BASE_URL` / `OPENAI_API_KEY`.
+> Supports both offline vLLM inference (`vllm.LLM`, default) and OpenAI-compatible API inference, where you can serve a model externally (e.g. `vllm serve` or a hosted API) and have ELLIOT Eval query it via `OPENAI_BASE_URL` / `OPENAI_API_KEY`.
 
 Requires `vllm` in the eval venv (for offline inference):
 
@@ -58,12 +58,12 @@ singularity pull ./eval.sif docker://ggcr0/turtle-eval:2.3.4
 export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
 export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
 
-oellm-eval schedule \
+elliot-eval schedule \
     --models /path/to/model \
     --task-groups notsotiny-26-07 \
     --venv-path /path/to/.venv
 
-oellm-eval collect /path/to/eval-output-dir
+elliot-eval collect /path/to/eval-output-dir
 ```
 
 <details>
@@ -88,12 +88,12 @@ export OPENAI_API_KEY=DUMMY                       # vLLM accepts any key; a host
 export NOTSOTINY_EVAL_SIF=./eval.sif              # image with iverilog + yosys
 export NOTSOTINY_SHUTTLES=ttsky26a                # only these shuttles, comma-separated (unset: all)
 
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen3.8-27B \
     --task-groups notsotiny-26-07 \
     --venv-path /path/to/.venv
 
-oellm-eval collect /path/to/eval-output-dir
+elliot-eval collect /path/to/eval-output-dir
 ```
 
 </details>
@@ -106,7 +106,7 @@ Optional:
 
 ## Output
 
-Scores go to the usual elliot-cli results (`oellm-eval collect`).
+Scores go to the usual ELLIOT Eval results (`elliot-eval collect`).
 
 ## Citation
 

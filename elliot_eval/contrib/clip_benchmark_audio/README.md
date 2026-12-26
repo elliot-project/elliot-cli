@@ -22,7 +22,7 @@ reads, into `$HF_HOME/hub`, plus `roberta-base` (the text model of LAION-CLAP), 
 CLIP_benchmark 1.7.1 reads the audio data from `laion/clap-benchmark` at the revision this plugin pre-downloads
 (`CLAP_BENCHMARK_REVISION` in `task.py`), so jobs run offline. Update the version and that revision together.
 
-`clip_benchmark[audio]` needs `datasets>=5` (whereas `oellm-eval` pins `<4`), so
+`clip_benchmark[audio]` needs `datasets>=5` (whereas `elliot-eval` pins `<4`), so
 install it as an isolated `uv tool` into your venv's `bin/` (same pattern as
 `lighteval` in [docs/VENV.md](../../../docs/VENV.md)):
 
@@ -55,12 +55,12 @@ export LD_LIBRARY_PATH=/path/to/ffmpeg/lib:$LD_LIBRARY_PATH
 
 ```bash
 # Local smoke test
-oellm-eval schedule --local --venv-path /path/to/.venv \
+elliot-eval schedule --local --venv-path /path/to/.venv \
   --models laion/clap2-xxs-audioxl-s1B \
   --tasks clip_benchmark_audio_maeb_beijingopera --n-shot 0
 
 # Cluster run
-oellm-eval schedule --venv-path /path/to/.venv \
+elliot-eval schedule --venv-path /path/to/.venv \
   --models laion/clap2-xxs-audioxl-s1B,laion/clap-htsat-unfused \
   --task-groups audio-clip-benchmark-maeb
 ```

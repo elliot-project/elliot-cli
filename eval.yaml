@@ -1,4 +1,4 @@
-# ELLIOT evaluation config — copy and edit this file for your run.
+# ELLIOT Eval config — copy and edit this file for your run.
 
 models:
   - "EleutherAI/pythia-70m"
@@ -18,6 +18,6 @@ slurm:
   time_limit: "12:00:00"
   max_array_len: 128
   # partition: "boost_usr_prod"
-  # account: "OELLM_prod2026"
+  # account: "your_slurm_account"
   # gpus_per_node: 4
   # nodelist: "node01"

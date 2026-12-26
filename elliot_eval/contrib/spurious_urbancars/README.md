@@ -12,7 +12,7 @@ baselines, and how worst-group accuracy is computed.
 **Pinned metric:** `worst_group_accuracy` (minimum over 8 groups)
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --task-groups spurious-urbancars \
   --venv-path ~/spurious-venv
@@ -21,7 +21,7 @@ oellm-eval schedule \
 Both suites together:
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --task-groups spurious-robustness,spurious-urbancars \
   --venv-path ~/spurious-venv

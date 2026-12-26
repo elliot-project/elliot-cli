@@ -5,8 +5,8 @@
 import logging
 from pathlib import Path
 
-# A plugin that was added to a checkout without being committed stays behind in
-# oellm/contrib, this folder's name before the rename. Find it there too.
+# This folder was called oellm/contrib. A plugin from that time is still there if it was
+# never committed or comes from an older branch, so look for plugins there too.
 _here = Path(__file__).parent
 _old = _here.parents[1] / "oellm" / "contrib"
 _left_behind = sorted(

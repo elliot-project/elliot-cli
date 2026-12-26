@@ -3,7 +3,7 @@
 AudioBench (AudioLLMs/AudioBench, [arXiv 2406.16020](https://arxiv.org/abs/2406.16020))
 is a broad audio-understanding benchmark covering ASR, speech translation,
 spoken reasoning, audio scene QA, and paralinguistics. This contrib plugin
-wraps AudioBench as a callable `audiobench` suite inside elliot-cli so WP4
+wraps AudioBench as a callable `audiobench` suite inside ELLIOT Eval so WP4
 can produce numbers directly comparable with the AudioBench paper and
 leaderboard, without the scoring-normalisation drift that would come from
 running the same datasets through lmms-eval.
@@ -116,19 +116,19 @@ nodes do not need internet access.
 
 ```bash
 # Full AudioBench suite on a Qwen2-Audio model:
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen2-Audio-7B-Instruct \
     --task-groups audio-audiobench \
     --venv-path audiobench-venv
 
 # ASR only:
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen2-Audio-7B-Instruct \
     --task-groups audio-audiobench-asr \
     --venv-path audiobench-venv
 
 # Smoke test with --limit:
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen2-Audio-7B-Instruct \
     --task-groups audio-audiobench-asr \
     --limit 100 \
@@ -141,7 +141,7 @@ unset, the full test split is evaluated.
 ### Collecting results
 
 ```bash
-oellm-eval collect /path/to/evals --output-csv audiobench_results.csv
+elliot-eval collect /path/to/evals --output-csv audiobench_results.csv
 ```
 
 The primary metric per task is what's registered in `task_metrics`

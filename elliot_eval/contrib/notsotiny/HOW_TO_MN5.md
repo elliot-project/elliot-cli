@@ -10,7 +10,7 @@ Prepare a directory `elliot-mn5/` to copy to MN5:
 
 ```
 elliot-mn5/
-├── venv/       # x86_64 Python 3.12 environment with oellm-eval[notsotiny]
+├── venv/       # x86_64 Python 3.12 environment with elliot-eval[notsotiny]
 ├── hf_home/    # Hugging Face cache containing the NotSoTiny JSONL(s)
 └── eval.sif    # Singularity eval image (Icarus Verilog & Yosys)
 ```
@@ -40,7 +40,7 @@ export NOTSOTINY_EVAL_SIF=./elliot-mn5/eval.sif
 export HF_HOME=./elliot-mn5/hf_home
 export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 
-./elliot-mn5/venv/bin/oellm-eval schedule \
+./elliot-mn5/venv/bin/elliot-eval schedule \
     --models <served-model-name> \
     --task-groups notsotiny-26-07 \
     --venv-path ./elliot-mn5/venv \
@@ -51,5 +51,5 @@ export NOTSOTINY_SHUTTLES=ttgf26b  # optional; unset to run the full release
 ## 3. Collect results
 
 ```bash
-./elliot-mn5/venv/bin/oellm-eval collect ./oellm-output
+./elliot-mn5/venv/bin/elliot-eval collect ./elliot-output
 ```

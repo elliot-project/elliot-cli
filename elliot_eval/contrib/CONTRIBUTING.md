@@ -1,6 +1,6 @@
 # Integrating Custom Benchmarks
 
-There are three ways to add a benchmark to elliot-cli, in increasing order
+There are three ways to add a benchmark to ELLIOT Eval, in increasing order
 of effort. Pick the first one that fits.
 
 ---
@@ -22,7 +22,7 @@ task_groups:
 ```
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models org/MyModel \
   --task-groups my-benchmark \
   --venv-path ~/elliot-venv
@@ -51,7 +51,7 @@ the platform's existing lm-eval machinery. No core file changes.
    doesn't fit YAML goes in a sibling `utils.py`, referenced as
    `!function utils.my_fn`. The bundled directory is passed to lm_eval via
    `--include_path` automatically; the `lm_eval_include_path` key in a run
-   config (`oellm-eval eval --config …`) can point at an out-of-tree
+   config (`elliot-eval eval --config …`) can point at an out-of-tree
    directory instead.
 2. Wire `elliot_eval/resources/task-groups.yaml`: a task group with
    `suite: lm-eval-harness` and a `metric:` key naming the headline metric.
@@ -255,7 +255,7 @@ def parse_results(data: dict) -> tuple[str, str, int, dict[str, float]] | None:
 pre-flight on the login node (before SLURM submission) and by `dispatch.py`
 on the compute node before `run()` is called.
 
-> **Note on `parse_results`:** `oellm-eval collect` calls every suite's
+> **Note on `parse_results`:** `elliot-eval collect` calls every suite's
 > `parse_results` **first-chance** on each result JSON before falling back
 > to the generic lmms-eval-shaped parsing — a suite that recognizes a file
 > owns its format (enforced end-to-end by `tests/test_plugin_protocol.py`).
@@ -339,7 +339,8 @@ plugin-protocol revision):
 - ``LOG_SAMPLES`` — set when the run was scheduled with ``--log-samples``
   (empty otherwise). Plugins that can save per-sample records should do so
   only then.
-- ``OELLM_QUANTIZATION`` — ``"4bit"`` / ``"8bit"`` / empty. Plugins that can
+- ``ELLIOT_QUANTIZATION`` — ``"4bit"`` / ``"8bit"`` / empty (also set under its
+  old name ``OELLM_QUANTIZATION``). Plugins that can
   honor quantized loading should read this; plugins that cannot should ignore
   it (the scheduler already warns the operator that contrib rows run at full
   precision).

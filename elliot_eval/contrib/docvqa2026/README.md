@@ -12,7 +12,7 @@ uv pip install -e ".[docvqa2026]"
 ```
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models HuggingFaceTB/SmolVLM-256M-Instruct \
   --task-groups image-docvqa2026 \
   --venv-path /path/to/.venv
@@ -62,7 +62,7 @@ documents, about 36 pages each, roughly 50k image tokens per question. Models
 that cannot hold that need `DOCVQA2026_MAX_PAGES`:
 
 ```bash
-DOCVQA2026_MAX_PAGES=4 oellm-eval schedule --task-groups image-docvqa2026 ...
+DOCVQA2026_MAX_PAGES=4 elliot-eval schedule --task-groups image-docvqa2026 ...
 ```
 
 The variable is read from the job's environment at run time, so when
@@ -86,7 +86,7 @@ its marker and scores wrong for a formatting failure it did not commit.
 verbose reasoners:
 
 ```bash
-DOCVQA2026_MAX_NEW_TOKENS=4096 oellm-eval schedule --task-groups image-docvqa2026 ...
+DOCVQA2026_MAX_NEW_TOKENS=4096 elliot-eval schedule --task-groups image-docvqa2026 ...
 ```
 
 Every prediction is also appended, with the raw model text, to a

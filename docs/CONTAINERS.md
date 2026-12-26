@@ -80,12 +80,12 @@ Use the combined image with `SINGULARITY_ARGS=""`:
 ```bash
 export SINGULARITY_ARGS=""
 
-oellm-eval schedule \
+elliot-eval schedule \
   --models <model> \
   --task-groups judgearena \
   --download-only
 
-oellm-eval schedule \
+elliot-eval schedule \
   --models <model> \
   --tasks arena-hard-v0.1 \
   --n-shot 0 \

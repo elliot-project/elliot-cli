@@ -213,7 +213,7 @@ uv pip install "torch==2.6.0" "torchvision==0.21.0" \
 
 ### What gets auto-downloaded
 
-`oellm-eval schedule` downloads the following on the login node, so compute
+`elliot-eval schedule` downloads the following on the login node, so compute
 nodes do not need internet access:
 
 | Asset | HF repo | Size |
@@ -233,7 +233,7 @@ columns `image`, `question`, `candidates`, `answer` and `task_type`.
 ## Running
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models sy1998/TerraScope \
   --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv
@@ -242,7 +242,7 @@ oellm-eval schedule \
 Quick check on the first 20 questions:
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models sy1998/TerraScope \
   --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv \
@@ -252,7 +252,7 @@ oellm-eval schedule \
 Another VLM, with the `vlm` venv:
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models Qwen/Qwen2.5-VL-7B-Instruct \
   --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-vlm-venv
@@ -272,7 +272,7 @@ precision.
 ### Collecting results
 
 ```bash
-oellm-eval collect /path/to/evals --output-csv results.csv
+elliot-eval collect /path/to/evals --output-csv results.csv
 ```
 
 The primary metric in the CSV is **`avg_accuracy`**.

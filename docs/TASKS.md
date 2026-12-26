@@ -54,7 +54,7 @@ task_groups:
 2. Use it:
 
 ```bash
-oellm-eval schedule --models "model-name" --task-groups "my-benchmark"
+elliot-eval schedule --models "model-name" --task-groups "my-benchmark"
 ```
 
 ## Adding an Image Task Group
@@ -77,7 +77,7 @@ task_groups:
 Run with:
 
 ```bash
-oellm-eval schedule --models "path/to/vlm" --task-groups "my-image-benchmark"
+elliot-eval schedule --models "path/to/vlm" --task-groups "my-image-benchmark"
 ```
 
 The lmms-eval model adapter (e.g. `llava_hf`, `qwen2_vl`) is auto-detected
@@ -97,7 +97,7 @@ from the name for others. No manual override is needed.
 | `revisions` | No | task | HF dataset revisions/branches to pre-fetch (default `["main"]`; e.g. MVBench keeps videos on a `video` branch) |
 | `hf_models` | No | task | Auxiliary HF *model* repos to pre-download (e.g. a task router or SAM checkpoint) |
 | `hf_dataset_files` | No | task | Specific files to fetch from a dataset repo: `{repo_id, patterns, revision?}` — use for large repos where only a subset is needed |
-| `metric` | Recommended | group or task | The metric `oellm-eval collect` reports for the task. Without it, collect takes the first common metric key it finds (`--fetch-all-metrics` keeps all of them). JudgeArena tasks need none: collect keeps every metric they report |
+| `metric` | Recommended | group or task | The metric `elliot-eval collect` reports for the task. Without it, collect takes the first common metric key it finds (`--fetch-all-metrics` keeps all of them). JudgeArena tasks need none: collect keeps every metric they report |
 
 ## Language filtering (`group[lang]` brackets)
 
@@ -107,13 +107,13 @@ or `|`:
 
 ```bash
 # The applicable subset of the multilingual super group, for one language
-oellm-eval schedule --models "m" --task-groups "oellm-multilingual[deu_Latn]"
+elliot-eval schedule --models "m" --task-groups "oellm-multilingual[deu_Latn]"
 
 # A single benchmark, scoped to German
-oellm-eval schedule --models "m" --task-groups "sib200-eu[deu_Latn]"
+elliot-eval schedule --models "m" --task-groups "sib200-eu[deu_Latn]"
 
 # Different language per benchmark in one run
-oellm-eval schedule --models "m" \
+elliot-eval schedule --models "m" \
     --task-groups "sib200-eu[fra_Latn],flores-200-eu-to-eng[deu_Latn]"
 ```
 
@@ -217,11 +217,11 @@ template `elliot_eval/resources/custom_lm_eval_tasks/corpus_bpb/_corpus_bpb_temp
 3. Schedule it 0-shot with that folder as the task folder:
 
 ```bash
-oellm-eval schedule --models "my-model" --tasks bpb_my_corpus --n-shot 0 \
+elliot-eval schedule --models "my-model" --tasks bpb_my_corpus --n-shot 0 \
     --lm-eval-include-path /path/to/my_bpb_tasks
 ```
 
-`oellm-eval collect` then reports `bits_per_byte` for the task; lower is better.
+`elliot-eval collect` then reports `bits_per_byte` for the task; lower is better.
 lm-eval splits documents longer than the model's context into windows itself.
 
 - `--lm-eval-include-path` replaces the bundled custom tasks for that run, so

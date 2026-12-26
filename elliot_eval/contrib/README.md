@@ -1,6 +1,6 @@
 # Contrib Benchmark Registry
 
-Community-contributed benchmarks integrated into the ELLIOT evaluation platform. Each benchmark runs as a self-contained plugin -- no changes to core scheduling code required.
+Community-contributed benchmarks integrated into ELLIOT Eval. Each benchmark runs as a self-contained plugin -- no changes to core scheduling code required.
 
 To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 
@@ -26,7 +26,7 @@ To add your own benchmark, see the [Contributing Guide](CONTRIBUTING.md).
 **Metrics:** gIoU (primary), cIoU, bbox_AP, pass_rate@0.3/0.5/0.7/0.9, per-round R1–R7
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models lmsdss/RegionReasoner-7B \
   --task-groups regiondial-bench \
   --venv-path ~/regiondial-venv
@@ -39,7 +39,7 @@ Requires cluster-specific setup (`REGION_REASONER_DIR`, a dedicated venv, ~30 GB
 **Metrics:** `wer` (ASR), `bleu` (speech translation), `accuracy` / `string_match` (reasoning), `meteor` (captioning)
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models Qwen/Qwen2-Audio-7B-Instruct \
   --task-groups audio-audiobench \
   --venv-path ~/audiobench-venv
@@ -52,7 +52,7 @@ Requires cluster-specific setup (`AUDIOBENCH_DIR` pointing at an AudioBench clon
 **Metrics:** `worst_group_accuracy` (CelebA, UrbanCars), `top1_accuracy` (ImageNet), plus `avg_accuracy`, `accuracy_gap` and per-group accuracies
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --task-groups spurious-robustness,spurious-urbancars \
   --venv-path ~/spurious-venv
@@ -71,7 +71,7 @@ See the full [spurious-robustness README](spurious_robustness/README.md) for gro
 **Metrics:** `accuracy` (primary), `macro_accuracy` (mean of the eight per-domain rates), `acc_<domain>`, plus `format_compliance`
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models HuggingFaceTB/SmolVLM-256M-Instruct \
   --task-groups image-docvqa2026 \
   --venv-path ~/docvqa-venv
@@ -102,7 +102,7 @@ makes scores non-comparable with the competition leaderboard. See the full
 
 ```bash
 NOTSOTINY_EVAL_SIF=/path/to/eval.sif \
-oellm-eval schedule \
+elliot-eval schedule \
   --models /path/to/model \
   --task-groups notsotiny-26-07 \
   --venv-path ~/notsotiny-venv
@@ -115,7 +115,7 @@ Runs offline vLLM (`vllm.LLM`) by default, or queries an external OpenAI-compati
 **Metrics:** `acc1` (classification), `mean_average_precision` (multi-label), `image_retrieval_recall@5` (retrieval), plus `acc5`, `mean_per_class_recall`, and `text_retrieval_recall@5`
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models laion/CLIP-ViT-B-32-laion2B-s34B-b79K \
   --task-groups image-clip-benchmark-core \
   --venv-path ~/clip-image-venv
@@ -128,7 +128,7 @@ Evaluates OpenCLIP-family dual encoders on the 41 `clip-benchmark/wds_*` WebData
 **Metrics:** `main_score` (MAEB), `test_score` (HEAR), and native MSEB metrics (`mAP`, `VMeasure`, `MRR`, `MAP`, `GmeanF1`, `Accuracy`, `Corpus_Mean_CED`)
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models laion/clap2-xxs-audioxl-s1B \
   --task-groups audio-clip-benchmark-maeb \
   --venv-path ~/clip-audio-venv
@@ -142,7 +142,7 @@ Evaluates CLAP and CLAP2 audio-text dual encoders on MAEB (30 tasks), MSEB (57 t
 averages, and the reference code's valid-replies-only variants
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models HuggingFaceTB/SmolVLM-256M-Instruct \
   --task-groups image-boundingdocs \
   --venv-path ~/boundingdocs-venv
@@ -163,7 +163,7 @@ pinned v2.0 revision. See the full [BoundingDocs README](boundingdocs/README.md)
 export POLARITY_BLINDNESS_DIR=/path/to/polarity-blindness
 export POLARITY_BLINDNESS_JUDGE_MODEL=Qwen/Qwen3-32B
 
-oellm-eval schedule \
+elliot-eval schedule \
   --models /path/to/model \
   --task-groups polarity-blindness-en \
   --venv-path /path/to/.venv
@@ -187,7 +187,7 @@ export TIMESAGE_EV_DIR=/path/to/TimeSage-EV
 export TIMESAGE_EV_JUDGE_MODEL=Qwen/Qwen3-32B
 export TIMESAGE_EV_ARGS="--config /path/to/judge.yaml"
 
-oellm-eval schedule \
+elliot-eval schedule \
   --models /path/to/model \
   --task-groups timeseries-timesage-ev \
   --venv-path /path/to/.venv
@@ -207,12 +207,12 @@ OpenAI-compatible API is set for them. See the full
 **Metrics:** `avg_accuracy` (primary: mean over task types, the paper's "Avg."), `accuracy` (over all questions), `acc_CA` / `acc_AQ` / `acc_CR` / `acc_BRD` / `acc_DM`
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models sy1998/TerraScope \
   --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-venv
 
-oellm-eval schedule \
+elliot-eval schedule \
   --models Qwen/Qwen2.5-VL-7B-Instruct \
   --task-groups image-terrascope-bench \
   --venv-path ~/terrascope-vlm-venv

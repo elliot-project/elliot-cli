@@ -21,7 +21,7 @@ uv pip install -e ".[boundingdocs]"
 ```
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models HuggingFaceTB/SmolVLM-256M-Instruct \
   --task-groups image-boundingdocs \
   --venv-path /path/to/.venv
