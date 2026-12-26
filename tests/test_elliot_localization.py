@@ -1078,6 +1078,8 @@ class TestCocoLvis:
     def test_ground_truth_as_prediction_scores_one(self, tmp_path, monkeypatch):
         """The evaluator's own selftest: GT boxes as predictions give F1 = 1."""
         pytest.importorskip("setuptools")
+        pytest.importorskip("pycocotools")
+        pytest.importorskip("shapely")
         monkeypatch.setenv("ELLIOT_LOC_FASTEVAL_DIR", str(tmp_path / "build"))
         from oellm.contrib.elliot_localization import metrics
 
