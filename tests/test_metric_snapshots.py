@@ -132,6 +132,9 @@ SNAPSHOTS: dict[str, dict] = {
     "mmmu_pro_standard": {
         "mmmu_pro_standard/mmmu_acc,none": 0.283,
     },
+    "mmmu_pro_vision": {
+        "mmmu_pro_vision/mmmu_acc,none": 0.214,
+    },
     "infovqa_val": {
         "infovqa_val/anls,none": 0.521,
     },

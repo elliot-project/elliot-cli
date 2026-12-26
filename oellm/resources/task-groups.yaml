@@ -519,14 +519,16 @@ task_groups:
         subset: ScienceQA-IMG
 
   image-mmmu-pro:
-    description: "MMMU-Pro (standard, 10 options) via lmms-eval"
+    description: "MMMU-Pro (standard 10-option + vision-only) via lmms-eval"
     suite: lmms_eval
     metric: mmmu_acc
     n_shots: [0]
+    dataset: MMMU/MMMU_Pro
     tasks:
       - task: mmmu_pro_standard
-        dataset: MMMU/MMMU_Pro
         subset: "standard (10 options)"
+      - task: mmmu_pro_vision
+        subset: vision
 
   image-infovqa:
     description: "InfographicVQA question answering on infographics (validation split) via lmms-eval"
