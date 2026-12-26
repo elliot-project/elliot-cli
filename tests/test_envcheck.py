@@ -2,6 +2,7 @@
 
 import os
 import sys
+from importlib import metadata
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,6 +33,11 @@ class TestProbeImport:
         ok, detail = probe_import(Path(sys.prefix) / "bin" / "python", "json")
         assert ok
         assert detail  # version string or "unknown version"
+
+    def test_a_module_without_version_reports_its_package_version(self):
+        """lmms_eval has no __version__; pytest_timeout stands in for it."""
+        ok, detail = probe_import(Path(sys.prefix) / "bin" / "python", "pytest_timeout")
+        assert (ok, detail) == (True, metadata.version("pytest-timeout"))
 
     def test_missing_module_fails_with_error_text(self):
         ok, detail = probe_import(
@@ -311,7 +317,7 @@ class TestLmmsAdapterPreflight:
     ):
         import oellm.envcheck as envcheck
 
-        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.2"))
+        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.4"))
         monkeypatch.setattr(
             envcheck, "lmms_registered_adapters", lambda py: {"llava_hf", "idefics2"}
         )
@@ -325,7 +331,7 @@ class TestLmmsAdapterPreflight:
     def test_registered_adapter_passes(self, tmp_path, monkeypatch):
         import oellm.envcheck as envcheck
 
-        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.2"))
+        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.4"))
         monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
         assert (
             envcheck.collect_problems(
@@ -333,6 +339,69 @@ class TestLmmsAdapterPreflight:
             )
             == []
         )
+
+    def test_an_older_lmms_eval_is_refused(self, tmp_path, monkeypatch):
+        """It looks for datasets under names `schedule` no longer downloads."""
+        import oellm.envcheck as envcheck
+
+        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.2"))
+        monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
+        problems = envcheck.collect_problems(
+            {"lmms_eval:llava_hf"}, venv_path=self._venv(tmp_path)
+        )
+        assert len(problems) == 1
+        assert "0.7.2" in problems[0] and envcheck.LMMS_EVAL_VERSION in problems[0]
+
+    def test_a_package_a_group_needs_is_reported(self, tmp_path, monkeypatch):
+        """Without Polygon3, OCRBench v2 gives 0 for text spotting and goes on."""
+        import oellm.envcheck as envcheck
+
+        missing = {"Polygon"}
+        monkeypatch.setattr(
+            envcheck, "probe_import", lambda py, mod: (mod not in missing, "0.7.4")
+        )
+        monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
+        venv = self._venv(tmp_path)
+
+        def problems(group):
+            return envcheck.collect_problems(
+                {"lmms_eval:llava_hf"}, venv_path=venv, group_names=[group]
+            )
+
+        assert problems("image-ocrbench") == []
+        found = problems("image-ocrbench-v2")
+        assert len(found) == 1
+        assert f"{venv}/bin/python Polygon3" in found[0]
+
+        missing.clear()
+        assert problems("image-ocrbench-v2") == []
+
+    def test_groups_with_extra_packages_exist(self):
+        from oellm.envcheck import GROUP_PACKAGES
+        from oellm.task_groups import _expand_task_groups
+
+        for group in GROUP_PACKAGES:
+            assert _expand_task_groups([group])
+
+    @pytest.mark.parametrize(
+        "version, groups, status",
+        [
+            ("0.7.2", ["image-vqa"], FAIL),
+            ("0.7.2", None, WARN),  # not needed for these groups
+            ("0.7.4", ["image-vqa"], OK),
+            ("0.8.0", ["image-vqa"], OK),
+        ],
+    )
+    def test_doctor_reports_an_older_lmms_eval(
+        self, tmp_path, monkeypatch, version, groups, status
+    ):
+        import oellm.envcheck as envcheck
+
+        monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, version))
+        results = run_doctor_checks(venv_path=self._venv(tmp_path), task_groups=groups)
+        probe = next(r for r in results if r.name.startswith("venv: import lmms_eval"))
+        assert probe.status == status
+        assert probe.detail.startswith(version)
 
     def test_registry_is_not_probed_when_lmms_eval_is_missing(
         self, tmp_path, monkeypatch

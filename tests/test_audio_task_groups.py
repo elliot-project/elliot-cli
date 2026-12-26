@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from oellm.constants import JUDGE_REQUIRED_TASKS
 from oellm.results import TASK_METRIC_SCALE_OVERRIDES, _normalize_to_100
 from oellm.task_groups import (
     _collect_dataset_specs,
@@ -37,14 +38,14 @@ EXPECTED_TASKS = {
 }
 
 EXPECTED_DATASETS = {
-    "lmms-lab/librispeech",
-    "lmms-lab/fleurs",
-    "lmms-lab/gigaspeech",
-    "lmms-lab/tedlium",
-    "lmms-lab/WenetSpeech",
-    "lmms-lab/covost2_en-zh",
-    "lmms-lab/vocalsound",
-    "lmms-lab/muchomusic",
+    "lmms-lab-audio/librispeech",
+    "lmms-lab-audio/fleurs",
+    "lmms-lab-audio/gigaspeech",
+    "lmms-lab-audio/tedlium",
+    "lmms-lab-audio/WenetSpeech",
+    "lmms-lab-audio/covost2_en-zh",
+    "lmms-lab-audio/vocalsound",
+    "lmms-lab-audio/muchomusic",
 }
 
 # All individual audio-* groups that must be registered so users can target
@@ -58,6 +59,7 @@ INDIVIDUAL_AUDIO_GROUPS = [
     "audio-people-speech",
     "audio-voxpopuli",
     "audio-ami",
+    "audio-open-asr",
     "audio-wenet-speech",
     "audio-covost2",
     "audio-fleurs",
@@ -73,6 +75,9 @@ INDIVIDUAL_AUDIO_GROUPS = [
     "audio-cn-college-listen-mcq",
     "audio-dream-tts-mcq",
     "audio-voicebench",
+    "audio-voicebench-no-judge",
+    "audio-mmau",
+    "audio-mmar",
 ]
 
 
@@ -153,6 +158,27 @@ class TestAudioTaskGroupExpansion:
             "common_voice_15_zh-CN",
         }
 
+    def test_expand_open_asr_has_four_test_sets(self):
+        results = _expand_task_groups(["audio-open-asr"])
+        assert {r.task for r in results} == {
+            "open_asr_earnings22",
+            "open_asr_gigaspeech",
+            "open_asr_spgispeech",
+            "open_asr_common_voice",
+        }
+        specs = _collect_dataset_specs(["audio-open-asr"])
+        assert {s.subset for s in specs} == {
+            "earnings22",
+            "gigaspeech",
+            "spgispeech",
+            "common_voice",
+        }
+
+    def test_voicebench_without_a_judge_needs_no_api_key(self):
+        tasks = {r.task for r in _expand_task_groups(["audio-voicebench-no-judge"])}
+        assert len(tasks) == 14
+        assert not tasks & JUDGE_REQUIRED_TASKS
+
     def test_audio_understanding_uses_only_leaf_tasks(self):
         """Regression guard: audio-understanding must not list any lmms-eval
         group task (air_bench_chat, common_voice_15, fleurs, air_bench_foundation, …)
@@ -194,7 +220,7 @@ class TestAudioTaskGroupExpansion:
 
 
 # How lmms-eval reports each error-rate task in task-groups.yaml, read from its
-# source at the commit docs/VENV.md installs (45c766f). "percent": the task's
+# source at the version docs/VENV.md installs (0.7.4). "percent": the task's
 # aggregation returns the corpus WER times 100, or for WenetSpeech the
 # per-sample MER is a percentage. "rate": a 0–1 rate, averaged over samples.
 ERROR_RATE_REPORTED_AS = {
@@ -211,6 +237,10 @@ ERROR_RATE_REPORTED_AS = {
     "common_voice_15_fr": "percent",
     "common_voice_15_zh-CN": "percent",
     "people_speech_val": "percent",
+    "open_asr_earnings22": "percent",
+    "open_asr_gigaspeech": "percent",
+    "open_asr_spgispeech": "percent",
+    "open_asr_common_voice": "percent",
     "wenet_speech_test_meeting": "percent",
     "wenet_speech_test_net": "percent",
     "voxpopuli_en": "rate",
@@ -277,7 +307,7 @@ class TestAudioTaskGroupDatasetSpecs:
     def test_librispeech_dataset_included(self):
         specs = _collect_dataset_specs([AUDIO_TASK_GROUP])
         repo_ids = {s.repo_id for s in specs}
-        assert "lmms-lab/librispeech" in repo_ids
+        assert "lmms-lab-audio/librispeech" in repo_ids
 
 
 class TestAudioTaskGroupScheduleEvals:

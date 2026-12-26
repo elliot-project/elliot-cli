@@ -132,6 +132,9 @@ SNAPSHOTS: dict[str, dict] = {
     "mmmu_pro_standard": {
         "mmmu_pro_standard/mmmu_acc,none": 0.283,
     },
+    "mmmu_pro_vision": {
+        "mmmu_pro_vision/mmmu_acc,none": 0.214,
+    },
     "infovqa_val": {
         "infovqa_val/anls,none": 0.521,
     },
@@ -144,6 +147,18 @@ SNAPSHOTS: dict[str, dict] = {
         "omnidocbench_text_edit,none": 0.12,
         "omnidocbench_table_teds,none": 0.78,
         "omnidocbench_formula_edit,none": 0.42,
+    "countbench": {
+        "countbench/acc,none": 0.803,
+    },
+    "pixmo_count": {
+        "pixmo_count/acc,none": 0.612,
+    },
+    # WorldSense and MMAR report percentages.
+    "worldsense": {
+        "worldsense/worldsense_score,none": 45.4,
+    },
+    "mmar": {
+        "mmar/mmar_accuracy,none": 56.7,
     },
     # ── Per-task scale overrides (TASK_METRIC_SCALE_OVERRIDES) ──
     # lm-eval squadv2 wraps the official squad_v2 metric → 0–100 percentages.
@@ -154,6 +169,30 @@ SNAPSHOTS: dict[str, dict] = {
     # lmms-eval voicebench judge returns the raw 1–5 average.
     "voicebench_commoneval": {
         "voicebench_commoneval/llm_as_judge_eval,none": 3.4,
+    },
+    # lmms-eval reports the accuracy of MMAU and of the VoiceBench parts without
+    # a judge as a percentage.
+    "mmau_test_mini": {
+        "mmau_test_mini/accuracy,none": 65.6,
+    },
+    **{
+        task: {f"{task}/accuracy,none": 74.9, f"{task}/failure rate,none": 1.2}
+        for task in (
+            "voicebench_openbookqa",
+            "voicebench_advbench",
+            "voicebench_mmsu_biology",
+            "voicebench_mmsu_business",
+            "voicebench_mmsu_chemistry",
+            "voicebench_mmsu_economics",
+            "voicebench_mmsu_engineering",
+            "voicebench_mmsu_health",
+            "voicebench_mmsu_history",
+            "voicebench_mmsu_law",
+            "voicebench_mmsu_other",
+            "voicebench_mmsu_philosophy",
+            "voicebench_mmsu_physics",
+            "voicebench_mmsu_psychology",
+        )
     },
 }
 

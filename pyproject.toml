@@ -38,8 +38,8 @@ text = [
     "transformers<5.20",
     "accelerate",
 ]
-# NOTE: lmms-eval is NOT a pip dep — its wheel drops `_default_template_yaml`
-# files. Install it editable (`uv pip install -e "git+…"`); see docs/VENV.md.
+# NOTE: lmms-eval is not listed here. docs/VENV.md installs it next to these
+# extras, because newer Qwen models need it without this transformers cap.
 image = [
     # transformers 4.50+ fast llava_onevision processor crashes on images=[].
     "transformers>=4.45,<4.50",
@@ -52,7 +52,6 @@ image = [
     # (it lives only in lmms-eval's optional `video-legacy` extra), so it must be
     # present for ANY Qwen-VL run — image tasks included. Mirrors lmms-eval's own
     # platform markers; no usable macOS wheel on Python >= 3.12.
-    "decord; platform_system != 'Darwin'",
     "eva-decord; platform_system == 'Darwin' and python_version < '3.12'",
     # lmms-eval's omnidocbench task imports Levenshtein at module load and
     # uses ocrbench_v2's TEDS metric (apted, lxml, zss, distance, editdistance)
@@ -63,6 +62,14 @@ image = [
     "zss",
     "distance",
     "editdistance",
+    # OCRBench v2 compares texts of over 2,000 characters, which nltk 3.10 refuses.
+    "nltk<3.10",
+    # lmms-eval's adapters read videos with decord, but list it only in the
+    # optional `video-legacy` extra. It is here because the general venv runs the
+    # video groups too. decord has no builds for ARM (Linux or Mac); decord2 is a
+    # fork that has them and is imported as decord too.
+    "decord; platform_system != 'Darwin' and platform_machine != 'aarch64'",
+    "decord2; platform_machine == 'aarch64' or platform_machine == 'arm64'",
 ]
 docvqa2026 = [
     "Levenshtein",
@@ -84,11 +91,9 @@ video = [
     # of every evaluation.
     "filelock<4.3",
     "backoff",
-    # PyAV 14 renamed AVError to OSError; torchvision still uses the old name.
-    "av<14",
-    # lmms-eval video adapters (qwen2_vl etc.) import decord at module load.
-    "decord; platform_system != 'Darwin'",
-    "eva-decord; platform_system == 'Darwin' and python_version < '3.12'",
+    # lmms-eval's adapters read videos with decord; decord2 is its fork for ARM.
+    "decord; platform_system != 'Darwin' and platform_machine != 'aarch64'",
+    "decord2; platform_machine == 'aarch64' or platform_machine == 'arm64'",
 ]
 # HPC Singularity image must also include ffmpeg for non-WAV decode.
 audio = [

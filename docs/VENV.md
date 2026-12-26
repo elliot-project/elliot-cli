@@ -46,18 +46,12 @@ whatever the task group: see [Newer Qwen models](#newer-qwen-models).
 # 1. Create venv
 uv venv --python 3.12 /path/to/.venv
 
-# 2. Install lmms-eval editable from a clone at the pinned commit
-#    (Editable is required — wheel build drops `_default_template_yaml` files.
-#    uv refuses `-e git+…`, so clone first. Keep the commit pinned so two venvs
-#    created on different days run the same engine — unpinned `main` drifts.)
-git clone https://github.com/EvolvingLMMs-Lab/lmms-eval.git /path/to/lmms-eval
-git -C /path/to/lmms-eval checkout 45c766f60b6f8c153e4c72d06ca636e2db0ebcdb
-uv pip install --python /path/to/.venv/bin/python -e /path/to/lmms-eval
+# 2. Install lmms-eval and oellm-cli with engine extras. One command, so uv picks
+#    versions that fit together. Keep lmms-eval at this version, so venvs created
+#    on different days run the same engine.
+uv pip install --python /path/to/.venv/bin/python "lmms-eval==0.7.4" -e '.[text,image,audio]'
 
-# 3. Install oellm-cli with engine extras
-uv pip install --python /path/to/.venv/bin/python -e '.[text,image,audio]'
-
-# 4. Install lighteval as an isolated uv tool (datasets version conflict; xxhash 4 breaks it)
+# 3. Install lighteval as an isolated uv tool (datasets version conflict; xxhash 4 breaks it)
 UV_TOOL_DIR=/path/to/.uv-tools UV_TOOL_BIN_DIR=/path/to/.venv/bin \
   uv tool install --python 3.12 \
     --with "langcodes[data]" --with "pillow" --with "xxhash<4" \
@@ -97,9 +91,6 @@ script targets MPS automatically (`device=mps,device_map=mps`). On any host,
 LMMS_MODEL_ARGS="device=cpu,device_map=cpu" oellm-eval schedule … --local
 ```
 
-Several lmms-eval adapters import `decord` at module load, and there is no
-macOS arm64 wheel for it, so those adapters need a `decord` build on a Mac.
-
 Idefics3-architecture models (SmolVLM, Idefics3) cannot be evaluated with the
 pinned lmms-eval and `transformers<4.50`: no dedicated adapter exists and the
 generic `huggingface` adapter loads them without a language-model head. The
@@ -107,25 +98,29 @@ scheduler refuses them at schedule time.
 
 ## Newer Qwen models
 
-Qwen3-VL, Qwen3-Omni and the Qwen3.5 family (Qwen3.5, Qwen3.6 and Qwen3.8-27B)
-don't run in the general venv, because of its `transformers<4.50` pin: Qwen3-VL
-and Qwen3-Omni need transformers 4.57 or newer, and the Qwen3.5 family needs
-5.2 or newer. Give them a venv of their own, with the same lmms-eval commit as
-the general venv and a newer transformers:
+Qwen2.5-Omni, Qwen3-VL, Qwen3-Omni and the Qwen3.5 family (Qwen3.5, Qwen3.6 and
+Qwen3.8-27B) don't run in the general venv, because of its `transformers<4.50`
+pin: Qwen2.5-Omni needs transformers 4.52 or newer, Qwen3-VL and Qwen3-Omni need
+4.57 or newer, and the Qwen3.5 family needs 5.2 or newer. Give them a venv of
+their own, with the same lmms-eval version as the general venv and a newer
+transformers:
 
 ```bash
 uv venv --python 3.12 /path/to/qwen-venv
-# /path/to/lmms-eval is the clone from the general setup, at the pinned commit
-uv pip install --python /path/to/qwen-venv/bin/python -e /path/to/lmms-eval \
-    "transformers==5.17.0" "datasets<4" "filelock<4.3"
+uv pip install --python /path/to/qwen-venv/bin/python "lmms-eval==0.7.4" \
+    "transformers==5.14.1" "datasets<4" "filelock<4.3" "nltk<3.10" decord2
 ```
 
 Leave out the `image` extra here: it is what pins transformers below 4.50.
+Don't take a newer transformers for Qwen2.5-Omni: from 5.15 on, lmms-eval 0.7.4
+gets an error on every question, and the run still finishes and scores empty
+answers.
 `datasets<4` matches the general venv. `filelock<4.3` is needed because
-lmms-eval loads `filelock._api`, which filelock 4.3 removed. Keep lmms-eval at
-the pinned commit: lmms-eval 0.7.3 reads several of the image datasets from
-other repositories than the ones `schedule` pre-downloads, so those tasks fail
-on a node without internet.
+lmms-eval loads `filelock._api`, which filelock 4.3 removed. `nltk<3.10` is for
+OCRBench v2, whose long texts newer versions refuse. `decord2` reads the videos
+of the video groups. Keep lmms-eval at this version: others can read datasets
+from other repositories than the ones `schedule` pre-downloads, so those tasks
+fail on a node without internet.
 
 ```bash
 oellm-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
@@ -137,6 +132,48 @@ oellm-eval schedule \
 
 This setup was tested with Qwen3.5-0.8B on `image-realworldqa`.
 
+The omni models and the audio groups need a few more packages in this venv:
+
+```bash
+uv pip install --python /path/to/qwen-venv/bin/python "lmms-eval[audio]==0.7.4" \
+    moviepy qwen-omni-utils audioread
+```
+
+For Qwen3-Omni, also run `export LMMS_MODEL_ARGS=attn_implementation=sdpa` before
+`schedule`. Without it lmms-eval asks for flash-attn, which isn't in this venv.
+This part was tested on WorldSense videos with tiny copies of both omni models
+(random weights), not with the full-size ones.
+
+## Updating lmms-eval
+
+`schedule` refuses a venv whose lmms-eval is older than 0.7.4. To update a venv, run
+its install command again: for the general venv step 2 of the
+[setup](#setup-general-venv), for the other one the command under
+[Newer Qwen models](#newer-qwen-models). The lmms-eval clone of earlier setups is not
+needed any more.
+
+With 0.7.4, 32 datasets have new names on the Hub (`lmms-lab/VQAv2` is now
+`lmms-lab-encoder/VQAv2`), and the next `schedule` downloads them again. The files are
+the same, so if you already have them, link them to the new names first:
+
+```bash
+cd "$HF_HOME/hub"
+link_datasets() {
+    org=$1; shift
+    for name in "$@"; do
+        if [ -d "datasets--lmms-lab--$name" ] && [ ! -e "datasets--$org--$name" ]; then
+            ln -s "datasets--lmms-lab--$name" "datasets--$org--$name"
+        fi
+    done
+}
+link_datasets lmms-lab-encoder VQAv2 MMBench MMMU ChartQA DocVQA textvqa MME \
+    RealWorldQA ai2d SEED-Bench GQA ScienceQA POPE
+link_datasets lmms-eval VideoMMMU egoschema Video-MME ActivityNetQA
+link_datasets lmms-lab-audio librispeech fleurs gigaspeech tedlium WenetSpeech \
+    covost2_en-zh vocalsound muchomusic common_voice_15 peoples_speech alpaca_audio \
+    ClothoAQA openhermes_instruction StepEval-Audio-Paralinguistic voicebench
+```
+
 ## Why Multiple Install Steps?
 
 
@@ -146,8 +183,9 @@ The general venv pins `datasets<4.0.0`: lm-eval itself accepts newer versions, b
 
 | Component | Install | Reason |
 |---|---|---|
-| `lmms-eval` | `uv pip install -e "git+https://…@<commit>#egg=lmms-eval"` | Editable: wheel drops template files |
+| `lmms-eval` | `uv pip install "lmms-eval==0.7.4"` | Together with the extras below, so the versions fit |
 | `text`, `image`, `audio` extras | `uv pip install '.[text,image,audio]'` | lm-eval 0.4.12 (same as the containers) + transformers pin + audio helpers |
+| `Polygon3` | `uv pip install Polygon3` | Only for `image-ocrbench-v2`: scores its text-spotting questions. Built from source, needs a C compiler |
 | `lighteval` | `uv tool install …` (isolated) | Needs `datasets>=4.0.0`; conflicts with lm-eval |
 | `evalchemy` | `uv pip install '.[evalchemy]'` (own venv) | Forked lm-eval |
 | `dclm` | `uv pip install '.[dclm]'` (own venv) | Pinned `lm-eval==0.4.9.2` |
