@@ -117,21 +117,6 @@ beta contains.
 5. **Announce** the release on Slack with a link to it, and say explicitly if it has
    "Changed results".
 
-## PyPI
-
-`elliot-eval` is not on PyPI yet, so the README installs it from GitHub. The name was free
-on 26 December 2026. Before the first upload:
-
-- Add a licence and name it in `pyproject.toml`. This needs the agreement of OpenEuroLLM and
-  of everyone who contributed code.
-- Take the pinned lm-eval fork out of the `evalchemy` extra. PyPI refuses packages that
-  depend on a git address.
-- Give the pictures and links in the README full addresses. Relative ones don't work on the
-  PyPI page.
-
-After that it is `uv build` and `uv publish`. Change the install commands in the README
-only once the package is there.
-
 ## Checklist
 
 - [ ] Changelog entries under `## [Unreleased]` are complete, results-changing ones under "Changed results"

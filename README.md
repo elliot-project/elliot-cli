@@ -88,7 +88,7 @@ Task groups are pre-defined evaluation suites in [`task-groups.yaml`](elliot_eva
 | `crows-pairs` | CrowS-Pairs social bias benchmark (English, 0-shot, `pct_stereotype`) | lm-eval |
 | `toxigen` | ToxiGen hate speech detection benchmark (English, 0-shot, accuracy) | lm-eval |
 | `bpb-corpus` | Bits-per-byte on held-out text (WikiText-2, 0-shot, `bits_per_byte`, lower is better). For your own text, see [docs/TASKS.md](docs/TASKS.md#bits-per-byte-on-your-own-text) | lm-eval |
-| `bpb-flores-eu` | Bits-per-byte on FLORES-200 devtest in 36 European languages (those of `multilingual-oellm-eu`, see below; 0-shot, lower is better). Each source article's sentences are scored as one document. `facebook/flores` is gated, so the HF token needs access | lm-eval |
+| `bpb-flores-eu` | Bits-per-byte on FLORES-200 devtest in the 36 OpenEuroLLM target languages (0-shot, lower is better). Each source article's sentences are scored as one document. `facebook/flores` is gated, so the HF token needs access | lm-eval |
 | `bpb-mc-en` | Bits-per-byte of the gold answer on English multiple-choice tasks (ARC-Easy/Challenge, HellaSwag, OpenBookQA, PIQA, Social IQa, Winogrande; 5-shot, lower is better) | lm-eval |
 | `belebele-eu-5-shot` | Belebele in 23 European languages | lm-eval |
 | `flores-200-eu-to-eng` | EU to English translation | lighteval |
@@ -555,12 +555,12 @@ elliot-eval schedule --eval-csv-path custom_evals.csv
 uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 ```
 
+If you installed it as `oellm-eval`, run `uv tool uninstall oellm-eval` first (`uv pip uninstall oellm-eval` in a venv).
+
 Update to latest:
 ```bash
 uv tool upgrade elliot-eval
 ```
-
-If you used it before under the name `oellm-eval`, see [docs/MIGRATION.md](docs/MIGRATION.md). The old command, imports and variables still work.
 
 ### JURECA/JSC Specifics
 
@@ -658,7 +658,6 @@ uv run elliot-eval schedule --models "EleutherAI/pythia-160m" --task-groups "ope
 |---|---|
 | [Using a Virtual Environment](docs/VENV.md) | Setting up a custom venv with lm-eval, lmms-eval, and lighteval |
 | [Container Workflow](docs/CONTAINERS.md) | How Apptainer containers are built, deployed, and used |
-| [Moving from oellm-eval](docs/MIGRATION.md) | What the rename changed and how to update an installation |
 
 ### Extending the Platform
 
@@ -684,4 +683,4 @@ Containers are deployed manually since [PR #46](https://github.com/elliot-projec
 
 ## Acknowledgements
 
-ELLIOT Eval grew out of [oellm-eval](https://github.com/OpenEuroLLM/oellm-eval), the evaluation tool of the OpenEuroLLM project, and still takes over its updates. The evaluations themselves run on lm-eval, lighteval, lmms-eval, evalchemy and JudgeArena, and the [contributed benchmarks](elliot_eval/contrib/README.md) name their authors. It is developed in the European project [ELLIOT](https://www.elliot-ai.eu).
+ELLIOT Eval grew out of [oellm-eval](https://github.com/OpenEuroLLM/oellm-eval), the evaluation tool of the OpenEuroLLM project, and still merges its updates. It is developed in the European project [ELLIOT](https://www.elliot-ai.eu).

@@ -5,8 +5,7 @@
 import logging
 from pathlib import Path
 
-# This folder was called oellm/contrib. A plugin from that time is still there if it was
-# never committed or comes from an older branch, so look for plugins there too.
+# Plugins from before the rename may still be in oellm/contrib.
 _here = Path(__file__).parent
 _old = _here.parents[1] / "oellm" / "contrib"
 _left_behind = sorted(

@@ -339,8 +339,7 @@ plugin-protocol revision):
 - ``LOG_SAMPLES`` — set when the run was scheduled with ``--log-samples``
   (empty otherwise). Plugins that can save per-sample records should do so
   only then.
-- ``ELLIOT_QUANTIZATION`` — ``"4bit"`` / ``"8bit"`` / empty (also set under its
-  old name ``OELLM_QUANTIZATION``). Plugins that can
+- ``ELLIOT_QUANTIZATION`` — ``"4bit"`` / ``"8bit"`` / empty. Plugins that can
   honor quantized loading should read this; plugins that cannot should ignore
   it (the scheduler already warns the operator that contrib rows run at full
   precision).

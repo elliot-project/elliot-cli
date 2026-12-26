@@ -591,8 +591,8 @@ class TestSetupLogging:
 
 class TestVersionInfo:
     @staticmethod
-    def _install(monkeypatch, direct_url):
-        """Pretend elliot-eval was installed with the given PEP 610 record."""
+    def _install(monkeypatch, direct_url, installed="elliot-eval"):
+        """Pretend the package was installed with the given PEP 610 record."""
 
         class Dist:
             version = "0.3.0b1"
@@ -601,11 +601,15 @@ class TestVersionInfo:
                 return direct_url
 
         real = metadata.distribution
-        monkeypatch.setattr(
-            metadata,
-            "distribution",
-            lambda name: Dist() if name == "elliot-eval" else real(name),
-        )
+
+        def distribution(name):
+            if name == installed:
+                return Dist()
+            if name in ("elliot-eval", "oellm-eval"):
+                raise metadata.PackageNotFoundError(name)
+            return real(name)
+
+        monkeypatch.setattr(metadata, "distribution", distribution)
 
     def test_git_install_names_the_commit(self, monkeypatch):
         commit = "7c24448a1b2c3d4e5f60718293a4b5c6d7e8f901"
@@ -614,8 +618,10 @@ class TestVersionInfo:
         )
         assert version_info().startswith("0.3.0b1 (git 7c24448a1b) | python ")
 
-    def test_editable_install_says_so(self, monkeypatch):
-        self._install(monkeypatch, json.dumps({"dir_info": {"editable": True}}))
+    @pytest.mark.parametrize("installed", ["elliot-eval", "oellm-eval"])
+    def test_editable_install_says_so(self, monkeypatch, installed):
+        record = json.dumps({"dir_info": {"editable": True}})
+        self._install(monkeypatch, record, installed)
         assert version_info().startswith("0.3.0b1 (editable install) | python ")
 
     def test_install_without_a_record_shows_the_version(self, monkeypatch):

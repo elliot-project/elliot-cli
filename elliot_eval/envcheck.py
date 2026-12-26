@@ -195,8 +195,7 @@ def probe_import(python_bin: str | Path, module: str) -> tuple[bool, str]:
     """Import *module* with *python_bin*; return (ok, version-or-error)."""
     ok, detail = _probe_import(python_bin, module)
     if not ok and module == "elliot_eval":
-        # A venv set up before the rename has the package as oellm, and the job
-        # script runs that one.
+        # The job script also runs a venv that still has the package as oellm.
         old_ok, version = _probe_import(python_bin, "oellm")
         if old_ok:
             return True, f"{version}, installed under its old name oellm"

@@ -10,8 +10,7 @@ from functools import cache
 def read_env(*names: str) -> tuple[str, str]:
     """(name, value) of the first of *names* that is set, ("", "") if none is.
 
-    ``OELLM_<name>``, the prefix from before the rename, still works, but only when
-    none of *names* is set with the new prefix.
+    The old prefix, ``OELLM_``, counts only when none is set with the new one.
     """
     for prefix in ("ELLIOT_", "OELLM_"):
         for name in names:

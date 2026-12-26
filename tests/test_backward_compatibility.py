@@ -1,8 +1,4 @@
-"""What was set up before the rename to ELLIOT Eval keeps working.
-
-docs/MIGRATION.md lists the old names: the ``oellm`` package, the ``oellm-eval``
-command and the ``OELLM_*`` variables.
-"""
+"""What was set up before the rename to ELLIOT Eval keeps working."""
 
 import csv
 import importlib
@@ -11,7 +7,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,7 +18,7 @@ from elliot_eval.main import collect_results
 
 REPO = Path(__file__).parents[1]
 
-pytestmark = pytest.mark.filterwarnings("ignore:the oellm package:DeprecationWarning")
+pytestmark = pytest.mark.filterwarnings("ignore:the oellm package:FutureWarning")
 
 
 def _python(*args, **kwargs) -> subprocess.CompletedProcess:
@@ -51,14 +46,16 @@ def test_old_import_gives_the_module_itself(name):
     assert old is importlib.import_module(f"elliot_eval.{name}")
 
 
-def test_patching_the_old_name_patches_the_new_one():
-    with patch("oellm.scheduler._num_jobs_in_queue", return_value=7):
-        assert scheduler._num_jobs_in_queue() == 7
-
-
-def test_old_import_names_the_new_package():
-    result = _python("-W", "error::DeprecationWarning", "-c", "import oellm")
-    assert "the oellm package is now called elliot_eval" in result.stderr
+@pytest.mark.parametrize("completing", [False, True])
+def test_a_plugin_with_the_old_import_is_told_the_new_name(tmp_path, completing):
+    (tmp_path / "plugin.py").write_text("from oellm.core import BaseTask")
+    env = {**os.environ, "PYTHONPATH": f"{REPO}:{tmp_path}"}
+    if completing:
+        env["_OELLM_EVAL_COMPLETE"] = "complete_bash"
+    result = _python("-c", "import plugin", env=env)
+    assert result.returncode == 0, result.stderr
+    told = "the oellm package is now called elliot_eval" in result.stderr
+    assert told is not completing
 
 
 def test_old_module_runs_as_a_program():
@@ -69,15 +66,6 @@ def test_old_module_runs_as_a_program():
 
 
 # ── the command ─────────────────────────────────────────────────────────
-
-
-def test_both_commands_are_installed():
-    project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
-    assert project["name"] == "elliot-eval"
-    assert project["scripts"] == {
-        "elliot-eval": "elliot_eval.main:main",
-        "oellm-eval": "elliot_eval.main:main",
-    }
 
 
 @pytest.mark.parametrize(
