@@ -93,7 +93,7 @@ class EvalConfig:
     # Quantized model loading (bitsandbytes) for the HF-style engines
     # (lm_eval / lmms_eval / evalchemy). NVIDIA-first: ROCm (LUMI) support
     # depends on bitsandbytes' ROCm build. lighteval rows are unaffected and
-    # contrib suites only opt in via the OELLM_QUANTIZATION env var — the
+    # contrib suites only opt in via the ELLIOT_QUANTIZATION env var — the
     # scheduler warns when such rows are scheduled with a flag set.
     load_in_4bit: bool = False
     load_in_8bit: bool = False

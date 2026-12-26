@@ -17,6 +17,7 @@ import pandas as pd
 from elliot_eval import __version__
 from elliot_eval.constants import EvaluationJob
 from elliot_eval.core import DefaultHFAdapter
+from elliot_eval.env import read_env
 from elliot_eval.results import _collector_git_commit, _load_task_metrics
 from elliot_eval.runner import EvalRunner
 from elliot_eval.task_groups import (
@@ -426,7 +427,7 @@ def schedule_evals(
                 "--local requires --venv-path. Provide a path to a Python virtual "
                 "environment with lm_eval/lighteval installed."
             )
-        local_output = str(Path.cwd() / "oellm-output")
+        local_output = str(Path.cwd() / "elliot-output")
         os.environ.setdefault("EVAL_BASE_DIR", local_output)
         os.environ.setdefault("EVAL_OUTPUT_DIR", local_output)
         os.environ.setdefault("QUEUE_LIMIT", "1")
@@ -616,7 +617,7 @@ def schedule_evals(
                 f"load_in_{quantization} applies to lm_eval/lmms_eval/evalchemy "
                 f"only; rows for suite(s) {', '.join(_unsupported)} run at FULL "
                 f"precision (contrib suites may opt in via the "
-                f"OELLM_QUANTIZATION env var exported to the job)."
+                f"ELLIOT_QUANTIZATION env var exported to the job)."
             )
 
     # Engine --model_args now come from the adapter layer (single source of
@@ -1004,9 +1005,7 @@ def schedule_evals(
         "schema": 1,
         "created_at": timestamp,
         "hostname": socket.gethostname(),
-        "submitted_by": getpass.getuser()
-        if not os.environ.get("OELLM_SUBMITTED_BY")
-        else os.environ["OELLM_SUBMITTED_BY"],
+        "submitted_by": read_env("SUBMITTED_BY")[1] or getpass.getuser(),
         "oellm_version": __version__,
         "scheduler_git_commit": _collector_git_commit(),
         "eval_suites": sorted({str(j.eval_suite) for j in expanded_eval_jobs}),

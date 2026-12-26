@@ -26,7 +26,9 @@ export LIMIT="{limit}"
 export LOG_SAMPLES="{log_samples}"
 # Quantization request ("4bit" / "8bit" / empty). HF-style engines receive it
 # via --model_args below; contrib plugins may opt in by reading this variable.
-export OELLM_QUANTIZATION="{quantization}"
+export ELLIOT_QUANTIZATION="{quantization}"
+# The same under its old name, for plugins written before the rename.
+export OELLM_QUANTIZATION="$ELLIOT_QUANTIZATION"
 # Non-empty => pass --trust_remote_code to lm_eval (dataset-side trust).
 LM_EVAL_TRC="{lm_eval_trc}"
 VENV_PATH="{venv_path}"

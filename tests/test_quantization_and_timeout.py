@@ -63,7 +63,7 @@ class TestQuantizationScheduling:
         # lm_eval (default and gpt-oss branch) + lmms_eval + evalchemy model_args
         # each carry the flag
         assert sbatch.count(",load_in_4bit=True") == 4
-        assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
+        assert 'export ELLIOT_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 
     def test_default_is_full_precision(self, tmp_path, monkeypatch):
@@ -72,7 +72,7 @@ class TestQuantizationScheduling:
         )
         assert "load_in_4bit" not in sbatch
         assert "load_in_8bit" not in sbatch
-        assert 'export OELLM_QUANTIZATION=""' in sbatch
+        assert 'export ELLIOT_QUANTIZATION=""' in sbatch
         assert prov["quantization"] is None
 
     def test_both_flags_rejected(self, tmp_path, monkeypatch):
@@ -121,7 +121,7 @@ class TestRowTimeout:
         assert prov["row_timeout"] == "2h"
 
     def test_submitter_recorded(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OELLM_SUBMITTED_BY", "ci-bot")
+        monkeypatch.setenv("ELLIOT_SUBMITTED_BY", "ci-bot")
         _, prov = _schedule(
             tmp_path, monkeypatch, models="org/m", tasks="hellaswag", n_shot=0
         )

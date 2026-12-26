@@ -153,7 +153,7 @@ def schedule_evals(
             runs all evaluations sequentially in a single process.
         load_in_4bit: Load models 4-bit quantized (bitsandbytes) — applies to the
             lm_eval / lmms_eval / evalchemy engines via --model_args; lighteval rows
-            are unaffected and contrib suites only opt in via the OELLM_QUANTIZATION
+            are unaffected and contrib suites only opt in via the ELLIOT_QUANTIZATION
             env var (a warning lists any full-precision rows). Recorded in the run's
             provenance.json. NVIDIA-first; ROCm (LUMI) support depends on
             bitsandbytes' ROCm build. Mutually exclusive with load_in_8bit.

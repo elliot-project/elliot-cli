@@ -10,7 +10,6 @@ from __future__ import annotations
 import http.client
 import json
 import logging
-import os
 import shlex
 import socket
 import time
@@ -21,8 +20,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from elliot_eval.env import read_env
+
 ENVELOPE_NAME = "eval_results.json"
-DEFAULT_TOKEN_FILE = "~/.config/oellm/dash_token"
+DEFAULT_TOKEN_FILE = "~/.config/elliot-eval/dash_token"
+OLD_DEFAULT_TOKEN_FILE = "~/.config/oellm/dash_token"  # before the rename
 TIMEOUT_S = 30
 BACKOFF_S = (1, 2, 4)  # one entry per retry
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -46,9 +48,9 @@ class PushOutcome:
 
 
 def resolve_server(server: str | None) -> str:
-    url = (server or os.environ.get("OELLM_DASH_URL") or "").strip().rstrip("/")
+    url = (server or read_env("DASH_URL")[1]).strip().rstrip("/")
     if not url:
-        raise PushError("no dashboard address: pass --server or set OELLM_DASH_URL")
+        raise PushError("no dashboard address: pass --server or set ELLIOT_DASH_URL")
     parts = urllib.parse.urlsplit(url)
     try:
         valid = parts.scheme in ("http", "https") and bool(parts.hostname)
@@ -65,21 +67,30 @@ def resolve_server(server: str | None) -> str:
 
 
 def resolve_token(token_file: str | None) -> str:
-    """--token-file, $OELLM_DASH_TOKEN_FILE, $OELLM_DASH_TOKEN, then the default
+    """--token-file, $ELLIOT_DASH_TOKEN_FILE, $ELLIOT_DASH_TOKEN, then the default
     file. There is no option taking the token itself: command lines show up in
     ``ps`` and shell history."""
-    explicit = token_file or os.environ.get("OELLM_DASH_TOKEN_FILE")
-    if explicit:
-        return _read_token_file(Path(explicit).expanduser(), must_exist=True)
-    if os.environ.get("OELLM_DASH_TOKEN", "").strip():
-        return os.environ["OELLM_DASH_TOKEN"].strip()
+    if token_file:
+        return _read_token_file(Path(token_file).expanduser(), must_exist=True)
+    name, value = read_env("DASH_TOKEN_FILE", "DASH_TOKEN")
+    if name == "DASH_TOKEN_FILE":
+        return _read_token_file(Path(value).expanduser(), must_exist=True)
+    if name == "DASH_TOKEN":
+        return value
     token = _read_token_file(Path(DEFAULT_TOKEN_FILE).expanduser(), must_exist=False)
-    if not token:
-        raise PushError(
-            "no dashboard token: put it in ~/.config/oellm/dash_token (chmod 600), "
-            "or set OELLM_DASH_TOKEN_FILE or OELLM_DASH_TOKEN"
+    if token:
+        return token
+    token = _read_token_file(Path(OLD_DEFAULT_TOKEN_FILE).expanduser(), must_exist=False)
+    if token:
+        logging.warning(
+            f"the dashboard token now belongs in {DEFAULT_TOKEN_FILE}; move "
+            f"{OLD_DEFAULT_TOKEN_FILE} there"
         )
-    return token
+        return token
+    raise PushError(
+        f"no dashboard token: put it in {DEFAULT_TOKEN_FILE} (chmod 600), "
+        "or set ELLIOT_DASH_TOKEN_FILE or ELLIOT_DASH_TOKEN"
+    )
 
 
 def _read_token_file(path: Path, *, must_exist: bool) -> str:
@@ -283,9 +294,9 @@ def push_results(
 
     Args:
         path: An eval_results.json file, or a directory searched recursively for them
-        server: Dashboard address, e.g. https://host/elliot-dashboard (default: $OELLM_DASH_URL)
-        token_file: File holding your upload token (default: $OELLM_DASH_TOKEN_FILE,
-            then $OELLM_DASH_TOKEN, then ~/.config/oellm/dash_token)
+        server: Dashboard address, e.g. https://host/elliot-dashboard (default: $ELLIOT_DASH_URL)
+        token_file: File holding your upload token (default: $ELLIOT_DASH_TOKEN_FILE,
+            then $ELLIOT_DASH_TOKEN, then ~/.config/elliot-eval/dash_token)
         dry_run: Show what would be pushed; sends nothing and needs no token
         verbose: Enable verbose logging
     """
