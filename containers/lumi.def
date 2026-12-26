@@ -5,7 +5,7 @@ From: rocm/pytorch:rocm7.2.1_ubuntu24.04_py3.12_pytorch_release_2.9.1
     JUDGEARENA_GIT_REF=45e3b80705f54463f7b67bdeecd8245413eb7457
 
 %labels
-    Author      oellm-cli
+    Author      ELLIOT Eval
     Description Apptainer image for LUMI cluster
     JudgeArenaRef {{ JUDGEARENA_GIT_REF }}
 

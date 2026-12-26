@@ -1,8 +1,8 @@
-"""Tests for the contrib plugin registry (oellm/registry.py)."""
+"""Tests for the contrib plugin registry (elliot_eval/registry.py)."""
 
 import pytest
 
-from oellm import registry
+from elliot_eval import registry
 
 
 class TestRegistryDiscovery:

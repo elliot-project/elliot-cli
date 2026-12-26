@@ -1,13 +1,15 @@
-# ELLIOT Evaluation Platform
+# ELLIOT Eval
 
-A multimodal evaluation framework for scheduling LLM and VLM evaluations across HPC clusters. Built as an orchestration layer over [lm-eval](https://github.com/EleutherAI/lm-evaluation-harness), [lighteval](https://github.com/huggingface/lighteval), and [lmms-eval](https://github.com/EvolvingLMMs-Lab/lmms-eval), with a plugin system for contributing custom benchmarks.
+**ELLIOT Eval** is an open-source platform for evaluating language and multimodal models at scale, from local machines to HPC clusters. It provides unified evaluation orchestration, multilingual benchmarks, automatic dataset preparation, SLURM scheduling and reproducible results.
+
+The benchmarks run on [lm-eval](https://github.com/EleutherAI/lm-evaluation-harness), [lighteval](https://github.com/huggingface/lighteval) and [lmms-eval](https://github.com/EvolvingLMMs-Lab/lmms-eval), and a plugin system lets you add your own.
 
 ## Features
 
-- **Schedule evaluations** on multiple models and tasks: `oellm-eval schedule`
-- **Collect results** and check for missing evaluations: `oellm-eval collect`
-- **Results dashboard**: send results from any cluster to one shared web dashboard: `oellm-eval collect --push`
-- **Diagnose your environment** (cluster vars, HF cache, venv engines): `oellm-eval doctor`
+- **Schedule evaluations** on multiple models and tasks: `elliot-eval schedule`
+- **Collect results** and check for missing evaluations: `elliot-eval collect`
+- **Results dashboard**: send results from any cluster to one shared web dashboard: `elliot-eval collect --push`
+- **Diagnose your environment** (cluster vars, HF cache, venv engines): `elliot-eval doctor`
 - **Task groups** for pre-defined evaluation suites with automatic dataset pre-downloading
 - **Multi-cluster support** with auto-detection (Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, MareNostrum 5)
 - **Image evaluation** via lmms-eval (VQAv2, MMBench, MMMU, ChartQA, DocVQA, TextVQA, OCRBench, OCRBench v2, MathVista, MathVision, MMStar, AI2D, RealWorldQA, MME, MME-RealWorld, SEED-Bench)
@@ -19,7 +21,7 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 
 ## Results Dashboard
 
-`oellm-eval collect --push` sends results from the login node to the [ELLIOT dashboard](http://test.openml.org/elliot-dashboard), so results from all clusters end up in one place.
+`elliot-eval collect --push` sends results from the login node to the [ELLIOT dashboard](https://test.openml.org/elliot-dashboard/), so results from all clusters end up in one place.
 
 <p align="center">
   <img src="docs/images/dashboard-leaderboard.png" alt="Dashboard home page: the best model for text, languages, images, video and audio, and the text models ranked by their average score" width="100%">
@@ -27,7 +29,7 @@ A multimodal evaluation framework for scheduling LLM and VLM evaluations across 
 <p align="center"><sub>Home page with the ranking per modality</sub></p>
 
 <p align="center">
-  <img src="docs/images/dashboard-flow.svg" alt="How results reach the dashboard: evaluations run on offline compute nodes, the login node runs oellm-eval collect --push, and the results travel over HTTPS with a personal token to the dashboard, which checks and stores them" width="100%">
+  <img src="docs/images/dashboard-flow.svg" alt="How results reach the dashboard: evaluations run on offline compute nodes, the login node runs elliot-eval collect --push, and the results travel over HTTPS with a personal token to the dashboard, which checks and stores them" width="100%">
 </p>
 
 Setup: [Publishing Results to the Dashboard](#publishing-results-to-the-dashboard).
@@ -36,13 +38,13 @@ Setup: [Publishing Results to the Dashboard](#publishing-results-to-the-dashboar
 
 | Command | What it does |
 |---|---|
-| `oellm-eval schedule` | Expand models × tasks, pre-download models/datasets on the login node, generate and submit a SLURM array job (or run locally with `--local`) |
-| `oellm-eval eval --config eval.yaml` | Same as `schedule`, driven by a YAML config file; CLI flags override the file |
-| `oellm-eval collect <dir>` | Aggregate result JSONs into `eval_results.csv` + `.json` + `.md`; `--check` writes a re-schedulable CSV of missing jobs |
-| `oellm-eval push <dir>` | Send collected results to the ELLIOT dashboard over HTTPS; also available as `collect --push` |
-| `oellm-eval list-tasks` | Show every task group, its engine, task count, and n-shot settings |
-| `oellm-eval compare <a> <b>` | Diff two collected results (files or run directories) per model × task × n-shot × metric |
-| `oellm-eval doctor` | Diagnose the environment: cluster detection, env vars, HF cache, venv engines |
+| `elliot-eval schedule` | Expand models × tasks, pre-download models/datasets on the login node, generate and submit a SLURM array job (or run locally with `--local`) |
+| `elliot-eval eval --config eval.yaml` | Same as `schedule`, driven by a YAML config file; CLI flags override the file |
+| `elliot-eval collect <dir>` | Aggregate result JSONs into `eval_results.csv` + `.json` + `.md`; `--check` writes a re-schedulable CSV of missing jobs |
+| `elliot-eval push <dir>` | Send collected results to the ELLIOT dashboard over HTTPS; also available as `collect --push` |
+| `elliot-eval list-tasks` | Show every task group, its engine, task count, and n-shot settings |
+| `elliot-eval compare <a> <b>` | Diff two collected results (files or run directories) per model × task × n-shot × metric |
+| `elliot-eval doctor` | Diagnose the environment: cluster detection, env vars, HF cache, venv engines |
 
 ## Quick Start
 
@@ -52,15 +54,15 @@ Setup: [Publishing Results to the Dashboard](#publishing-results-to-the-dashboar
 
 ```bash
 # Install
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 
 # Run evaluations using a task group
-oellm-eval schedule \
+elliot-eval schedule \
     --models "EleutherAI/pythia-160m" \
     --task-groups "open-sci-0.01"
 
 # Image evaluation (requires venv with lmms-eval)
-oellm-eval schedule \
+elliot-eval schedule \
     --models "llava-hf/llava-1.5-7b-hf" \
     --task-groups "image-vqa" \
     --venv-path /path/to/.venv
@@ -76,7 +78,7 @@ For custom environments instead of containers, pass `--venv-path` (see [docs/VEN
 
 ## Task Groups
 
-Task groups are pre-defined evaluation suites in [`task-groups.yaml`](oellm/resources/task-groups.yaml). Each group specifies tasks, their n-shot settings, and HuggingFace dataset mappings.
+Task groups are pre-defined evaluation suites in [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml). Each group specifies tasks, their n-shot settings, and HuggingFace dataset mappings.
 
 ### Text & Multilingual
 
@@ -186,40 +188,40 @@ Audio tasks also run through lmms-eval — use the general venv from [docs/VENV.
 | `tabular-tabfact` | TabFact — is a statement entailed or refuted by a Wikipedia table (few-shot from the train split) | lm-eval (custom task) |
 | `timeseries-tsexam` | TimeSeriesExam — MCQ time-series understanding: trend, seasonality, anomalies, causality (strictly 0-shot) | lm-eval (custom task) |
 
-Both are custom lm-eval task definitions shipped in [`custom_lm_eval_tasks/`](oellm/resources/custom_lm_eval_tasks/) — no plugin needed; see path 2 in the [Contributing Guide](oellm/contrib/CONTRIBUTING.md). TabFact's dataset is script-based, so schedule it with `--trust-remote-code`.
+Both are custom lm-eval task definitions shipped in [`custom_lm_eval_tasks/`](elliot_eval/resources/custom_lm_eval_tasks/) — no plugin needed; see path 2 in the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md). TabFact's dataset is script-based, so schedule it with `--trust-remote-code`.
 
 ### Custom Benchmarks (contrib)
 
-Community-contributed benchmarks that run outside the standard evaluation engines. See the [contrib registry](oellm/contrib/README.md) for the full list.
+Community-contributed benchmarks that run outside the standard evaluation engines. See the [contrib registry](elliot_eval/contrib/README.md) for the full list.
 
 ```bash
 # Run all 8 image benchmarks
-oellm-eval schedule \
+elliot-eval schedule \
     --models "llava-hf/llava-1.5-7b-hf" \
     --task-groups "image-vqa" \
     --venv-path /path/to/.venv
 
 # Run all 5 video benchmarks
-oellm-eval schedule \
+elliot-eval schedule \
     --models "lmms-lab/llava-onevision-7b" \
     --task-groups "video-understanding" \
     --venv-path /path/to/.venv
 
 # Mix image and text benchmarks in one submission
-oellm-eval schedule \
+elliot-eval schedule \
     --models "llava-hf/llava-1.5-7b-hf" \
     --task-groups "image-mmbench,open-sci-0.01" \
     --venv-path /path/to/.venv
 
 # Tabular + time-series benchmarks (custom lm-eval tasks)
-oellm-eval schedule \
+elliot-eval schedule \
     --models "meta-llama/Llama-3.1-8B-Instruct" \
     --task-groups "tabular-tabfact,timeseries-tsexam" \
     --venv-path /path/to/.venv --trust-remote-code
 
 # Use multiple task groups or a super group
-oellm-eval schedule --models "model-name" --task-groups "belebele-eu-5-shot,global-mmlu-eu"
-oellm-eval schedule --models "model-name" --task-groups "oellm-multilingual"
+elliot-eval schedule --models "model-name" --task-groups "belebele-eu-5-shot,global-mmlu-eu"
+elliot-eval schedule --models "model-name" --task-groups "oellm-multilingual"
 ```
 
 ### Filtering by language
@@ -234,25 +236,25 @@ Scope a task group (or super group) to one or more languages by attaching a
 # the simplest way to evaluate a monolingual model on its language across
 # every multilingual benchmark (FLORES, Belebele, Global-MMLU, INCLUDE, MGSM,
 # …), spanning both lm-eval-harness and lighteval.
-oellm-eval schedule --models "my-model" --task-groups "oellm-multilingual[deu_Latn]"
+elliot-eval schedule --models "my-model" --task-groups "oellm-multilingual[deu_Latn]"
 
 # Every benchmark in the registry for one language. `all` is an auto-generated
 # super group (always spans every task group, no hand-maintenance) — use it for
 # the complete per-language set rather than the curated `oellm-multilingual`.
-oellm-eval schedule --models "my-model" --task-groups "all[deu_Latn]"
+elliot-eval schedule --models "my-model" --task-groups "all[deu_Latn]"
 
 # A single benchmark, scoped to German.
-oellm-eval schedule --models "my-model" --task-groups "sib200-eu[deu_Latn]"
+elliot-eval schedule --models "my-model" --task-groups "sib200-eu[deu_Latn]"
 
 # Multiple languages inside one bracket.
-oellm-eval schedule --models "my-model" --task-groups "sib200-eu[fra_Latn|deu_Latn]"
+elliot-eval schedule --models "my-model" --task-groups "sib200-eu[fra_Latn|deu_Latn]"
 
 # Different languages per benchmark in one run — French SIB-200 *and* German FLORES.
-oellm-eval schedule --models "my-model" \
+elliot-eval schedule --models "my-model" \
     --task-groups "sib200-eu[fra_Latn],flores-200-eu-to-eng[deu_Latn]"
 
 # No bracket: the group is unchanged — all of its languages.
-oellm-eval schedule --models "my-model" --task-groups "sib200-eu"
+elliot-eval schedule --models "my-model" --task-groups "sib200-eu"
 ```
 
 Each task's language is derived in code from the `{lang}` value of a
@@ -284,7 +286,7 @@ The `--local` flag lets you run evaluations directly on your machine without a c
 uv pip install "lm-eval==0.4.12" torch transformers accelerate "datasets<4.0.0"
 
 # 2. Run evaluations locally — useful for smoke-testing with a small sample
-oellm-eval schedule \
+elliot-eval schedule \
     --models "EleutherAI/pythia-160m" \
     --tasks "gsm8k" \
     --n-shot 0 \
@@ -293,7 +295,7 @@ oellm-eval schedule \
     --limit 1
 ```
 
-Results are written to `./oellm-output/<timestamp>/results/`.
+Results are written to `./elliot-output/pythia-160m_<timestamp>/results/`.
 
 lmms-eval tasks (image, video, audio) target MPS automatically on macOS; set
 `LMMS_MODEL_ARGS` (for example `device=cpu,device_map=cpu`) to override the
@@ -306,30 +308,30 @@ lm-eval-harness runs always pass `--write_out`, so the job log includes the prom
 ```bash
 export HF_HOME=/path/to/your/shared/hf_cache   # e.g. $WORK/hf_cache on Leonardo
 export HF_HUB_OFFLINE=1
-oellm-eval schedule ... --venv-path .venv --local
+elliot-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script.
+The `HF_HUB_OFFLINE` value is read when you invoke `elliot-eval` and baked into the generated script.
 
 ## Publishing Results to the Dashboard
 
 `push` sends the `eval_results.json` written by `collect` to the
-[ELLIOT dashboard](http://test.openml.org/elliot-dashboard)
+[ELLIOT dashboard](https://test.openml.org/elliot-dashboard/)
 over HTTPS from the login node. Ask the dashboard maintainers (ELLIOT WP4) for
 a personal token, then:
 
 ```bash
-mkdir -p ~/.config/oellm && chmod 700 ~/.config/oellm
-echo '<token>' > ~/.config/oellm/dash_token && chmod 600 ~/.config/oellm/dash_token
-export OELLM_DASH_URL=https://<host>/elliot-dashboard
+mkdir -p ~/.config/elliot-eval && chmod 700 ~/.config/elliot-eval
+echo '<token>' > ~/.config/elliot-eval/dash_token && chmod 600 ~/.config/elliot-eval/dash_token
+export ELLIOT_DASH_URL=https://<host>/elliot-dashboard
 
-oellm-eval collect <run_dir> --push   # collect and push in one step
-oellm-eval push eval_results.json     # push a file collected earlier
+elliot-eval collect <run_dir> --push   # collect and push in one step
+elliot-eval push eval_results.json     # push a file collected earlier
 ```
 
 Pushing the same results twice is harmless, and a failed push never fails
 `collect`. Alternatives to the default token file: `--token-file`,
-`$OELLM_DASH_TOKEN_FILE`, `$OELLM_DASH_TOKEN`.
+`$ELLIOT_DASH_TOKEN_FILE`, `$ELLIOT_DASH_TOKEN`.
 
 <p align="center">
   <img src="docs/images/dashboard-overview.png" alt="Dashboard models page: one score per model and modality, with the best in each column marked" width="100%">
@@ -342,11 +344,11 @@ Override cluster defaults (partition, account, time limit, memory, etc.) with `-
 
 ```bash
 # Use a different partition (e.g. dev-g on LUMI when small-g is crowded)
-oellm-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
+elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
   --slurm-template-var '{"PARTITION":"dev-g"}'
 
 # Multiple overrides: partition, account, time limit, GPUs, exact RAM
-oellm-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
+elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
   --slurm-template-var '{"PARTITION":"dev-g","ACCOUNT":"myproject","TIME":"02:00:00","GPUS_PER_NODE":2,"SLURM_MEM":"96G"}'
 ```
 
@@ -359,7 +361,7 @@ registered in `task-groups.yaml`, so they use the JudgeArena runner
 automatically:
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models /path/to/model \
   --tasks arena-hard-v2.0 \
   --n-shot 0 \
@@ -380,13 +382,13 @@ cluster images, Leonardo, LUMI and CI include it). Use
 `JUDGEARENA_DATA` and `HF_HOME` directories before an offline cluster run:
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
   --models /path/to/model \
   --task-groups judgearena \
   --download-only
 ```
 
-`oellm-eval collect` reads `run-metadata.v1.json` and adds its numeric metrics to
+`elliot-eval collect` reads `run-metadata.v1.json` and adds its numeric metrics to
 the result CSV. It leaves JudgeArena's reports and annotations unchanged.
 
 ## Lighteval Batch Size
@@ -399,7 +401,7 @@ override these defaults:
 
 ```bash
 # Set an explicit batch size (overrides the local/cluster default)
-BATCH_SIZE=8 oellm-eval schedule \
+BATCH_SIZE=8 elliot-eval schedule \
   --models "model-name" \
   --task-groups "belebele-eu-cf" \
   --venv-path /path/to/.venv
@@ -409,7 +411,7 @@ If you need full manual control over all model args, set `MODEL_ARGS`,
 for example:
 
 ```bash
-MODEL_ARGS='batch_size=8' oellm-eval schedule \
+MODEL_ARGS='batch_size=8' elliot-eval schedule \
   --models "model-name" --task-groups "belebele-eu-cf" --venv-path /path/to/.venv
 ```
 
@@ -426,9 +428,9 @@ size that fits, for example:
 
 ```bash
 # 64 GB GPU (one LUMI MI250X GCD): Qwen2.5-7B-Instruct completed both languages
-BATCH_SIZE=1 oellm-eval schedule --models "model-name" --task-groups "gpqa-diamond"
+BATCH_SIZE=1 elliot-eval schedule --models "model-name" --task-groups "gpqa-diamond"
 # 256 GB GPU (MI325X): Qwen3-8B completed 40 Finnish questions
-BATCH_SIZE=4 oellm-eval schedule --models "model-name" --task-groups "gpqa-diamond"
+BATCH_SIZE=4 elliot-eval schedule --models "model-name" --task-groups "gpqa-diamond"
 ```
 
 Expect hours per language: a batch runs until its longest sample stops, so one
@@ -444,10 +446,10 @@ Within one array job, lm-eval tasks that share a model and shot count are run by
 `--chat-template-args` passes settings to the model's chat template, under the model's own names, and turns the chat template on. It works for lm-eval tasks only. `--gen-kwargs` passes generation settings to lm-eval and lmms-eval.
 
 ```bash
-oellm-eval schedule --models "Qwen/Qwen3-8B" --tasks gsm8k --n-shot 0 \
+elliot-eval schedule --models "Qwen/Qwen3-8B" --tasks gsm8k --n-shot 0 \
   --chat-template-args "enable_thinking=true" \
   --gen-kwargs '{"until": ["<|im_end|>"], "max_gen_toks": 8192}'
-oellm-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
+elliot-eval schedule --models "openai/gpt-oss-20b" --tasks gsm8k --n-shot 0 \
   --chat-template-args "reasoning_effort=high" \
   --gen-kwargs '{"until": ["<|return|>"], "max_gen_toks": 8192}'
 ```
@@ -458,16 +460,17 @@ The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at i
 
 ```bash
 # bitsandbytes 4-bit / 8-bit loading (lm-eval, lmms-eval, evalchemy; flags are mutually exclusive)
-oellm-eval schedule --models "model-name" --task-groups "open-sci-0.01" --load-in-4bit
+elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01" --load-in-4bit
 
 # Bound each evaluation row's wall clock: a hung engine fails one row (exit 124)
 # instead of consuming the whole job slice; `collect --check` re-schedules just that row.
 # An lm_eval call that runs several tasks gets ROW_TIMEOUT once per task.
-ROW_TIMEOUT=30m oellm-eval schedule --models "model-name" --task-groups "open-sci-0.01"
+ROW_TIMEOUT=30m elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01"
 ```
 
 Quantization is recorded in the run's provenance. Rows on engines that cannot
 honor it run at full precision — the scheduler lists them at submission time.
+`collect` keeps 4-bit, 8-bit and full-precision scores of a task as separate rows.
 
 ### Workaround for `acc_norm` tasks
 
@@ -491,7 +494,7 @@ honor it run at full precision — the scheduler lists them at submission time.
 
 ## ⚠️ Dataset Pre-Download Warning
 
-**Datasets are only automatically pre-downloaded for tasks defined in [`task-groups.yaml`](oellm/resources/task-groups.yaml).**
+**Datasets are only automatically pre-downloaded for tasks defined in [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml).**
 
 If you use custom tasks via `--tasks` that are not in the task groups registry, the CLI will attempt to look them up but **cannot guarantee the datasets will be cached**. This may cause failures on compute nodes that don't have network access.
 
@@ -499,7 +502,7 @@ If you use custom tasks via `--tasks` that are not in the task groups registry, 
 
 ## Collecting Results
 
-After evaluations complete, collect results into a CSV.  `collect` **recursively** searches the given directory for every `jobs.csv` file and every `.json` result file, so you can point it at a top-level output folder that contains many sub-runs. Alongside the CSV/Markdown tables it writes `eval_results.json` — a versioned envelope that embeds the provenance (engine versions, model revisions, quantization, submitter) of the runs its rows came from, and gives each row its run, `--limit`, quantization and evaluation time; it is also the ingestion format for the ELLIOT evaluation dashboard. When the same result exists from a full evaluation and from a `--limit` test run, the full one is kept; limited rows are marked:
+After evaluations complete, collect results into a CSV.  `collect` **recursively** searches the given directory for every `jobs.csv` file and every `.json` result file, so you can point it at a top-level output folder that contains many sub-runs. Alongside the CSV/Markdown tables it writes `eval_results.json` — a versioned envelope that embeds the provenance (engine versions, model revisions, quantization, submitter) of the runs its rows came from, and gives each row its run, `--limit`, quantization and evaluation time; it is also the ingestion format for the ELLIOT evaluation dashboard. When the same result exists from a full evaluation and from a `--limit` test run, the full one is kept; limited and quantized rows are marked:
 
 ```
 output/
@@ -516,30 +519,32 @@ output/
 
 ```bash
 # Basic collection — writes eval_results.csv, eval_results.json, eval_results.md
-oellm-eval collect /path/to/eval-output-dir
+elliot-eval collect /path/to/eval-output-dir
 
 # Check for missing evaluations and create a CSV for re-running them
-oellm-eval collect /path/to/eval-output-dir --check --output-csv results.csv
+elliot-eval collect /path/to/eval-output-dir --check --output-csv results.csv
 ```
 
 Three output files are written next to your `--output-csv` path: the CSV (raw metric per row), a versioned JSON envelope, and a Markdown table with metrics normalized to a 0–100 scale.
 
-Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any).
+Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `elliot-eval compare` compares only rows whose settings match (a row without recorded settings matches any). `compare` marks scores from a quantized model or a `--limit` run.
 
-All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. The merged jobs list is then compared against all `.json` result files found recursively.
+All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. Runs with different settings (`--load-in-4bit`/`--load-in-8bit`, `--chat-template-args`, `--gen-kwargs`, or `enable_thinking` in `LMMS_MODEL_ARGS`) are checked separately, so a finished run doesn't hide a failed one with other settings. The merged jobs list is then compared against all `.json` result files found recursively.
 
 The `--check` flag outputs a `results_missing.csv` that can be used to re-schedule failed jobs:
 
 ```bash
-oellm-eval schedule --eval-csv-path results_missing.csv
+elliot-eval schedule --eval-csv-path results_missing.csv
 ```
+
+The CSV doesn't hold the settings of the run. `collect` prints the command with them; add your `--venv-path`. A score of NaN counts as missing too.
 
 ## CSV-Based Scheduling
 
 For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, `judgearena`, or a contrib suite name). For `lmms_eval` rows you can name the lmms-eval class after a colon, such as `lmms_eval:qwen3_vl`; without one it is detected from the model:
 
 ```bash
-oellm-eval schedule --eval-csv-path custom_evals.csv
+elliot-eval schedule --eval-csv-path custom_evals.csv
 ```
 
 > **Note:** field values must not contain commas, quotes, or newlines — the SLURM-side reader splits rows on commas, and scheduling rejects such rows with an error. Model args like `model,revision=...` are not supported.
@@ -547,12 +552,14 @@ oellm-eval schedule --eval-csv-path custom_evals.csv
 ## Installation
 
 ```bash
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 ```
+
+If you installed it as `oellm-eval`, let your queued jobs finish first (their scripts use files of the old version), then run `uv tool uninstall oellm-eval` (`uv pip uninstall oellm-eval` in a venv).
 
 Update to latest:
 ```bash
-uv tool upgrade oellm-eval
+uv tool upgrade elliot-eval
 ```
 
 ### JURECA/JSC Specifics
@@ -587,7 +594,7 @@ uv pip install -r requirements-venv-ufal.txt --no-deps
 
 To run an evaluation, you **MUST** include the `--venv-path <installed_venv_path>`, as the UFAL cluster does not support containers (for now, Jun 23 2026), for example:
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
     --models "EleutherAI/pythia-160m" \
     --tasks "gsm8k" \
     --n-shot 0 \
@@ -598,41 +605,41 @@ Later, we will add recommendation for a project-wide setting to share tools and 
 
 ## Supported Clusters
 
-Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
+Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`elliot_eval/resources/clusters.yaml`](elliot_eval/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
 
 ## Environment Diagnostics
 
-`schedule` verifies before submission that the chosen runtime (venv or container) can actually run the scheduled suites — missing engines, missing suite env vars (e.g. `AUDIOBENCH_DIR`), and version-pinned groups on the wrong engine (`dclm-core-22` needs `lm-eval==0.4.9.2`) are rejected with an actionable message instead of failing hours later on a compute node. Bypass with `--skip-checks`.
+`schedule` verifies before submission that the chosen runtime (venv or container) can actually run the scheduled suites — missing engines, missing suite env vars (e.g. `AUDIOBENCH_DIR`), and version-pinned groups on the wrong engine (`dclm-core-22` needs `lm-eval==0.4.9.2`, also as part of `all`) are rejected with an actionable message instead of failing hours later on a compute node. Bypass with `--skip-checks`.
 
 Run the same checks standalone at any time:
 
 ```bash
 # Full report: cluster detection, env vars, HF cache, SLURM binaries, venv engines
-oellm-eval doctor --venv-path /path/to/.venv
+elliot-eval doctor --venv-path /path/to/.venv
 
 # Treat the engines these groups need as required (exit 1 if missing)
-oellm-eval doctor --venv-path /path/to/.venv --task-groups "image-vqa,open-sci-0.01"
+elliot-eval doctor --venv-path /path/to/.venv --task-groups "image-vqa,open-sci-0.01"
 ```
 
 ## CLI Options
 
 ```bash
-oellm-eval schedule --help
-oellm-eval --version   # version, install commit and harness versions, for bug reports
+elliot-eval schedule --help
+elliot-eval --version   # version, install commit and harness versions, for bug reports
 ```
 
 ## Development
 
 ```bash
-git clone https://github.com/elliot-project/elliot-cli.git
-cd elliot-cli
+git clone https://github.com/elliot-project/elliot-eval.git
+cd elliot-eval
 uv sync --extra dev
 
 # Run all unit tests
 uv run pytest tests/ -v
 
 # Download-only mode for testing
-uv run oellm-eval schedule --models "EleutherAI/pythia-160m" --task-groups "open-sci-0.01" --download-only
+uv run elliot-eval schedule --models "EleutherAI/pythia-160m" --task-groups "open-sci-0.01" --download-only
 ```
 
 ## Documentation
@@ -657,19 +664,23 @@ uv run oellm-eval schedule --models "EleutherAI/pythia-160m" --task-groups "open
 | Doc | Description |
 |---|---|
 | [Adding Tasks & Task Groups](docs/TASKS.md) | YAML structure for defining new evaluation suites |
-| [Contributing Custom Benchmarks](oellm/contrib/CONTRIBUTING.md) | Step-by-step guide for adding a contrib plugin |
-| [Contrib Registry](oellm/contrib/README.md) | List of community-contributed benchmarks |
+| [Contributing Custom Benchmarks](elliot_eval/contrib/CONTRIBUTING.md) | Step-by-step guide for adding a contrib plugin |
+| [Contrib Registry](elliot_eval/contrib/README.md) | List of community-contributed benchmarks |
 
 ## Contributing Custom Benchmarks
 
-ELLIOT supports three paths for adding benchmarks:
+There are three paths for adding benchmarks:
 
-1. **Benchmark already in lm-eval / lighteval / lmms-eval** -- add a YAML entry to [`task-groups.yaml`](oellm/resources/task-groups.yaml)
-2. **Custom lm-eval task, no plugin** -- a task YAML plus optional prompt helpers in [`custom_lm_eval_tasks/`](oellm/resources/custom_lm_eval_tasks/); TabFact and TimeSeriesExam are the reference implementations
-3. **Fully custom benchmark** -- drop a contrib plugin into [`oellm/contrib/`](oellm/contrib/)
+1. **Benchmark already in lm-eval / lighteval / lmms-eval** -- add a YAML entry to [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml)
+2. **Custom lm-eval task, no plugin** -- a task YAML plus optional prompt helpers in [`custom_lm_eval_tasks/`](elliot_eval/resources/custom_lm_eval_tasks/); TabFact and TimeSeriesExam are the reference implementations
+3. **Fully custom benchmark** -- drop a contrib plugin into [`elliot_eval/contrib/`](elliot_eval/contrib/)
 
-See the [Contributing Guide](oellm/contrib/CONTRIBUTING.md) for step-by-step instructions.
+See the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md) for step-by-step instructions.
 
 ## Deploying Containers
 
-Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-cli/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-cli/actions/workflows/build-and-push-apptainer.yml).
+Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-eval/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-eval/actions/workflows/build-and-push-apptainer.yml).
+
+## Acknowledgements
+
+ELLIOT Eval grew out of [oellm-eval](https://github.com/OpenEuroLLM/oellm-eval), the evaluation tool of the OpenEuroLLM project, and still merges its updates. It is developed in the European project [ELLIOT](https://www.elliot-ai.eu).

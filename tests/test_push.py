@@ -1,4 +1,4 @@
-"""`oellm-eval push` and `collect --push`, against a fake dashboard on localhost."""
+"""`elliot-eval push` and `collect --push`, against a fake dashboard on localhost."""
 
 import inspect
 import json
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from oellm import push
-from oellm.push import PushError, push_envelope, push_path, push_results
+from elliot_eval import push
+from elliot_eval.push import PushError, push_envelope, push_path, push_results
 
 ENVELOPE = {
     "version": "1.2",
@@ -89,8 +89,9 @@ def envelope(tmp_path):
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
-    for var in ("OELLM_DASH_URL", "OELLM_DASH_TOKEN", "OELLM_DASH_TOKEN_FILE"):
-        monkeypatch.delenv(var, raising=False)
+    for var in ("DASH_URL", "DASH_TOKEN", "DASH_TOKEN_FILE"):
+        monkeypatch.delenv(f"ELLIOT_{var}", raising=False)
+        monkeypatch.delenv(f"OELLM_{var}", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
@@ -103,11 +104,11 @@ class TestRequest:
         assert json.loads(req["body"]) == ENVELOPE
         assert req["headers"]["Authorization"] == "Bearer edt_secret"
         assert req["headers"]["X-Elliot-Source"].endswith(str(envelope.resolve()))
-        assert req["headers"]["User-Agent"].startswith("oellm-eval/")
+        assert req["headers"]["User-Agent"].startswith("elliot-eval/")
 
     def test_prefix_is_kept_in_the_request_path(self, dashboard, envelope, monkeypatch):
         """The hosted dashboard lives under /elliot-dashboard behind a proxy."""
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "edt_x")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "edt_x")
         push_path(envelope, server=dashboard.url + "/elliot-dashboard/")
         assert dashboard.requests[0]["path"] == "/elliot-dashboard/api/ingest"
 
@@ -176,7 +177,7 @@ class TestFailures:
     def test_an_unreachable_dashboard_stops_the_remaining_pushes(
         self, tmp_path, monkeypatch
     ):
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         monkeypatch.setattr(push, "BACKOFF_S", ())
         for name in ("a", "b", "c"):
             d = tmp_path / "out" / name
@@ -227,23 +228,23 @@ class TestConfiguration:
             push.resolve_server("https://dashboard.example.org:abc/elliot")
 
     def test_missing_address_is_a_clear_error(self):
-        with pytest.raises(PushError, match="OELLM_DASH_URL"):
+        with pytest.raises(PushError, match="ELLIOT_DASH_URL"):
             push.resolve_server(None)
 
     def test_token_sources_in_order(self, tmp_path, monkeypatch):
-        default = Path(tmp_path / "home/.config/oellm/dash_token")
+        default = Path(tmp_path / "home/.config/elliot-eval/dash_token")
         default.parent.mkdir(parents=True)
         default.write_text("from-default\n")
         default.chmod(0o600)
         assert push.resolve_token(None) == "from-default"
 
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "from-env")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "from-env")
         assert push.resolve_token(None) == "from-env"
 
         env_file = tmp_path / "env_token"
         env_file.write_text("from-env-file")
         env_file.chmod(0o600)
-        monkeypatch.setenv("OELLM_DASH_TOKEN_FILE", str(env_file))
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN_FILE", str(env_file))
         assert push.resolve_token(None) == "from-env-file"
 
         flag_file = tmp_path / "flag_token"
@@ -271,7 +272,7 @@ class TestConfiguration:
 
 class TestCommand:
     def test_directory_is_searched_recursively(self, dashboard, tmp_path, monkeypatch):
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         for name in ("a", "b/nested"):
             d = tmp_path / "out" / name
             d.mkdir(parents=True)
@@ -289,7 +290,7 @@ class TestCommand:
     def test_a_file_that_is_not_an_envelope_fails_the_command(
         self, dashboard, tmp_path, monkeypatch
     ):
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         csv = tmp_path / "eval_results.csv"
         csv.write_text("model_name,task\nm,copa\n")
         with pytest.raises(SystemExit) as failed:
@@ -301,7 +302,7 @@ class TestCommand:
             push_path(tmp_path, server=dashboard.url)
 
     def test_exit_codes(self, dashboard, envelope, monkeypatch):
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         push_results(str(envelope), server=dashboard.url)  # success: returns
 
         dashboard.responses.append((401, {}, {}))
@@ -314,7 +315,7 @@ class TestCommand:
         assert misconfigured.value.code == 2
 
     def test_registered_as_a_cli_command(self):
-        from oellm.main import app
+        from elliot_eval.main import app
 
         names = {c.name or c.callback.__name__ for c in app.registered_commands}
         assert "push" in names
@@ -335,10 +336,10 @@ class TestCollectPush:
         return tmp_path / "run"
 
     def test_collect_push_publishes_what_it_wrote(self, dashboard, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
-        monkeypatch.setenv("OELLM_DASH_URL", dashboard.url)
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_URL", dashboard.url)
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         run = self._run_dir(tmp_path)
         collect_results(str(run), str(run / "eval_results.csv"), push=True)
 
@@ -348,9 +349,9 @@ class TestCollectPush:
         assert sent["results"][0]["task"] == "copa"
 
     def test_a_failed_push_never_fails_collect(self, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
-        monkeypatch.setenv("OELLM_DASH_URL", "https://dashboard.invalid")
+        monkeypatch.setenv("ELLIOT_DASH_URL", "https://dashboard.invalid")
         monkeypatch.setattr(push, "BACKOFF_S", ())
         run = self._run_dir(tmp_path)
         collect_results(str(run), str(run / "eval_results.csv"), push=True)  # no token
@@ -364,13 +365,13 @@ class TestCollectPush:
         envelope.write_text(json.dumps(ENVELOPE))
         with caplog.at_level("WARNING"):
             assert push.push_after_collect(envelope) is False  # no dashboard address
-        assert f"oellm-eval push {shlex.quote(str(envelope))}" in caplog.text
+        assert f"elliot-eval push {shlex.quote(str(envelope))}" in caplog.text
 
     def test_without_the_flag_nothing_is_sent(self, dashboard, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
-        monkeypatch.setenv("OELLM_DASH_URL", dashboard.url)
-        monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
+        monkeypatch.setenv("ELLIOT_DASH_URL", dashboard.url)
+        monkeypatch.setenv("ELLIOT_DASH_TOKEN", "t")
         run = self._run_dir(tmp_path)
         collect_results(str(run), str(run / "eval_results.csv"))
         assert dashboard.requests == []

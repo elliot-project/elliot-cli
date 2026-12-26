@@ -11,7 +11,7 @@ from importlib.resources import files
 
 import pytest
 
-from oellm.task_groups import _select_tasks
+from elliot_eval.task_groups import _select_tasks
 
 pytest.importorskip("lighteval")
 
@@ -21,7 +21,10 @@ CUSTOM_GROUPS = ["gpqa-diamond"]
 @pytest.fixture(scope="module")
 def reasoning():
     path = (
-        files("oellm.resources") / "custom_lighteval_tasks" / "reasoning" / "reasoning.py"
+        files("elliot_eval.resources")
+        / "custom_lighteval_tasks"
+        / "reasoning"
+        / "reasoning.py"
     )
     spec = importlib.util.spec_from_file_location("reasoning", str(path))
     module = importlib.util.module_from_spec(spec)
@@ -51,7 +54,10 @@ def test_custom_tasks_load_alongside_builtin_registry(custom_tasks):
     from lighteval.tasks.registry import Registry
 
     path = (
-        files("oellm.resources") / "custom_lighteval_tasks" / "reasoning" / "reasoning.py"
+        files("elliot_eval.resources")
+        / "custom_lighteval_tasks"
+        / "reasoning"
+        / "reasoning.py"
     )
     loaded = Registry.load_all_task_configs(
         custom_tasks=str(path), load_multilingual=True

@@ -21,7 +21,7 @@ from importlib.resources import files
 import pytest
 import yaml
 
-from oellm.results import _load_task_metrics, _resolve_metric
+from elliot_eval.results import _load_task_metrics, _resolve_metric
 
 # Realistic lmms-eval result_dict snippets (one per benchmark).
 # Format mirrors what lmms-eval writes: ``"<task>/<metric>,none": <value>``.
@@ -243,7 +243,9 @@ def test_every_snapshot_has_a_task_metrics_entry(task_metrics: dict) -> None:
 # derived from task-groups.yaml so the set cannot drift when benchmarks are
 # added.
 def _image_video_tasks_from_yaml() -> set[str]:
-    data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+    data = yaml.safe_load(
+        (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+    )
     tasks: set[str] = set()
     for gname, g in data.get("task_groups", {}).items():
         if gname.startswith(("image-", "video-")):
@@ -278,14 +280,14 @@ def test_all_required_image_video_tasks_have_snapshot() -> None:
 def test_normalized_value_is_in_zero_to_hundred_range(
     task_name: str, task_metrics: dict
 ) -> None:
-    from oellm.results import _normalize_to_100
+    from elliot_eval.results import _normalize_to_100
 
     value, resolved_key = _resolve_metric(task_name, SNAPSHOTS[task_name], task_metrics)
     normalized = _normalize_to_100(value, resolved_key, task_name)
     assert normalized is not None, (
         f"_normalize_to_100 returned None for {task_name} "
         f"(value={value}, key={resolved_key}). The metric's native scale is "
-        f"not registered in METRIC_NATIVE_SCALE in oellm/results.py."
+        f"not registered in METRIC_NATIVE_SCALE in elliot_eval/results.py."
     )
     assert 0.0 <= normalized <= 100.0, (
         f"Normalized {task_name} = {normalized} is outside [0, 100]. "

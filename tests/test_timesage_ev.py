@@ -22,9 +22,9 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.contrib.timesage_ev import data, serving, upstream
-from oellm.contrib.timesage_ev import suite as ts
-from oellm.contrib.timesage_ev.task import (
+from elliot_eval.contrib.timesage_ev import data, serving, upstream
+from elliot_eval.contrib.timesage_ev import suite as ts
+from elliot_eval.contrib.timesage_ev.task import (
     DATASET_REPO,
     DATASET_REVISION,
     REFERENCE_COMMIT,
@@ -267,7 +267,7 @@ class TestRegistration:
         ]
 
     def test_metric_mapping_and_scale(self):
-        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from elliot_eval.results import METRIC_NATIVE_SCALE, _load_task_metrics
 
         assert _load_task_metrics()[TASK] == "mean_aggregate"
         assert METRIC_NATIVE_SCALE["mean_aggregate"] == 100.0
@@ -310,14 +310,14 @@ class TestRegistration:
             ts.detect_model_flags("org/model")
 
     def _schedule(self, tmp_path, clone, judge="org/judge", **kwargs):
-        from oellm.scheduler import schedule_evals
+        from elliot_eval.scheduler import schedule_evals
 
         env = {"EVAL_OUTPUT_DIR": str(tmp_path / "out"), "TIMESAGE_EV_DIR": str(clone)}
         if judge:
             env["TIMESAGE_EV_JUDGE_MODEL"] = judge
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, env),
         ):
             if not judge:
@@ -342,7 +342,7 @@ class TestRegistration:
         self._schedule(tmp_path, clone)
         sbatch = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch) == 1
-        assert "oellm.contrib.dispatch" in sbatch[0].read_text()
+        assert "elliot_eval.contrib.dispatch" in sbatch[0].read_text()
         df = pd.read_csv(next(tmp_path.glob("**/jobs.csv")))
         assert list(df.columns) == ["model_path", "task_path", "n_shot", "eval_suite"]
         assert sorted(df["task_path"]) == sorted(TASKS)
@@ -524,7 +524,7 @@ class TestServing:
             import os, sys, time
             from pathlib import Path
             sys.path.insert(0, {repo!r})
-            from oellm.contrib.timesage_ev import serving
+            from elliot_eval.contrib.timesage_ev import serving
             serving._POLL_SECONDS = 0.2
             s = serving.start_vllm("model", "org/m", gpus=[], shared=False,
                 extra_args=[], log_path=Path({str(tmp_path / "vllm.log")!r}),
@@ -603,7 +603,7 @@ class TestData:
             raise OSError("offline and not cached")
 
         monkeypatch.setattr(huggingface_hub, "snapshot_download", offline)
-        with pytest.raises(RuntimeError, match="oellm-eval schedule"):
+        with pytest.raises(RuntimeError, match="elliot-eval schedule"):
             data.scenario_dir(SCENARIO)
         # cached snapshot without this scenario's files
         monkeypatch.setattr(
@@ -741,7 +741,7 @@ class TestRun:
         assert sorted(p.name for p in out.parent.iterdir()) == ["abc123.json"]
 
     def test_collect_reads_the_result(self, tmp_path, clone, scenario, servers):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         _run(tmp_path, clone)
         csv_path = tmp_path / "collected.csv"
@@ -913,7 +913,7 @@ class TestRun:
         """In a run scheduled without --limit, the job still needs a full result."""
         import pandas as pd
 
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         _run(tmp_path, clone, {"FAKE_EPISODE": "stopped"})
         run = tmp_path / "run"

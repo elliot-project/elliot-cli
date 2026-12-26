@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from oellm.main import eval_command, schedule_evals
+from elliot_eval.main import eval_command, schedule_evals
 
 
 def _write_yaml(path: Path, data: dict) -> str:
@@ -27,9 +27,9 @@ def _write_yaml(path: Path, data: dict) -> str:
 def _run_eval(tmp_path, **kwargs):
     """Run eval_command with standard dry-run patches."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-        patch("oellm.runner.detect_lmms_model_type", return_value="llava"),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava"),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         eval_command(**kwargs)
@@ -69,7 +69,7 @@ def test_eval_with_config_yaml(tmp_path: Path) -> None:
 
 
 def test_eval_forwards_log_samples() -> None:
-    with patch("oellm.scheduler.schedule_evals") as mock_sched:
+    with patch("elliot_eval.scheduler.schedule_evals") as mock_sched:
         eval_command(
             models="EleutherAI/pythia-70m",
             task_groups="open-sci-0.01",
@@ -77,6 +77,27 @@ def test_eval_forwards_log_samples() -> None:
             dry_run=True,
         )
     assert mock_sched.call_args.kwargs["log_samples"] is True
+
+
+@pytest.mark.parametrize("command", [schedule_evals, eval_command])
+def test_config_settings_reach_the_scheduler(tmp_path: Path, command) -> None:
+    settings = {
+        "chat_template_args": {"enable_thinking": False},
+        "gen_kwargs": "temperature=0.6",
+        "allow_missing_judge": True,
+        "nodelist": "node01",
+        "load_in_4bit": True,
+        "log_samples": True,
+        "tasks_per_job": 3,
+    }
+    cfg = _write_yaml(
+        tmp_path / "eval.yaml",
+        {"models": ["m"], "task_groups": ["open-sci-0.01"], **settings},
+    )
+    with patch("elliot_eval.scheduler.schedule_evals") as mock_sched:
+        command(config=cfg)
+    passed_on = mock_sched.call_args.kwargs
+    assert {key: passed_on[key] for key in settings} == settings
 
 
 # ---------------------------------------------------------------------------
@@ -92,9 +113,9 @@ def test_eval_cli_overrides_yaml_model(tmp_path: Path) -> None:
             "task_groups": ["open-sci-0.01"],
         },
     )
-    with patch("oellm.scheduler.schedule_evals") as mock_sched:
+    with patch("elliot_eval.scheduler.schedule_evals") as mock_sched:
         with (
-            patch("oellm.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._load_cluster_env"),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             eval_command(
@@ -124,9 +145,9 @@ def test_eval_model_config_path_extracted(tmp_path: Path) -> None:
             "task_groups": ["open-sci-0.01"],
         },
     )
-    with patch("oellm.scheduler.schedule_evals") as mock_sched:
+    with patch("elliot_eval.scheduler.schedule_evals") as mock_sched:
         with (
-            patch("oellm.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._load_cluster_env"),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             eval_command(
@@ -152,9 +173,9 @@ def test_eval_mixed_model_list(tmp_path: Path) -> None:
             "task_groups": ["open-sci-0.01"],
         },
     )
-    with patch("oellm.scheduler.schedule_evals") as mock_sched:
+    with patch("elliot_eval.scheduler.schedule_evals") as mock_sched:
         with (
-            patch("oellm.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._load_cluster_env"),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             eval_command(

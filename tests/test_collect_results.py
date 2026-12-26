@@ -3,12 +3,14 @@
 import json
 import os
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from oellm.main import collect_results
+from elliot_eval.main import collect_results
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -840,7 +842,7 @@ class TestCorruptResultFiles:
     def test_rerun_command_quotes_a_bracketed_run_dir(
         self, tmp_path, caplog, monkeypatch
     ):
-        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
         run = tmp_path / "m_sib200-eu[deu_latn|fra_latn]_t"
         (run / "results").mkdir(parents=True)
         (run / "jobs.csv").write_text(
@@ -1037,6 +1039,58 @@ class TestRunDetails:
         rows = {r["task"]: r["quantization"] for r in _envelope(tmp_path)["results"]}
         assert rows == {"copa": "4bit", "belebele_eng_Latn_cf": None}
 
+    def _full_and_4bit(self, root):
+        """A full-precision run and a newer 4-bit run of the same task."""
+        full = _lm_eval_result("copa", 0.8, date=1.7e9)
+        quantized = _lm_eval_result(
+            "copa", 0.6, date=1.8e9, model_args={"pretrained": "m", "load_in_4bit": True}
+        )
+        _make_run(root, "full", None, [full])
+        _make_run(root, "quantized", None, [quantized])
+
+    def test_quantized_and_full_precision_scores_are_both_kept(self, tmp_path):
+        self._full_and_4bit(tmp_path / "runs")
+
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        rows = _envelope(tmp_path)["results"]
+        assert {r["quantization"]: r["performance"] for r in rows} == {
+            None: 0.8,
+            "4bit": 0.6,
+        }
+        table = (tmp_path / "out.md").read_text()
+        assert "| 80.00 |" in table and "| 60.00 ‡ (4bit) |" in table
+        assert "not full precision" in table
+        assert "Sampling settings" not in table  # the same in both rows
+
+    def test_pivot_gives_a_quantized_model_its_own_row(self, tmp_path):
+        self._full_and_4bit(tmp_path / "runs")
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        script = Path(__file__).parents[1] / "scripts" / "pivot_results.py"
+        board = tmp_path / "board.csv"
+        subprocess.run(
+            [sys.executable, script, tmp_path / "out.csv", "-o", board], check=True
+        )
+
+        scores = pd.read_csv(board).set_index("model_name").iloc[:, 0].to_dict()
+        assert scores == {
+            "EleutherAI/pythia-70m": 80.0,
+            "EleutherAI/pythia-70m (4bit)": 60.0,
+        }
+
+    @pytest.mark.parametrize("scheduled, missing", [(None, True), ("4bit", False)])
+    def test_check_wants_full_precision_only_where_it_was_scheduled(
+        self, tmp_path, scheduled, missing
+    ):
+        result = _lm_eval_result("copa", 0.6, model_args="pretrained=m,load_in_4bit=True")
+        run = _make_run(tmp_path / "runs", "r", None, [result], jobs=True)
+        (run / "provenance.json").write_text(json.dumps({"quantization": scheduled}))
+
+        collect_results(str(run), output_csv=str(tmp_path / "out.csv"), check=True)
+
+        assert (tmp_path / "out_missing.csv").exists() is missing
+
     def test_lmms_eval_dates_are_utc_plus_8(self, tmp_path):
         data = {
             "model_name": "m",
@@ -1059,6 +1113,252 @@ class TestRunDetails:
 
         row = _envelope(tmp_path)["results"][0]
         assert (row["run"], row["limit"]) == ("smoke", 8)
+
+
+class TestCheckTellsSettingsApart:
+    """A finished run must not hide a failed one with other settings."""
+
+    THINKING = {"chat_template_args": {"enable_thinking": True}}
+
+    def _run(self, runs, name, *, done, suite="lm_eval", **settings):
+        run = _make_run(runs, name, None, jobs=True)
+        (run / "jobs.csv").write_text(JOBS_CSV.replace("lm_eval", suite))
+        (run / "provenance.json").write_text(json.dumps(settings))
+        if done:
+            engine_args = settings.get("lmms_model_args", "")
+            result = _lm_eval_result("copa", 0.5, model_args=engine_args)
+            write_result(run / "results", result)
+
+    def _check(self, tmp_path, caplog, monkeypatch):
+        """The missing tasks and the log of `collect --check` over all runs."""
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
+        caplog.clear()
+        with caplog.at_level("INFO"):
+            collect_results(
+                str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"), check=True
+            )
+        missing = tmp_path / "out_missing.csv"
+        return list(pd.read_csv(missing)["task_path"]) if missing.exists() else []
+
+    @pytest.mark.parametrize(
+        "settings, command",
+        [
+            (
+                THINKING,
+                "elliot-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
+            ),
+            ({"quantization": "4bit"}, "elliot-eval schedule --load-in-4bit"),
+            (
+                {"gen_kwargs": "temperature=0.6"},
+                "elliot-eval schedule --gen-kwargs temperature=0.6",
+            ),
+            (
+                {
+                    "suite": "lmms_eval:qwen3_vl",
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "max_pixels=1,enable_thinking=True",
+                },
+                "LMMS_MODEL_ARGS=max_pixels=1,enable_thinking=True elliot-eval schedule",
+            ),
+            (
+                {
+                    "suite": "lmms_eval:qwen3_vl",
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "load_in_4bit=True",
+                },
+                "LMMS_MODEL_ARGS=load_in_4bit=True elliot-eval schedule",
+            ),
+        ],
+        ids=["thinking", "4bit", "sampling", "lmms-eval-thinking", "lmms-eval-4bit"],
+    )
+    def test_a_failed_run_is_reported_with_its_settings(
+        self, tmp_path, caplog, monkeypatch, settings, command
+    ):
+        self._run(tmp_path / "runs", "default", done=True)
+        self._run(tmp_path / "runs", "failed", done=False, **settings)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+        assert "Total scheduled jobs: 2" in caplog.text
+        missing = shlex.quote(str(tmp_path / "out_missing.csv"))
+        assert f"run these with: {command} --eval-csv-path {missing}" in caplog.text
+
+        self._run(tmp_path / "runs", "repeated", done=True, **settings)
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    def test_different_settings_are_listed_one_by_one(
+        self, tmp_path, caplog, monkeypatch
+    ):
+        self._run(tmp_path / "runs", "default", done=False)
+        self._run(tmp_path / "runs", "thinking", done=False, **self.THINKING)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]  # one row for both
+        assert "Missing jobs: 2" in caplog.text
+        assert "1 job(s): elliot-eval schedule\n" in caplog.text
+        assert "1 job(s): elliot-eval schedule --chat-template-args" in caplog.text
+
+    @pytest.mark.parametrize("suites", [["lm_eval"], ["lm_eval", "lmms_eval:llava"]])
+    def test_lmms_settings_dont_count_for_the_tasks_of_other_engines(
+        self, tmp_path, caplog, monkeypatch, suites
+    ):
+        exported = {
+            "eval_suites": suites,
+            "lmms_model_args": "enable_thinking=True",
+        }
+        self._run(tmp_path / "runs", "failed", done=False, **exported)
+        self._run(tmp_path / "runs", "repeated", done=True)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    @pytest.mark.parametrize(
+        "failed, repeated",
+        [
+            (
+                {"gen_kwargs": '{"top_p": 0.9, "temperature": 0.6}'},
+                {"gen_kwargs": '{"temperature": 0.6, "top_p": 0.9}'},
+            ),
+            (
+                {"gen_kwargs": '{"top_p": 1.0, "do_sample": true}'},
+                {"gen_kwargs": "do_sample=True,top_p=1"},
+            ),
+            ({"gen_kwargs": "temperature=0.6,"}, {"gen_kwargs": "temperature=0.6,"}),
+            (
+                {
+                    "suite": "lmms_eval:qwen3_vl",
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "enable_thinking=False",
+                },
+                {"suite": "lmms_eval:qwen3_vl"},
+            ),
+            (
+                {"suite": "lighteval", "quantization": "4bit", **THINKING},
+                {"suite": "lighteval"},
+            ),
+        ],
+        ids=["order", "form", "not-pairs", "lmms-eval-default", "lighteval-gets-none"],
+    )
+    def test_settings_that_make_no_difference(
+        self, tmp_path, caplog, monkeypatch, failed, repeated
+    ):
+        self._run(tmp_path / "runs", "failed", done=False, **failed)
+        self._run(tmp_path / "runs", "repeated", done=True, **repeated)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    @pytest.mark.parametrize(
+        "recorded, failed, missing",
+        [
+            ({}, {}, []),
+            ({}, {"quantization": "4bit"}, ["copa"]),
+            ({}, THINKING, ["copa"]),
+            ({}, {"gen_kwargs": "temperature=0.6"}, ["copa"]),
+            ({"model_args": {"enable_thinking": True}}, {}, ["copa"]),
+            ({"model_args": {"enable_thinking": True}}, THINKING, []),
+            ({"model_args": {"load_in_4bit": True}}, {"quantization": "4bit"}, []),
+            ({"gen_kwargs": {"top_p": 0.9}}, {"gen_kwargs": "top_p=0.9"}, []),
+            ({"gen_kwargs": ["odd"], "model_args": ["odd"]}, {}, []),
+            (
+                {"model_args": "pretrained=m,enable_thinking=True"},
+                {"suite": "lmms_eval:qwen3_vl"},
+                ["copa"],
+            ),
+        ],
+    )
+    def test_without_provenance_the_settings_come_from_the_result_file(
+        self, tmp_path, caplog, monkeypatch, recorded, failed, missing
+    ):
+        result = {**_lm_eval_result("copa", 0.5), "chat_template": "{{ messages }}"}
+        result["config"].update(recorded)
+        _make_run(tmp_path / "runs", "old", None, [result], jobs=True, provenance=False)
+        self._run(tmp_path / "runs", "failed", done=False, **failed)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == missing
+
+    def test_a_test_run_is_repeated_as_a_test_run(self, tmp_path, caplog, monkeypatch):
+        self._run(tmp_path / "runs", "smoke", done=False, limit=4)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+        assert "elliot-eval schedule --limit 4 --eval-csv-path" in caplog.text
+
+    def test_a_run_without_provenance_adds_no_job(self, tmp_path, caplog, monkeypatch):
+        _make_run(tmp_path / "runs", "old", None, jobs=True, provenance=False)
+        self._run(tmp_path / "runs", "thinking", done=True, **self.THINKING)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+        assert "Total scheduled jobs: 1" in caplog.text
+
+    def test_the_list_of_an_earlier_check_is_removed(self, tmp_path, caplog, monkeypatch):
+        self._run(tmp_path / "runs", "failed", done=False)
+        assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
+
+        self._run(tmp_path / "runs", "repeated", done=True)
+        assert self._check(tmp_path, caplog, monkeypatch) == []
+
+
+class TestNotANumber:
+    """NaN is what a failed evaluation leaves behind, not a score."""
+
+    @pytest.mark.parametrize("value", [float("nan"), float("inf")])
+    def test_the_job_is_reported_as_missing(self, tmp_path, value):
+        run = _make_run(
+            tmp_path / "runs", "r", None, [_lm_eval_result("copa", value)], jobs=True
+        )
+        collect_results(str(run), output_csv=str(tmp_path / "out.csv"), check=True)
+
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
+        assert not (tmp_path / "out.csv").exists()
+
+    def test_other_metrics_dont_take_its_place(self, tmp_path):
+        result = _lm_eval_result("copa", float("nan"))
+        result["results"]["copa"]["f1,none"] = 0.4
+        assert run_collect(tmp_path, result).empty
+
+    def test_a_group_is_not_replaced_by_its_parts(self, tmp_path):
+        part, whole = {"acc,none": 0.3}, {"acc,none": float("nan")}
+        data = {
+            "model_name": "m",
+            "results": {"mmlu_stem": part, "mmlu": whole, "mmlu_physics": part},
+            "groups": {"mmlu_stem": part, "mmlu": whole},
+            "group_subtasks": {"mmlu": ["mmlu_stem"], "mmlu_stem": ["mmlu_physics"]},
+            "n-shot": {"mmlu_physics": 5},
+        }
+        assert run_collect(tmp_path, data).empty
+
+    @pytest.mark.parametrize("all_metrics", [False, True])
+    @pytest.mark.parametrize(
+        "part, scores", [({"acc,none": float("nan")}, []), ({}, [75.0])]
+    )
+    def test_a_group_with_a_failed_part_is_missing(
+        self, tmp_path, part, scores, all_metrics
+    ):
+        """lmms-eval before 0.7.4 leaves the mean of MVBench's parts to `collect`."""
+        data = {
+            "model_name": "EleutherAI/pythia-70m",
+            "results": {"copa": {"alias": "copa"}, "a": {"acc,none": 75.0}, "b": part},
+            "group_subtasks": {"copa": ["a", "b"]},
+            "n-shot": {"a": 0, "b": 0},
+        }
+        run = _make_run(tmp_path / "runs", "r", None, [data], jobs=True)
+        out = tmp_path / "out.csv"
+        collect_results(
+            str(run), output_csv=str(out), check=True, fetch_all_metrics=all_metrics
+        )
+        rows = _envelope(tmp_path)["results"] if out.exists() else []
+        assert [row["performance"] for row in rows] == scores
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
+
+    def test_the_other_metrics_are_still_listed(self, tmp_path):
+        result = _lm_eval_result("copa", float("nan"))
+        result["results"]["copa"]["f1,none"] = 0.4
+        run = _make_run(tmp_path / "runs", "r", None, [result], jobs=True)
+        collect_results(
+            str(run),
+            output_csv=str(tmp_path / "out.csv"),
+            check=True,
+            fetch_all_metrics=True,
+        )
+        rows = _envelope(tmp_path)["results"]
+        assert [(r["metric"], r["performance"]) for r in rows] == [("f1,none", 0.4)]
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
 
 
 class TestCounters:
@@ -1089,7 +1389,13 @@ class TestJudgeArenaResults:
             },
             "results": {
                 "task": "arena-hard-v2.0",
-                "metrics": {"arena_hard_v20": {"winrate": 0.625, "num_battles": 500}},
+                "metrics": {
+                    "arena_hard_v20": {
+                        "winrate": 0.625,
+                        "num_battles": 500,
+                        "elo": float("nan"),
+                    }
+                },
             },
         }
         run = tmp_path / "run"

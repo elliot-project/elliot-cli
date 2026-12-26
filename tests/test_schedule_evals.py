@@ -8,16 +8,18 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from oellm.main import schedule_evals
+from elliot_eval.main import schedule_evals
 
-_config = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+_config = yaml.safe_load(
+    (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+)
 ALL_TASK_GROUPS = list(_config["task_groups"].keys())
 
 
 @pytest.fixture
 def schedule_env(tmp_path):
     with (
-        patch("oellm.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._load_cluster_env"),
         patch.dict(
             os.environ,
             {"EVAL_OUTPUT_DIR": str(tmp_path), "HF_HOME": str(tmp_path / "hf")},
@@ -30,9 +32,9 @@ def schedule_env(tmp_path):
 def test_schedule_evals(tmp_path, task_groups):
     # n_shot with a group is refused (test_schedule_inputs.py).
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-        patch("oellm.runner.detect_lmms_model_type", return_value="llava"),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava"),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         # ``allow_missing_judge`` so this parametrized smoke test can exercise
@@ -53,10 +55,10 @@ def test_dry_run_command_quotes_a_bracketed_run_dir(tmp_path, caplog, local, com
     # Language brackets end up in the run-dir name; the printed command must
     # still paste into a shell (unquoted, the | starts a pipe).
     with (
-        patch("oellm.main._setup_logging"),  # keep caplog's handler
-        patch("oellm.scheduler._setup_logging"),
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.main._setup_logging"),  # keep caplog's handler
+        patch("elliot_eval.scheduler._setup_logging"),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         caplog.at_level("INFO"),
     ):
@@ -76,8 +78,8 @@ def test_dry_run_command_quotes_a_bracketed_run_dir(tmp_path, caplog, local, com
 def test_schedule_evals_slurm_template_var_overrides(tmp_path):
     """Verify --slurm_template_var JSON overrides appear in the generated sbatch."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {
@@ -113,8 +115,8 @@ def test_schedule_evals_nodelist(tmp_path):
     """Verify --nodelist adds an #SBATCH --nodelist directive to the sbatch."""
     env = {k: v for k, v in os.environ.items() if k != "NODELIST"}
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {**env, "EVAL_OUTPUT_DIR": str(tmp_path)}, clear=True),
     ):
         schedule_evals(
@@ -137,8 +139,8 @@ def test_schedule_evals_no_nodelist(tmp_path):
     """Without --nodelist the directive is stripped from the sbatch."""
     env = {k: v for k, v in os.environ.items() if k != "NODELIST"}
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {**env, "EVAL_OUTPUT_DIR": str(tmp_path)}, clear=True),
     ):
         schedule_evals(
@@ -161,8 +163,8 @@ def test_schedule_evals_nodes(tmp_path):
     kept and substituted."""
     env = {k: v for k, v in os.environ.items() if k != "NODELIST"}
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {**env, "EVAL_OUTPUT_DIR": str(tmp_path), "NODES": "1"},
@@ -193,8 +195,8 @@ def test_schedule_evals_no_nodes(tmp_path):
     """
     env = {k: v for k, v in os.environ.items() if k not in ("NODES", "NODELIST")}
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {**env, "EVAL_OUTPUT_DIR": str(tmp_path)}, clear=True),
     ):
         schedule_evals(
@@ -216,11 +218,11 @@ def test_schedule_evals_no_nodes(tmp_path):
 def test_schedule_evals_limit_runs_evalchemy_debug_subset(tmp_path):
     """evalchemy's own benchmarks ignore --limit, so a limited run also passes --debug."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
-        # oellm replaces caplog's handler
-        patch("oellm.scheduler.logging.warning") as warning,
+        # elliot_eval replaces caplog's handler
+        patch("elliot_eval.scheduler.logging.warning") as warning,
     ):
         schedule_evals(
             models="EleutherAI/pythia-70m",
@@ -244,8 +246,8 @@ def test_schedule_evals_passes_bundled_lighteval_custom_tasks(tmp_path):
     into the container."""
     env = {k: v for k, v in os.environ.items() if k != "LIGHTEVAL_CUSTOM_TASKS"}
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {**env, "EVAL_OUTPUT_DIR": str(tmp_path), "HF_HOME": str(tmp_path / "hf")},
@@ -261,7 +263,10 @@ def test_schedule_evals_passes_bundled_lighteval_custom_tasks(tmp_path):
         )
 
     bundled = (
-        files("oellm.resources") / "custom_lighteval_tasks" / "reasoning" / "reasoning.py"
+        files("elliot_eval.resources")
+        / "custom_lighteval_tasks"
+        / "reasoning"
+        / "reasoning.py"
     )
     sbatch_content = next(tmp_path.glob("**/submit_evals.sbatch")).read_text()
     assert Path(str(bundled)).is_file()
@@ -273,8 +278,8 @@ def test_schedule_evals_passes_bundled_lighteval_custom_tasks(tmp_path):
 def test_schedule_evals_slurm_template_var_invalid_json(tmp_path):
     """Verify invalid slurm_template_var raises ValueError."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         with pytest.raises(ValueError, match="valid JSON object"):
@@ -302,8 +307,8 @@ def test_schedule_evals_slurm_template_var_invalid_json(tmp_path):
 def test_schedule_evals_dry_run_with_full_queue(tmp_path):
     """A full queue must not crash a --dry-run (ZeroDivisionError regression)."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=5),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=5),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "QUEUE_LIMIT": "5"}),
     ):
         schedule_evals(
@@ -328,8 +333,8 @@ def test_schedule_evals_rejects_comma_in_model_path(tmp_path):
         '"EleutherAI/pythia-160m,revision=step100000",hellaswag,0,lm_eval\n'
     )
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         with pytest.raises(ValueError, match="comma"):
@@ -346,11 +351,11 @@ def test_schedule_evals_sbatch_failure_exits_nonzero(tmp_path):
     import subprocess as _subprocess
 
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         patch(
-            "oellm.scheduler.subprocess.run",
+            "elliot_eval.scheduler.subprocess.run",
             side_effect=FileNotFoundError("sbatch"),
         ),
     ):
@@ -366,11 +371,11 @@ def test_schedule_evals_sbatch_failure_exits_nonzero(tmp_path):
         assert excinfo.value.code == 1
 
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         patch(
-            "oellm.scheduler.subprocess.run",
+            "elliot_eval.scheduler.subprocess.run",
             side_effect=_subprocess.CalledProcessError(1, ["sbatch"]),
         ),
     ):
@@ -393,7 +398,7 @@ def test_schedule_evals_local_failure_exits_nonzero(tmp_path):
     with (
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         patch(
-            "oellm.scheduler.subprocess.run",
+            "elliot_eval.scheduler.subprocess.run",
             side_effect=_subprocess.CalledProcessError(7, ["bash"]),
         ),
     ):
@@ -412,10 +417,10 @@ def test_schedule_evals_local_failure_exits_nonzero(tmp_path):
 
 def test_download_only_prepares_packaged_judgearena_task(schedule_env):
     with (
-        patch("oellm.scheduler._ensure_runtime_environment"),
-        patch("oellm.envcheck.check_scheduled_environment"),
-        patch("oellm.scheduler._process_model_paths") as models,
-        patch("oellm.scheduler._download_judgearena_tasks") as download,
+        patch("elliot_eval.scheduler._ensure_runtime_environment"),
+        patch("elliot_eval.envcheck.check_scheduled_environment"),
+        patch("elliot_eval.scheduler._process_model_paths") as models,
+        patch("elliot_eval.scheduler._download_judgearena_tasks") as download,
     ):
         schedule_evals(
             models="local-model",
@@ -448,10 +453,10 @@ def test_schedule_does_not_download_other_judges(
     schedule_env, task, judge_model, skip_checks
 ):
     with (
-        patch("oellm.scheduler._ensure_runtime_environment"),
-        patch("oellm.envcheck.check_scheduled_environment"),
-        patch("oellm.scheduler._process_model_paths") as models,
-        patch("oellm.scheduler._download_judgearena_tasks"),
+        patch("elliot_eval.scheduler._ensure_runtime_environment"),
+        patch("elliot_eval.envcheck.check_scheduled_environment"),
+        patch("elliot_eval.scheduler._process_model_paths") as models,
+        patch("elliot_eval.scheduler._download_judgearena_tasks"),
     ):
         schedule_evals(
             models="local-model",
@@ -470,7 +475,7 @@ def test_schedule_does_not_download_other_judges(
 
 
 def test_schedule_forwards_judgearena_options(schedule_env, tmp_path):
-    with patch("oellm.scheduler._num_jobs_in_queue", return_value=0):
+    with patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0):
         schedule_evals(
             models="local-model",
             tasks="arena-hard-v2.0",

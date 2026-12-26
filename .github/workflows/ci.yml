@@ -67,3 +67,38 @@ jobs:
 
       - name: Run tests
         run: uv run pytest tests/ -v --ignore=tests/integration/ --ignore=tests/test_datasets.py
+
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Build the wheel and the source distribution
+        run: uv build
+
+      - name: Check that the wheel holds every file of the package
+        run: |
+          diff <(git ls-files elliot_eval oellm | sort) \
+               <(unzip -Z1 dist/*.whl | grep -E '^(elliot_eval|oellm)/' | grep -v '/$' | sort)
+
+      - name: Install the wheel in a clean environment and use it
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/clean"
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP"
+          clean/bin/elliot-eval --version
+          clean/bin/oellm-eval --version
+          clean/bin/elliot-eval list-tasks > /dev/null
+          clean/bin/elliot-eval schedule --models EleutherAI/pythia-160m \
+              --task-groups "open-sci-0.01,regiondial-bench" \
+              --venv-path clean --local --dry-run --skip-checks
+          bash -n elliot-output/*/submit_evals.sbatch

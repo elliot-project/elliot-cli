@@ -1,4 +1,4 @@
-"""Tests for the environment pre-flight (oellm/envcheck.py) and doctor."""
+"""Tests for the environment pre-flight (elliot_eval/envcheck.py) and doctor."""
 
 import os
 import sys
@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.envcheck import (
+from elliot_eval.envcheck import (
     FAIL,
     OK,
     WARN,
@@ -109,6 +109,11 @@ class TestContainerMode:
         )
         assert any("dclm-core-22" in p and "silently wrong" in p for p in problems)
 
+    @pytest.mark.parametrize("group, pinned", [("all", True), ("all[deu_Latn]", False)])
+    def test_pinned_group_is_found_inside_a_super_group(self, group, pinned):
+        problems = collect_problems(set(), venv_path=None, group_names=[group])
+        assert any("dclm-core-22" in p for p in problems) is pinned
+
 
 # ---------------------------------------------------------------------------
 # collect_problems — venv mode (live probes against this test venv)
@@ -117,19 +122,20 @@ class TestContainerMode:
 
 class TestVenvMode:
     def test_missing_engine_is_reported(self):
-        # The dev/test venv has no lm-eval installed — the probe must fail.
-        problems = collect_problems({"lm_eval"}, venv_path=TEST_VENV)
+        fake = {"lm_eval": SuiteRequirements(modules=("lm_eval_not_installed",))}
+        with patch.dict("elliot_eval.envcheck.SUITE_REQUIREMENTS", fake):
+            problems = collect_problems({"lm_eval"}, venv_path=TEST_VENV)
         assert len(problems) == 1
         assert "lm_eval" in problems[0]
         assert TEST_VENV in problems[0]
 
     def test_satisfied_requirement_passes(self):
         fake = {"lm_eval": SuiteRequirements(modules=("json",), container_ok=True)}
-        with patch.dict("oellm.envcheck.SUITE_REQUIREMENTS", fake):
+        with patch.dict("elliot_eval.envcheck.SUITE_REQUIREMENTS", fake):
             assert collect_problems({"lm_eval"}, venv_path=TEST_VENV) == []
 
     def test_contrib_env_var_missing(self):
-        # oellm itself is importable in the test venv, so only the env var fails.
+        # elliot_eval itself is importable in the test venv, so only the env var fails.
         env = {k: v for k, v in os.environ.items() if k != "AUDIOBENCH_DIR"}
         problems = collect_problems({"audiobench"}, venv_path=TEST_VENV, env=env)
         assert len(problems) == 1
@@ -151,7 +157,7 @@ class TestVenvMode:
     def test_version_pin_mismatch_reported(self):
         # json imports fine but its "version" is never 9.9.9.
         pins = {"some-group": (("json", "9.9.9"),)}
-        with patch.dict("oellm.envcheck.GROUP_VERSION_PINS", pins):
+        with patch.dict("elliot_eval.envcheck.GROUP_VERSION_PINS", pins):
             problems = collect_problems(
                 set(), venv_path=TEST_VENV, group_names=["some-group"]
             )
@@ -170,7 +176,7 @@ class TestVenvMode:
                 executables=("definitely-not-a-binary-xyz",), container_ok=True
             )
         }
-        with patch.dict("oellm.envcheck.SUITE_REQUIREMENTS", fake):
+        with patch.dict("elliot_eval.envcheck.SUITE_REQUIREMENTS", fake):
             problems = collect_problems({"lighteval"}, venv_path=TEST_VENV)
         assert len(problems) == 1
         assert "definitely-not-a-binary-xyz" in problems[0]
@@ -192,12 +198,26 @@ class TestScheduledEnvironmentCheck:
         assert "no_such_suite" in msg
         assert "--skip-checks" in msg
 
+    @pytest.mark.parametrize("version, warns", [("0.4.12", True), ("0.4.9.2", False)])
+    def test_pinned_tasks_scheduled_on_their_own_give_a_warning(
+        self, caplog, version, warns
+    ):
+        jobs = {("jeopardy", 10), ("squadv2", 0), ("hellaswag", 0), ("arc_easy", 10)}
+        with patch("elliot_eval.envcheck.probe_import", return_value=(True, version)):
+            check_scheduled_environment({"lm_eval"}, venv_path=TEST_VENV, jobs=jobs)
+        # squadv2 runs with other shots there, the last two are in other groups too
+        assert [r.message.split(":")[0] for r in caplog.records] == ["jeopardy"] * warns
+
     def test_scheduler_runs_the_check_when_not_skipping(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch.dict(
+                "elliot_eval.envcheck.SUITE_REQUIREMENTS",
+                {"lm_eval": SuiteRequirements(modules=("lm_eval_not_installed",))},
+            ),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             with pytest.raises(SystemExit, match="lm_eval"):
@@ -205,20 +225,22 @@ class TestScheduledEnvironmentCheck:
                     models="EleutherAI/pythia-70m",
                     tasks="hellaswag",
                     n_shot=0,
-                    venv_path=TEST_VENV,  # dev venv has no lm-eval
+                    venv_path=TEST_VENV,
                     dry_run=True,
                 )
 
     def test_scheduler_passes_with_satisfied_requirements(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         fake = {"lm_eval": SuiteRequirements(modules=("json",), container_ok=True)}
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-            patch("oellm.scheduler._process_model_paths"),
-            patch("oellm.scheduler._lookup_dataset_specs_for_tasks", return_value=[]),
-            patch.dict("oellm.envcheck.SUITE_REQUIREMENTS", fake),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._process_model_paths"),
+            patch(
+                "elliot_eval.scheduler._lookup_dataset_specs_for_tasks", return_value=[]
+            ),
+            patch.dict("elliot_eval.envcheck.SUITE_REQUIREMENTS", fake),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -231,11 +253,11 @@ class TestScheduledEnvironmentCheck:
         assert list(tmp_path.glob("**/submit_evals.sbatch"))
 
     def test_skip_checks_bypasses_the_check(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -302,7 +324,7 @@ class TestLmmsAdapterPreflight:
         return str(tmp_path / "venv")
 
     def test_adapters_are_read_from_suite_strings(self):
-        from oellm.envcheck import lmms_adapters_from_suites
+        from elliot_eval.envcheck import lmms_adapters_from_suites
 
         suites = {
             "lmms_eval:llava_hf",
@@ -315,7 +337,7 @@ class TestLmmsAdapterPreflight:
     def test_unregistered_adapter_is_reported_with_close_matches(
         self, tmp_path, monkeypatch
     ):
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.4"))
         monkeypatch.setattr(
@@ -329,7 +351,7 @@ class TestLmmsAdapterPreflight:
         assert "idefics2" in problems[0]
 
     def test_registered_adapter_passes(self, tmp_path, monkeypatch):
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.4"))
         monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
@@ -342,7 +364,7 @@ class TestLmmsAdapterPreflight:
 
     def test_an_older_lmms_eval_is_refused(self, tmp_path, monkeypatch):
         """It looks for datasets under names `schedule` no longer downloads."""
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, "0.7.2"))
         monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
@@ -352,9 +374,9 @@ class TestLmmsAdapterPreflight:
         assert len(problems) == 1
         assert "0.7.2" in problems[0] and envcheck.LMMS_EVAL_VERSION in problems[0]
 
-    def test_a_package_a_group_needs_is_reported(self, tmp_path, monkeypatch):
+    def test_a_package_a_task_needs_is_reported(self, tmp_path, monkeypatch):
         """Without Polygon3, OCRBench v2 gives 0 for text spotting and goes on."""
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         missing = {"Polygon"}
         monkeypatch.setattr(
@@ -363,25 +385,54 @@ class TestLmmsAdapterPreflight:
         monkeypatch.setattr(envcheck, "lmms_registered_adapters", lambda py: {"llava_hf"})
         venv = self._venv(tmp_path)
 
-        def problems(group):
+        def problems(task):
             return envcheck.collect_problems(
-                {"lmms_eval:llava_hf"}, venv_path=venv, group_names=[group]
+                {"lmms_eval:llava_hf"}, venv_path=venv, jobs={(task, 0)}
             )
 
-        assert problems("image-ocrbench") == []
-        found = problems("image-ocrbench-v2")
+        assert problems("ocrbench") == []
+        found = problems("ocrbench_v2")
         assert len(found) == 1
         assert f"{venv}/bin/python Polygon3" in found[0]
 
         missing.clear()
-        assert problems("image-ocrbench-v2") == []
+        assert problems("ocrbench_v2") == []
 
-    def test_groups_with_extra_packages_exist(self):
-        from oellm.envcheck import GROUP_PACKAGES
-        from oellm.task_groups import _expand_task_groups
+    @pytest.mark.parametrize("how", ["group", "tasks", "csv"])
+    def test_the_package_is_checked_however_a_task_is_scheduled(
+        self, tmp_path, monkeypatch, how
+    ):
+        from elliot_eval.main import schedule_evals
 
-        for group in GROUP_PACKAGES:
-            assert _expand_task_groups([group])
+        monkeypatch.setattr(
+            "elliot_eval.envcheck.probe_import",
+            lambda py, module: (module != "Polygon", "0.7.4"),
+        )
+        monkeypatch.setattr(
+            "elliot_eval.envcheck.lmms_registered_adapters", lambda py: None
+        )
+        model = "llava-hf/llava-interleave-qwen-0.5b-hf"
+        csv = tmp_path / "missing.csv"
+        csv.write_text(
+            f"model_path,task_path,n_shot,eval_suite\n{model},ocrbench_v2,0,lmms_eval\n"
+        )
+        run = {
+            "group": {"models": model, "task_groups": "image-ocrbench-v2"},
+            "tasks": {"models": model, "tasks": "ocrbench_v2", "n_shot": 0},
+            "csv": {"eval_csv_path": str(csv)},
+        }[how]
+        with (
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path / "out")}),
+            pytest.raises(SystemExit, match="Polygon3"),
+        ):
+            schedule_evals(venv_path=self._venv(tmp_path), dry_run=True, **run)
+
+    def test_tasks_with_extra_packages_exist(self):
+        from elliot_eval.envcheck import TASK_PACKAGES
+        from elliot_eval.task_groups import _build_task_suite_map
+
+        assert TASK_PACKAGES.keys() <= _build_task_suite_map().keys()
 
     @pytest.mark.parametrize(
         "version, groups, status",
@@ -395,7 +446,7 @@ class TestLmmsAdapterPreflight:
     def test_doctor_reports_an_older_lmms_eval(
         self, tmp_path, monkeypatch, version, groups, status
     ):
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         monkeypatch.setattr(envcheck, "probe_import", lambda py, mod: (True, version))
         results = run_doctor_checks(venv_path=self._venv(tmp_path), task_groups=groups)
@@ -406,7 +457,7 @@ class TestLmmsAdapterPreflight:
     def test_registry_is_not_probed_when_lmms_eval_is_missing(
         self, tmp_path, monkeypatch
     ):
-        import oellm.envcheck as envcheck
+        import elliot_eval.envcheck as envcheck
 
         monkeypatch.setattr(
             envcheck,

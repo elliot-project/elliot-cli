@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.config import EvalConfig
+from elliot_eval.config import EvalConfig
 
 
 class TestQuantizationConfig:
@@ -37,12 +37,12 @@ class TestQuantizationConfig:
 
 
 def _schedule(tmp_path, monkeypatch, **kw):
-    from oellm.scheduler import schedule_evals
+    from elliot_eval.scheduler import schedule_evals
 
     monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
     ):
         schedule_evals(dry_run=True, skip_checks=True, **kw)
     sbatch = next(tmp_path.glob("**/submit_evals.sbatch")).read_text()
@@ -63,7 +63,7 @@ class TestQuantizationScheduling:
         # lm_eval (default and gpt-oss branch) + lmms_eval + evalchemy model_args
         # each carry the flag
         assert sbatch.count(",load_in_4bit=True") == 4
-        assert 'export OELLM_QUANTIZATION="4bit"' in sbatch
+        assert 'export ELLIOT_QUANTIZATION="4bit"' in sbatch
         assert prov["quantization"] == "4bit"
 
     def test_default_is_full_precision(self, tmp_path, monkeypatch):
@@ -72,7 +72,7 @@ class TestQuantizationScheduling:
         )
         assert "load_in_4bit" not in sbatch
         assert "load_in_8bit" not in sbatch
-        assert 'export OELLM_QUANTIZATION=""' in sbatch
+        assert 'export ELLIOT_QUANTIZATION=""' in sbatch
         assert prov["quantization"] is None
 
     def test_both_flags_rejected(self, tmp_path, monkeypatch):
@@ -121,7 +121,7 @@ class TestRowTimeout:
         assert prov["row_timeout"] == "2h"
 
     def test_submitter_recorded(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OELLM_SUBMITTED_BY", "ci-bot")
+        monkeypatch.setenv("ELLIOT_SUBMITTED_BY", "ci-bot")
         _, prov = _schedule(
             tmp_path, monkeypatch, models="org/m", tasks="hellaswag", n_shot=0
         )
@@ -130,7 +130,7 @@ class TestRowTimeout:
 
 class TestEngineVersionProvenance:
     def test_versions_probed_from_venv(self, tmp_path, monkeypatch):
-        from oellm.scheduler import schedule_evals
+        from elliot_eval.scheduler import schedule_evals
 
         probed = []
 
@@ -139,20 +139,22 @@ class TestEngineVersionProvenance:
             # lighteval "missing" in this venv — must be omitted, not error
             return (module != "lighteval", "9.9.9")
 
-        monkeypatch.setattr("oellm.envcheck.probe_import", fake_probe)
+        monkeypatch.setattr("elliot_eval.envcheck.probe_import", fake_probe)
         venv = tmp_path / "venv"
         (venv / "bin").mkdir(parents=True)
         (venv / "bin" / "python").write_text("")
         monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-            patch("oellm.scheduler._process_model_paths", return_value={}),
-            patch("oellm.scheduler._lookup_dataset_specs_for_tasks", return_value=[]),
-            patch("oellm.envcheck.check_scheduled_environment"),
-            patch("oellm.scheduler.check_scheduled_environment", create=True),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._process_model_paths", return_value={}),
+            patch(
+                "elliot_eval.scheduler._lookup_dataset_specs_for_tasks", return_value=[]
+            ),
+            patch("elliot_eval.envcheck.check_scheduled_environment"),
+            patch("elliot_eval.scheduler.check_scheduled_environment", create=True),
         ):
-            import oellm.envcheck as envcheck_mod
+            import elliot_eval.envcheck as envcheck_mod
 
             monkeypatch.setattr(
                 envcheck_mod, "check_scheduled_environment", lambda *a, **k: None
@@ -197,7 +199,7 @@ class TestAdapterRenderedModelArgs:
         )
         assert 'pretrained="$model_path",trust_remote_code=True' in sbatch
         assert "trust_remote_code=True,pretrained=$model_path" in sbatch
-        assert "model_name=$model_path,trust_remote_code=True," in sbatch
+        assert "model_name=$LIGHT_MODEL,trust_remote_code=True," in sbatch
         assert 'LM_EVAL_TRC="1"' in sbatch
         assert prov["trust_remote_code"] is True
         assert "lm_eval" in prov["engine_model_args"]
@@ -214,7 +216,5 @@ class TestAdapterRenderedModelArgs:
         assert "trust_remote_code=True" not in sbatch
         assert 'pretrained="$model_path",trust_remote_code=False' in sbatch
         assert 'LM_EVAL_TRC=""' in sbatch
-        assert (
-            "model_name=$model_path,cache_dir=$LIGHTEVAL_CACHE_DIR,batch_size" in sbatch
-        )
+        assert "model_name=$LIGHT_MODEL,cache_dir=$LIGHT_CACHE,batch_size" in sbatch
         assert prov["trust_remote_code"] is False

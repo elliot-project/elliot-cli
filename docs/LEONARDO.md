@@ -112,12 +112,12 @@ source elliot-venv/bin/activate
 
 ### Clone the repository
 ```zsh
-git clone https://github.com/elliot-project/elliot-cli.git
+git clone https://github.com/elliot-project/elliot-eval.git
 ```
 
 ### Install in editable mode
 ```zsh
-uv pip install -e ./elliot-cli
+uv pip install -e ./elliot-eval
 ```
 
 ---
@@ -161,9 +161,9 @@ detection, required environment variables, your HF cache, SLURM binaries, and
 (with `--venv-path`) which eval engines your venv actually provides:
 
 ```zsh
-oellm-eval doctor
+elliot-eval doctor
 # with a custom venv and the groups you plan to run:
-oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01"
+elliot-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01"
 ```
 
 ---
@@ -172,12 +172,12 @@ oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01"
 
 ```zsh
 # Run evaluations using a task group (recommended)
-oellm-eval schedule \
+elliot-eval schedule \
     --models "microsoft/DialoGPT-medium,EleutherAI/pythia-160m" \
     --task-groups "open-sci-0.01"
 
 # Or specify individual tasks
-oellm-eval schedule \
+elliot-eval schedule \
     --models "EleutherAI/pythia-160m" \
     --tasks "hellaswag,mmlu" \
     --n-shot 5

@@ -1,6 +1,6 @@
 import pytest
 
-from oellm.task_groups import (
+from elliot_eval.task_groups import (
     DatasetSpec,
     TaskGroup,
     _build_task_suite_map,
@@ -224,7 +224,7 @@ class TestPreDownloadMatchesWhatTheTaskLoads:
         ],
     )
     def test_spec_names_the_loaded_dataset(self, group, repo_id):
-        from oellm.task_groups import _collect_dataset_specs
+        from elliot_eval.task_groups import _collect_dataset_specs
 
         assert repo_id in {spec.repo_id for spec in _collect_dataset_specs([group])}
 

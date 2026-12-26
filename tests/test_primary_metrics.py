@@ -1,4 +1,4 @@
-"""Primary-metric resolution for `oellm-eval collect`.
+"""Primary-metric resolution for `elliot-eval collect`.
 
 The metric a task reports is declared alongside the task itself in
 task-groups.yaml -- a group sets `metric:`, an individual task entry may
@@ -11,8 +11,8 @@ import json
 import pandas as pd
 import pytest
 
-from oellm.main import collect_results
-from oellm.task_groups import _load_task_groups_data, primary_metric_map
+from elliot_eval.main import collect_results
+from elliot_eval.task_groups import _load_task_groups_data, primary_metric_map
 
 
 def test_group_metric_applies_to_every_templated_task():
@@ -103,7 +103,7 @@ def test_missing_declared_metric_drops_the_task(tmp_path, caplog, monkeypatch):
     must surface, and ``collect --check`` then lists the job as missing."""
     # collect_results re-installs the rich root handler, which hides records
     # from caplog; keep pytest's handler in place for this test.
-    monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+    monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
     run = _write_result(tmp_path, "arc_easy", {"acc,none": 0.5})
     out = tmp_path / "out.csv"
     with caplog.at_level("WARNING"):

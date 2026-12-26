@@ -1,4 +1,4 @@
-"""Tests for :func:`oellm.task_groups._build_task_suite_map`.
+"""Tests for :func:`elliot_eval.task_groups._build_task_suite_map`.
 
 The helper powers the ``--tasks`` (bare-task-name) path in the scheduler.
 It must cover every suite we actually support — core YAML-registered suites
@@ -8,7 +8,7 @@ suites (e.g. regiondial_bench).
 
 from __future__ import annotations
 
-from oellm.task_groups import _build_task_suite_map
+from elliot_eval.task_groups import _build_task_suite_map
 
 
 def test_map_is_non_empty():

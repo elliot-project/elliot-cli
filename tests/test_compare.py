@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from rich.console import Console
 
-from oellm.main import compare
+from elliot_eval.main import compare
 
 
 def _make_results_json(path: Path, results: list[dict]) -> Path:
@@ -26,7 +26,7 @@ def _make_results_json(path: Path, results: list[dict]) -> Path:
 def _capture_compare(result_a: str, result_b: str, **kwargs) -> str:
     buf = io.StringIO()
     console = Console(file=buf, highlight=False, markup=False)
-    with patch("oellm.utils._RICH_CONSOLE", console):
+    with patch("elliot_eval.utils._RICH_CONSOLE", console):
         compare(result_a, result_b, **kwargs)
     return buf.getvalue()
 
@@ -209,7 +209,7 @@ def test_compare_empty_results(tmp_path: Path) -> None:
 def _capture_wide(result_a: str, result_b: str) -> str:
     buf = io.StringIO()
     console = Console(file=buf, highlight=False, markup=False, width=200)
-    with patch("oellm.utils._RICH_CONSOLE", console):
+    with patch("elliot_eval.utils._RICH_CONSOLE", console):
         compare(result_a, result_b)
     return buf.getvalue()
 
@@ -244,6 +244,30 @@ def test_compare_matches_a_row_without_recorded_settings(tmp_path: Path) -> None
     output = _capture_wide(str(a), str(b))
     (line,) = [line for line in output.splitlines() if "gsm8k" in line]
     assert "temperature=0" in line and "+0.0200" in line
+
+
+def test_compare_marks_quantized_and_limited_scores(tmp_path: Path) -> None:
+    """Such a score is compared, but never without saying what it is."""
+    a = _make_results_json(tmp_path / "a.json", [_gsm8k(0.80)])
+    b = _make_results_json(
+        tmp_path / "b.json", [{**_gsm8k(0.60), "quantization": "4bit", "limit": 24}]
+    )
+    output = _capture_wide(str(a), str(b))
+    (line,) = [line for line in output.splitlines() if "gsm8k" in line]
+    assert "0.8000 " in line and "0.6000 (4bit, limit 24)" in line
+    assert "-0.2000" in line
+
+
+def test_compare_pairs_like_with_like_first(tmp_path: Path) -> None:
+    quantized = {"quantization": "4bit"}
+    a = _make_results_json(
+        tmp_path / "a.json", [{**_gsm8k(0.60), **quantized}, _gsm8k(0.80)]
+    )
+    b = _make_results_json(
+        tmp_path / "b.json", [_gsm8k(0.81), {**_gsm8k(0.63), **quantized}]
+    )
+    output = _capture_wide(str(a), str(b))
+    assert "+0.0100" in output and "+0.0300" in output
 
 
 def test_compare_keeps_a_run_without_chat_template_apart(tmp_path: Path) -> None:

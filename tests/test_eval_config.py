@@ -1,10 +1,12 @@
 """Tests for EvalConfig: YAML loading, CLI construction, merge, and validation."""
 
+import inspect
 import textwrap
+from dataclasses import fields
 
 import pytest
 
-from oellm.config import EvalConfig, SlurmOverrides
+from elliot_eval.config import EvalConfig, SlurmOverrides
 
 # ---------------------------------------------------------------------------
 # SlurmOverrides
@@ -350,7 +352,7 @@ class TestSlurmTemplateVarJson:
 
 class TestModelConfig:
     def test_modelconfig_defaults(self):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         m = ModelConfig(path="/some/model")
         assert m.path == "/some/model"
@@ -365,7 +367,7 @@ class TestModelConfig:
         assert cfg.models == ["EleutherAI/pythia-70m"]
 
     def test_yaml_named_model_config(self, tmp_path):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         cfg_file = tmp_path / "eval.yaml"
         cfg_file.write_text(
@@ -380,7 +382,7 @@ class TestModelConfig:
         assert m.name == "LLaVA-1.5"
 
     def test_yaml_mixed_models_list(self, tmp_path):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         cfg_file = tmp_path / "eval.yaml"
         cfg_file.write_text(
@@ -478,6 +480,65 @@ class TestMergeProvenance:
         )
         assert yaml_cfg.merge(cli_cfg).judgearena_kwargs == {"judge.model": "VLLM/b"}
 
+    def test_engine_settings_from_yaml_and_cli(self):
+        yaml_cfg = self._yaml_cfg(
+            chat_template_args={"enable_thinking": False},
+            gen_kwargs={"max_gen_toks": 4096, "temperature": 0.6, "do_sample": True},
+            allow_missing_judge=True,
+            nodelist="node01",
+        )
+        merged = yaml_cfg.merge(EvalConfig.from_cli_kwargs())
+        merged.validate()
+        assert merged.chat_template_args == {"enable_thinking": False}
+        assert merged.gen_kwargs == "max_gen_toks=4096,temperature=0.6,do_sample=True"
+        assert merged.allow_missing_judge is True
+        assert merged.nodelist == "node01"
+        cli_cfg = EvalConfig.from_cli_kwargs(
+            chat_template_args="enable_thinking=true",
+            gen_kwargs="max_gen_toks=8",
+            allow_missing_judge=False,
+            nodelist="node02",
+        )
+        merged = yaml_cfg.merge(cli_cfg)
+        assert merged.chat_template_args == "enable_thinking=true"
+        assert merged.gen_kwargs == "max_gen_toks=8"
+        assert merged.allow_missing_judge is False
+        assert merged.nodelist == "node02"
+
+    @pytest.mark.parametrize(
+        "given, passed_on",
+        [
+            ("max_gen_toks=64,until=###", "max_gen_toks=64,until=###"),
+            (
+                {"until": ["a,b"], "max_gen_toks": 8},
+                '{"until": ["a,b"], "max_gen_toks": 8}',
+            ),
+            (None, None),
+        ],
+    )
+    def test_gen_kwargs_text(self, given, passed_on):
+        assert self._yaml_cfg(gen_kwargs=given).gen_kwargs == passed_on
+
+    @pytest.mark.parametrize("nodes", ["n1,n2", ["n1", "n2"]])
+    def test_nodelist_in_the_slurm_block(self, nodes, caplog):
+        assert self._yaml_cfg(slurm={"nodelist": nodes}).nodelist == "n1,n2"
+        assert not caplog.records
+
+    @pytest.mark.parametrize("key", ["chat_template_args", "gen_kwargs"])
+    def test_engine_settings_must_not_be_a_list(self, key):
+        with pytest.raises(ValueError, match=f"{key} must be a mapping or key=value"):
+            self._yaml_cfg(**{key: ["a=1"]}).validate()
+
+    def test_every_schedule_option_has_a_config_key(self):
+        """An option without one would be ignored in a --config file."""
+        from elliot_eval.main import eval_command, schedule_evals
+
+        options = set(inspect.signature(schedule_evals).parameters)
+        assert set(inspect.signature(eval_command).parameters) == options
+        # Set by the slurm: block, and the file itself.
+        options -= {"max_array_len", "slurm_template_var", "config"}
+        assert options <= EvalConfig._KNOWN_KEYS
+
     def test_yaml_judgearena_kwargs_must_be_a_mapping(self):
         cfg = self._yaml_cfg(judgearena_kwargs="judge.model=VLLM/a")
         with pytest.raises(ValueError, match="judgearena_kwargs must be a mapping"):
@@ -529,6 +590,45 @@ class TestSlurmTemplateVarPassthrough:
 # ---------------------------------------------------------------------------
 # unknown YAML keys warn instead of vanishing silently
 # ---------------------------------------------------------------------------
+
+
+class TestYamlFlags:
+    """A quoted "false" reaches Python as text, and any text counts as true."""
+
+    @pytest.mark.parametrize(
+        "written, value",
+        [
+            ("false", False),
+            ('"false"', False),
+            ('"False"', False),
+            ('"no"', False),
+            ('"0"', False),
+            ("n", False),
+            ("true", True),
+            ("y", True),
+            ('"true"', True),
+            ('" Yes "', True),
+        ],
+    )
+    def test_flags_mean_what_they_say(self, tmp_path, written, value):
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text(f"models: [m]\ntask_groups: [g]\ndry_run: {written}\n")
+        assert EvalConfig.from_yaml(str(cfg_file)).dry_run is value
+
+    def test_every_flag_is_read_this_way(self, tmp_path):
+        flags = [f.name for f in fields(EvalConfig) if isinstance(f.default, bool)]
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text("".join(f'{flag}: "false"\n' for flag in flags))
+        config = EvalConfig.from_yaml(str(cfg_file))
+        assert {flag: getattr(config, flag) for flag in flags} == dict.fromkeys(
+            flags, False
+        )
+
+    def test_anything_else_is_refused(self, tmp_path):
+        cfg_file = tmp_path / "eval.yaml"
+        cfg_file.write_text('models: [m]\ntask_groups: [g]\ndry_run: "nope"\n')
+        with pytest.raises(ValueError, match="dry_run must be true or false"):
+            EvalConfig.from_yaml(str(cfg_file))
 
 
 class TestUnknownYamlKeys:

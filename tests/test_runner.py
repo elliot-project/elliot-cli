@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from oellm.constants import EvaluationJob
-from oellm.runner import _ALIAS_MAP, EvalRunner
+from elliot_eval.constants import EvaluationJob
+from elliot_eval.runner import _ALIAS_MAP, EvalRunner
 
 
 class TestCanonicalName:
@@ -59,7 +59,7 @@ class TestResolveSuiteLmmsEval:
             n_shot=0,
             eval_suite="lmms_eval",
         )
-        with patch("oellm.runner.detect_lmms_model_type", return_value="llava_hf"):
+        with patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava_hf"):
             result = runner.resolve_suite(job)
         assert result == "lmms_eval:llava_hf"
 
@@ -71,7 +71,9 @@ class TestResolveSuiteLmmsEval:
             n_shot=0,
             eval_suite="lmms_eval",
         )
-        with patch("oellm.runner.detect_lmms_model_type", return_value="qwen2_5_vl"):
+        with patch(
+            "elliot_eval.runner.detect_lmms_model_type", return_value="qwen2_5_vl"
+        ):
             result = runner.resolve_suite(job)
         assert result == "lmms_eval:qwen2_5_vl"
 
@@ -166,7 +168,7 @@ class TestPrepareJobs:
                 eval_suite="lmms_eval",
             ),
         ]
-        with patch("oellm.runner.detect_lmms_model_type", return_value="llava_hf"):
+        with patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava_hf"):
             runner.prepare_jobs(jobs)
 
         assert jobs[0].eval_suite == "lm_eval"

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Tasks are defined in `oellm/resources/task-groups.yaml`. Only tasks in this file are tested and guaranteed to work. The CLI parses this via `task_groups.py` and expands groups into `(task, n_shot, suite)` tuples for scheduling.
+Tasks are defined in `elliot_eval/resources/task-groups.yaml`. Only tasks in this file are tested and guaranteed to work. The CLI parses this via `task_groups.py` and expands groups into `(task, n_shot, suite)` tuples for scheduling.
 
 Supported evaluation suites:
 
@@ -12,7 +12,7 @@ Supported evaluation suites:
 | `lighteval` | [lighteval](https://github.com/huggingface/lighteval) | Translation / multilingual |
 | `lmms_eval` | [lmms-eval](https://github.com/EvolvingLMMs-Lab/lmms-eval) | Image / video / audio benchmarks |
 | `evalchemy` | [evalchemy](https://github.com/mlfoundations/evalchemy) (fork) | Free-form reasoning (GPQA, MATH500, LiveCodeBench) — needs its own venv, see [VENV.md](VENV.md) |
-| `<contrib name>` | a contrib plugin | Custom benchmarks — see [CONTRIBUTING.md](../oellm/contrib/CONTRIBUTING.md) |
+| `<contrib name>` | a contrib plugin | Custom benchmarks — see [CONTRIBUTING.md](../elliot_eval/contrib/CONTRIBUTING.md) |
 
 `suite` is set at the group level and can be overridden per task — the
 `reasoning` group uses this to mix lm-eval and evalchemy tasks in one group.
@@ -35,7 +35,7 @@ task_groups:
 
 ## Adding a Text Task Group
 
-1. Add your group to `oellm/resources/task-groups.yaml`:
+1. Add your group to `elliot_eval/resources/task-groups.yaml`:
 
 ```yaml
 task_groups:
@@ -54,7 +54,7 @@ task_groups:
 2. Use it:
 
 ```bash
-oellm-eval schedule --models "model-name" --task-groups "my-benchmark"
+elliot-eval schedule --models "model-name" --task-groups "my-benchmark"
 ```
 
 ## Adding an Image Task Group
@@ -77,7 +77,7 @@ task_groups:
 Run with:
 
 ```bash
-oellm-eval schedule --models "path/to/vlm" --task-groups "my-image-benchmark"
+elliot-eval schedule --models "path/to/vlm" --task-groups "my-image-benchmark"
 ```
 
 The lmms-eval model adapter (e.g. `llava_hf`, `qwen2_vl`) is auto-detected
@@ -97,7 +97,7 @@ from the name for others. No manual override is needed.
 | `revisions` | No | task | HF dataset revisions/branches to pre-fetch (default `["main"]`; e.g. MVBench keeps videos on a `video` branch) |
 | `hf_models` | No | task | Auxiliary HF *model* repos to pre-download (e.g. a task router or SAM checkpoint) |
 | `hf_dataset_files` | No | task | Specific files to fetch from a dataset repo: `{repo_id, patterns, revision?}` — use for large repos where only a subset is needed |
-| `metric` | Recommended | group or task | The metric `oellm-eval collect` reports for the task. Without it, collect takes the first common metric key it finds (`--fetch-all-metrics` keeps all of them). JudgeArena tasks need none: collect keeps every metric they report |
+| `metric` | Recommended | group or task | The metric `elliot-eval collect` reports for the task. Without it, collect takes the first common metric key it finds (`--fetch-all-metrics` keeps all of them). JudgeArena tasks need none: collect keeps every metric they report |
 
 ## Language filtering (`group[lang]` brackets)
 
@@ -107,13 +107,13 @@ or `|`:
 
 ```bash
 # The applicable subset of the multilingual super group, for one language
-oellm-eval schedule --models "m" --task-groups "oellm-multilingual[deu_Latn]"
+elliot-eval schedule --models "m" --task-groups "oellm-multilingual[deu_Latn]"
 
 # A single benchmark, scoped to German
-oellm-eval schedule --models "m" --task-groups "sib200-eu[deu_Latn]"
+elliot-eval schedule --models "m" --task-groups "sib200-eu[deu_Latn]"
 
 # Different language per benchmark in one run
-oellm-eval schedule --models "m" \
+elliot-eval schedule --models "m" \
     --task-groups "sib200-eu[fra_Latn],flores-200-eu-to-eng[deu_Latn]"
 ```
 
@@ -138,7 +138,7 @@ code (e.g. `deu_Latn`) from, in order:
 5. A **trailing language code in the task name** (e.g. `arc_challenge_mt_de`),
    used only when no `subset` is given.
 
-The normaliser (`oellm/task_groups.py`) folds the many spellings benchmarks use
+The normaliser (`elliot_eval/task_groups.py`) folds the many spellings benchmarks use
 (`de` / `deu_Latn` / `German` / `deu_latn`) onto one canonical code. To make a
 new benchmark's languages filterable, prefer a `valid_langs` template or a
 language-coded `subset`; if you introduce a spelling the normaliser doesn't yet
@@ -178,7 +178,7 @@ Two details worth knowing:
 ## Custom lighteval tasks
 
 lighteval tasks that are not built into lighteval live in
-`oellm/resources/custom_lighteval_tasks/reasoning/reasoning.py` and are passed to every
+`elliot_eval/resources/custom_lighteval_tasks/reasoning/reasoning.py` and are passed to every
 lighteval run as `--custom-tasks` (override with `--lighteval-custom-tasks` or
 `LIGHTEVAL_CUSTOM_TASKS`). The file must expose a `TASKS_TABLE`; lighteval
 rejects names that collide with its built-in tasks. Each registry entry's
@@ -206,7 +206,7 @@ from the process-global RNG, so it depends on the other tasks in the same run.
 
 To measure bits-per-byte (BPB) on held-out text of your own, for example a
 validation split of your training data, wrap it in a task built from the
-template `oellm/resources/custom_lm_eval_tasks/corpus_bpb/_corpus_bpb_template`:
+template `elliot_eval/resources/custom_lm_eval_tasks/corpus_bpb/_corpus_bpb_template`:
 
 1. Put the text in a folder of your own as JSONL, Parquet or CSV, one document
    per row. BPB needs raw text: data that only exists as token ids must first
@@ -217,11 +217,11 @@ template `oellm/resources/custom_lm_eval_tasks/corpus_bpb/_corpus_bpb_template`:
 3. Schedule it 0-shot with that folder as the task folder:
 
 ```bash
-oellm-eval schedule --models "my-model" --tasks bpb_my_corpus --n-shot 0 \
+elliot-eval schedule --models "my-model" --tasks bpb_my_corpus --n-shot 0 \
     --lm-eval-include-path /path/to/my_bpb_tasks
 ```
 
-`oellm-eval collect` then reports `bits_per_byte` for the task; lower is better.
+`elliot-eval collect` then reports `bits_per_byte` for the task; lower is better.
 lm-eval splits documents longer than the model's context into windows itself.
 
 - `--lm-eval-include-path` replaces the bundled custom tasks for that run, so
@@ -237,6 +237,6 @@ lm-eval splits documents longer than the model's context into windows itself.
 
 For benchmarks that have their own inference scripts, custom metrics, or
 are not part of lm-eval / lighteval / lmms-eval, use the contrib plugin
-system. See [`oellm/contrib/CONTRIBUTING.md`](../oellm/contrib/CONTRIBUTING.md)
-for the full guide and `oellm/contrib/regiondial_bench/` as a reference
+system. See [`elliot_eval/contrib/CONTRIBUTING.md`](../elliot_eval/contrib/CONTRIBUTING.md)
+for the full guide and `elliot_eval/contrib/regiondial_bench/` as a reference
 implementation.

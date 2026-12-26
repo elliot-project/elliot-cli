@@ -1,4 +1,4 @@
-"""Tests for oellm/reporter.py."""
+"""Tests for the JSON and Markdown reports (elliot_eval/results.py)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from oellm.results import SCHEMA_VERSION, write_results_json, write_results_markdown
+from elliot_eval.results import SCHEMA_VERSION, write_results_json, write_results_markdown
 
 _SAMPLE_ROWS = [
     {

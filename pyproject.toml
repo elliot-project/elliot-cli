@@ -1,9 +1,32 @@
 [project]
-name = "oellm-eval"
+name = "elliot-eval"
 version = "0.4.0b1"
-description = "OpenEuroLLM Evaluation CLI"
+description = "Evaluate language and multimodal models at scale, from local machines to SLURM clusters"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
+keywords = [
+    "llm-evaluation",
+    "multimodal-evaluation",
+    "llm-benchmark",
+    "vision-language-models",
+    "multilingual",
+    "slurm",
+    "hpc",
+    "lm-eval",
+    "lighteval",
+    "lmms-eval",
+    "leaderboard",
+    "machine-learning",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "pandas",
     "typer",
@@ -162,17 +185,26 @@ dclm = [
     "tiktoken",
 ]
 
+[project.urls]
+Homepage = "https://www.elliot-ai.eu"
+Repository = "https://github.com/elliot-project/elliot-eval"
+Issues = "https://github.com/elliot-project/elliot-eval/issues"
+Changelog = "https://github.com/elliot-project/elliot-eval/blob/main/CHANGELOG.md"
+Dashboard = "https://test.openml.org/elliot-dashboard/"
+
 [project.scripts]
-oellm-eval = "oellm.main:main"
+elliot-eval = "elliot_eval.main:main"
+# The old command; it prints that it was renamed.
+oellm-eval = "elliot_eval.main:main"
 
 [build-system]
 requires = ["uv_build>=0.7.19,<0.8.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "oellm"
+# oellm is only the old import name; it holds no code of its own.
+module-name = ["elliot_eval", "oellm"]
 module-root = ""
-include = ["oellm/resources/*", "oellm/resources/**/*"]
 
 # Conflict groups: extras with incompatible pins (must live in separate
 # venvs). text/image/video can coexist; evalchemy/dclm cannot share with
@@ -208,8 +240,8 @@ target-version = "py312"
 # Vendored verbatim from QwenLM/PolyMath (eval/scripts.py); keep it byte-for-byte
 # rather than reflowing/relinting upstream code.
 extend-exclude = [
-    "oellm/resources/custom_lm_eval_tasks/polymath/polymath_eval.py",
-    "oellm/contrib/docvqa2026/_vendor_eval_utils.py",
+    "elliot_eval/resources/custom_lm_eval_tasks/polymath/polymath_eval.py",
+    "elliot_eval/contrib/docvqa2026/_vendor_eval_utils.py",
 ]
 
 [tool.ruff.lint]
@@ -230,7 +262,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["oellm"]
+known-first-party = ["elliot_eval"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]

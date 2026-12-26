@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import pytest
 
-from oellm.contrib.spurious_robustness import datasets as ds
-from oellm.contrib.spurious_robustness import prompts
-from oellm.contrib.spurious_robustness.adapter import OpenClipAdapter
-from oellm.contrib.spurious_robustness.metrics import (
+from elliot_eval.contrib.spurious_robustness import datasets as ds
+from elliot_eval.contrib.spurious_robustness import prompts
+from elliot_eval.contrib.spurious_robustness.adapter import OpenClipAdapter
+from elliot_eval.contrib.spurious_robustness.metrics import (
     AverageAccuracy,
     WorstGroupAccuracy,
 )
-from oellm.contrib.spurious_robustness.zeroshot import group_metrics
+from elliot_eval.contrib.spurious_robustness.zeroshot import group_metrics
 
 
 def _records(spec):
@@ -246,7 +246,7 @@ class TestReferenceParity:
 
     def test_class_score_is_max_over_prompts_not_mean(self):
         torch = pytest.importorskip("torch")
-        from oellm.contrib.spurious_robustness.zeroshot import class_scores, predict
+        from elliot_eval.contrib.spurious_robustness.zeroshot import class_scores, predict
 
         image_features = torch.tensor([[1.0, 0.0]])
         prompt_features = [
@@ -261,11 +261,11 @@ class TestReferenceParity:
 
 class TestTasksAndAdapter:
     def test_task_properties(self):
-        from oellm.contrib.spurious_robustness.task import (
+        from elliot_eval.contrib.spurious_robustness.task import (
             SpuriousCelebATask,
             SpuriousImageNetTask,
         )
-        from oellm.contrib.spurious_urbancars.task import SpuriousUrbanCarsTask
+        from elliot_eval.contrib.spurious_urbancars.task import SpuriousUrbanCarsTask
 
         imagenet, celeba, urbancars = (
             SpuriousImageNetTask(),
@@ -300,18 +300,18 @@ class TestTasksAndAdapter:
 
     def test_hub_suite_requires_no_cluster_env_vars(self):
         """Listing UrbanCars' path here would fail CelebA and ImageNet rows."""
-        from oellm.contrib.spurious_robustness import suite
+        from elliot_eval.contrib.spurious_robustness import suite
 
         assert suite.CLUSTER_ENV_VARS == []
 
     def test_urbancars_suite_declares_its_data_dir(self):
         """Declared so the login-node pre-flight catches it before submission."""
-        from oellm.contrib.spurious_urbancars import suite
+        from elliot_eval.contrib.spurious_urbancars import suite
 
         assert suite.CLUSTER_ENV_VARS == ["URBANCARS_DATA_DIR"]
 
     def test_urbancars_without_data_dir_raises_with_guidance(self, tmp_path):
-        from oellm.contrib.spurious_urbancars import suite
+        from elliot_eval.contrib.spurious_urbancars import suite
 
         with pytest.raises(RuntimeError, match="URBANCARS_DATA_DIR"):
             suite.run(
@@ -325,8 +325,8 @@ class TestTasksAndAdapter:
 
     def test_suites_do_not_claim_each_others_results(self):
         """A suite that recognises a file owns its format."""
-        from oellm.contrib.spurious_robustness import suite as hub_suite
-        from oellm.contrib.spurious_urbancars import suite as uc_suite
+        from elliot_eval.contrib.spurious_robustness import suite as hub_suite
+        from elliot_eval.contrib.spurious_urbancars import suite as uc_suite
 
         uc = {
             "model_name_or_path": "m",
@@ -346,7 +346,7 @@ class TestTasksAndAdapter:
         import sys
         from pathlib import Path
 
-        from oellm.envcheck import collect_problems
+        from elliot_eval.envcheck import collect_problems
 
         monkeypatch.delenv("URBANCARS_DATA_DIR", raising=False)
         venv = str(Path(sys.prefix))
@@ -356,7 +356,7 @@ class TestTasksAndAdapter:
         assert collect_problems({"spurious_robustness"}, venv_path=venv) == []
 
     def test_unknown_task_raises(self, tmp_path):
-        from oellm.contrib.spurious_robustness import suite
+        from elliot_eval.contrib.spurious_robustness import suite
 
         with pytest.raises(ValueError, match="Unknown task"):
             suite.run(
@@ -378,11 +378,11 @@ class TestSchedule:
         from pathlib import Path
         from unittest.mock import patch
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -397,7 +397,7 @@ class TestSchedule:
         self._schedule(tmp_path, "spurious-celeba")
         sbatch = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch) == 1
-        assert "oellm.contrib.dispatch" in sbatch[0].read_text()
+        assert "elliot_eval.contrib.dispatch" in sbatch[0].read_text()
 
     def test_jobs_csv_carries_the_suite_and_task(self, tmp_path):
         import pandas as pd

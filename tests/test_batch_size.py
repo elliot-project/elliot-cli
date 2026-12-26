@@ -4,16 +4,16 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.scheduler import _resolve_lm_eval_batch_size
+from elliot_eval.scheduler import _resolve_lm_eval_batch_size
 
 
 def _schedule(tmp_path, monkeypatch, **kw):
-    from oellm.scheduler import schedule_evals
+    from elliot_eval.scheduler import schedule_evals
 
     monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
     ):
         schedule_evals(dry_run=True, skip_checks=True, **kw)
     return next(tmp_path.glob("**/submit_evals.sbatch")).read_text()

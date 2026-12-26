@@ -16,7 +16,7 @@ debugging the first cluster smoke test:
 * AudioBench writes scores to the hardcoded path
   ``$cwd/log_for_all_models/<model_name>/<dataset>_<metric>_score.json``.
 * Without ``--overwrite True`` AudioBench skips evaluation when a stale
-  score file exists, so :func:`oellm.contrib.audiobench.suite.run` always
+  score file exists, so :func:`elliot_eval.contrib.audiobench.suite.run` always
   passes that flag.
 """
 
@@ -30,7 +30,7 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.task_groups import (
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
     get_all_task_group_names,
@@ -90,24 +90,24 @@ ALL_PHASE1_TASKS = NEW_TASKS | DUAL_TASKS
 
 class TestTaskRegistry:
     def test_registry_has_exactly_27_tasks(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         assert len(AUDIOBENCH_TASKS) == 27
 
     def test_registry_covers_all_phase1_task_names(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         names = {t.name for t in AUDIOBENCH_TASKS}
         assert names == ALL_PHASE1_TASKS
 
     def test_every_task_has_audiobench_prefix(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         for t in AUDIOBENCH_TASKS:
             assert t.name.startswith("audiobench_"), t.name
 
     def test_every_task_has_audiollms_or_amao_hf_repo(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         for t in AUDIOBENCH_TASKS:
             assert t.hf_repo.startswith(("AudioLLMs/", "amao0o0/")), (
@@ -115,14 +115,14 @@ class TestTaskRegistry:
             )
 
     def test_asr_tasks_all_use_wer(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         for t in AUDIOBENCH_TASKS:
             if t.family == "asr":
                 assert t.metric == "wer", f"{t.name}: {t.metric}"
 
     def test_st_tasks_all_use_bleu(self):
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         for t in AUDIOBENCH_TASKS:
             if t.family == "st":
@@ -134,7 +134,7 @@ class TestTaskRegistry:
         (``gigaspeech2_thai``/``_indo``/``_viet``) — there is no
         ``--data_dir`` flag.
         """
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         gs2 = [t for t in AUDIOBENCH_TASKS if "gigaspeech2" in t.name]
         assert len(gs2) == 3
@@ -150,7 +150,7 @@ class TestTaskRegistry:
         via the hyphen-prefixed split-suffixed dataset_name
         (``spoken-mqa_<split>``).
         """
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         smqa = [t for t in AUDIOBENCH_TASKS if "spoken_mqa" in t.name]
         assert len(smqa) == 4
@@ -166,7 +166,7 @@ class TestTaskRegistry:
         """Upstream metric for spoken-mqa is ``acc`` (the canonical key
         we expose externally is ``accuracy``).
         """
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS
+        from elliot_eval.contrib.audiobench.task import AUDIOBENCH_TASKS
 
         for t in AUDIOBENCH_TASKS:
             if "spoken_mqa" in t.name:
@@ -174,7 +174,7 @@ class TestTaskRegistry:
                 assert t.upstream_metric == "acc"
 
     def test_get_task_spec_returns_spec(self):
-        from oellm.contrib.audiobench.task import get_task_spec
+        from elliot_eval.contrib.audiobench.task import get_task_spec
 
         spec = get_task_spec("audiobench_librispeech_test_clean")
         assert spec.upstream_name == "librispeech_test_clean"
@@ -182,7 +182,7 @@ class TestTaskRegistry:
         assert spec.family == "asr"
 
     def test_get_task_spec_unknown_raises(self):
-        from oellm.contrib.audiobench.task import get_task_spec
+        from elliot_eval.contrib.audiobench.task import get_task_spec
 
         with pytest.raises(KeyError, match="Unknown AudioBench task"):
             get_task_spec("audiobench_does_not_exist")
@@ -191,7 +191,10 @@ class TestTaskRegistry:
         """``data_dir`` was removed once we discovered AudioBench has no
         such flag; guard against accidental reintroduction.
         """
-        from oellm.contrib.audiobench.task import AUDIOBENCH_TASKS, AudioBenchTaskSpec
+        from elliot_eval.contrib.audiobench.task import (
+            AUDIOBENCH_TASKS,
+            AudioBenchTaskSpec,
+        )
 
         # Field removed entirely from the dataclass.
         assert "data_dir" not in AudioBenchTaskSpec.__dataclass_fields__
@@ -214,8 +217,8 @@ class TestAudioBenchModelAdapter:
 
     @pytest.fixture
     def adapter_cls(self):
-        from oellm.contrib.audiobench.adapter import AudioBenchModelAdapter
-        from oellm.core.base_model_adapter import BaseModelAdapter
+        from elliot_eval.contrib.audiobench.adapter import AudioBenchModelAdapter
+        from elliot_eval.core.base_model_adapter import BaseModelAdapter
 
         return AudioBenchModelAdapter, BaseModelAdapter
 
@@ -271,7 +274,7 @@ class TestAudioBenchModelAdapter:
         assert cls("random/unknown-model").to_contrib_flags() is None
 
     def test_module_level_detect_function(self):
-        from oellm.contrib.audiobench.adapter import detect_audiobench_model_type
+        from elliot_eval.contrib.audiobench.adapter import detect_audiobench_model_type
 
         assert (
             detect_audiobench_model_type("Qwen/Qwen2-Audio-7B-Instruct")
@@ -288,7 +291,7 @@ class TestAudioBenchModelAdapter:
 class TestSuiteProtocol:
     @pytest.fixture
     def suite(self):
-        import oellm.contrib.audiobench.suite as s
+        import elliot_eval.contrib.audiobench.suite as s
 
         return s
 
@@ -464,7 +467,7 @@ class TestRegistryDiscovery:
     def test_audiobench_suite_is_auto_discovered(self):
         # Clear the _discover() cache so this test doesn't rely on import
         # order from earlier tests.
-        from oellm import registry
+        from elliot_eval import registry
 
         registry._discover.cache_clear()
         mod = registry.get_suite("audiobench")
@@ -474,7 +477,7 @@ class TestRegistryDiscovery:
         assert hasattr(mod, "detect_model_flags")
 
     def test_task_groups_merged_into_registry(self):
-        from oellm import registry
+        from elliot_eval import registry
 
         registry._discover.cache_clear()
         merged = registry.get_all_task_groups()
@@ -489,8 +492,8 @@ class TestRegistryDiscovery:
 
 class TestRunnerIntegration:
     def test_resolve_suite_appends_audiobench_dispatch_key(self):
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         runner = EvalRunner()
         job = EvaluationJob(
@@ -511,8 +514,8 @@ class TestRunnerIntegration:
         suite name; :func:`suite.run` then raises a clear error at
         dispatch time rather than fabricating a fake key.
         """
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         runner = EvalRunner()
         job = EvaluationJob(
@@ -582,7 +585,7 @@ class TestRunHarness:
         return fake_run
 
     def test_run_missing_audiobench_dir_raises(self, tmp_path):
-        from oellm.contrib.audiobench.suite import run
+        from elliot_eval.contrib.audiobench.suite import run
 
         with pytest.raises(RuntimeError, match="AUDIOBENCH_DIR must be set"):
             run(
@@ -595,7 +598,7 @@ class TestRunHarness:
             )
 
     def test_run_missing_entrypoint_raises(self, tmp_path):
-        from oellm.contrib.audiobench.suite import run
+        from elliot_eval.contrib.audiobench.suite import run
 
         bad_dir = tmp_path / "not-audiobench"
         bad_dir.mkdir()
@@ -614,7 +617,7 @@ class TestRunHarness:
         ``None`` (adapter found no match), :func:`run` must fail loudly
         rather than invoking AudioBench with a missing/empty model_name.
         """
-        from oellm.contrib.audiobench.suite import run
+        from elliot_eval.contrib.audiobench.suite import run
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         with pytest.raises(RuntimeError, match="Could not map model_path"):
@@ -629,7 +632,7 @@ class TestRunHarness:
 
     def test_run_refuses_a_checkpoint_of_a_stock_only_family(self, tmp_path, monkeypatch):
         """A CSV row can carry "audiobench:<key>" for any path."""
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         started = []
@@ -646,13 +649,13 @@ class TestRunHarness:
         assert started == []
 
     def test_run_invokes_subprocess_with_expected_cli(self, tmp_path):
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(ab_dir, score_value=0.063),
         ) as mock_sp:
             suite.run(
@@ -667,7 +670,7 @@ class TestRunHarness:
         assert mock_sp.call_count == 1
         cmd = mock_sp.call_args.args[0]
         assert cmd[0] == sys.executable
-        assert cmd[1].endswith("oellm/contrib/audiobench/launch.py")
+        assert cmd[1].endswith("elliot_eval/contrib/audiobench/launch.py")
 
         assert cmd[cmd.index("--audiobench-dir") + 1] == str(ab_dir)
         assert cmd[cmd.index("--dataset-name") + 1] == "librispeech_test_clean"
@@ -690,13 +693,13 @@ class TestRunHarness:
         """GigaSpeech2 splits are dispatched via the dataset_name itself
         (``gigaspeech2_thai``), not a ``--data_dir`` flag.
         """
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(ab_dir, score_value=0.12),
         ) as mock_sp:
             suite.run(
@@ -713,13 +716,13 @@ class TestRunHarness:
         assert "--data_dir" not in cmd
 
     def test_run_omits_number_of_samples_when_limit_empty(self, tmp_path):
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(ab_dir, score_value=0.1),
         ) as mock_sp:
             suite.run(
@@ -735,13 +738,13 @@ class TestRunHarness:
         assert "--number-of-samples" not in cmd
 
     def test_run_nonzero_exit_raises(self, tmp_path):
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             return_value=_FakeCompletedProcess(1),
         ):
             with pytest.raises(RuntimeError, match="AudioBench exited with code 1"):
@@ -759,13 +762,13 @@ class TestRunHarness:
         tolerate both ``{"wer": 0.05}`` and
         ``{"metrics": {"wer": {"score": 0.05}}}`` layouts.
         """
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(
                 ab_dir, score_value=0.051, body_shape="nested"
             ),
@@ -789,13 +792,13 @@ class TestRunHarness:
         expected path, surface a clear error rather than producing an
         empty CSV row downstream.
         """
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(
                 ab_dir, score_value=0.0, body_shape="no_file"
             ),
@@ -813,13 +816,13 @@ class TestRunHarness:
                 )
 
     def test_run_score_file_without_metric_key_raises(self, tmp_path):
-        from oellm.contrib.audiobench import suite
+        from elliot_eval.contrib.audiobench import suite
 
         ab_dir = self._fake_audiobench_tree(tmp_path)
         output_path = tmp_path / "result.json"
 
         with patch(
-            "oellm.contrib.audiobench.suite.subprocess.run",
+            "elliot_eval.contrib.audiobench.suite.subprocess.run",
             side_effect=self._fake_run_writing_score(
                 ab_dir, score_value=0.0, body_shape="missing_metric"
             ),
@@ -864,7 +867,7 @@ def qwen2_audio_7b_instruct_model_loader(self):
 
 def test_suite_run_evaluates_the_checkpoint(tmp_path):
     """Real launch.py against a minimal AudioBench tree whose loader records its weights."""
-    from oellm.contrib.audiobench import suite
+    from elliot_eval.contrib.audiobench import suite
 
     ab_dir = tmp_path / "AudioBench"
     (ab_dir / "src" / "model_src").mkdir(parents=True)
@@ -918,11 +921,11 @@ class TestScheduleEvalsDryRun:
     def test_dry_run_writes_audiobench_suite_to_csv(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -949,11 +952,11 @@ class TestScheduleEvalsDryRun:
         """
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -971,11 +974,11 @@ class TestScheduleEvalsDryRun:
         assert "audiobench:Qwen2-Audio-7B-Instruct" in suites
 
     def test_dry_run_sbatch_contains_contrib_dispatch(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -989,7 +992,7 @@ class TestScheduleEvalsDryRun:
         sbatch_files = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch_files) == 1
         content = sbatch_files[0].read_text()
-        assert "oellm.contrib.dispatch" in content
+        assert "elliot_eval.contrib.dispatch" in content
         # LIMIT is exported so contrib plugins can read it.
         assert "export LIMIT=" in content
 
@@ -1003,7 +1006,7 @@ class TestCollectResultsCompat:
     def test_collect_results_parses_audiobench_json(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import collect_results
+        from elliot_eval.main import collect_results
 
         results_dir = tmp_path / "results"
         results_dir.mkdir()
