@@ -1,8 +1,8 @@
-"""Publish collected results to an ELLIOT dashboard (``oellm-eval push``).
+"""Publish collected results to an ELLIOT dashboard (``elliot-eval push``).
 
 Runs on cluster login nodes, which have outbound HTTPS but accept no inbound
 connections: results are pushed out, the dashboard never reaches in. Standard
-library only, so it works in whatever environment already runs ``oellm-eval``.
+library only, so it works in whatever environment already runs ``elliot-eval``.
 """
 
 from __future__ import annotations
@@ -152,7 +152,7 @@ def push_envelope(
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
             "X-Elliot-Source": _source_label(path),
-            "User-Agent": f"oellm-eval/{__version__}",
+            "User-Agent": f"elliot-eval/{__version__}",
         },
     )
     opener = urllib.request.build_opener(_NoRedirect)
@@ -314,7 +314,7 @@ def push_after_collect(envelope: Path) -> bool:
         ok = False
     if not ok:
         logging.warning(
-            "results are saved locally; retry with: oellm-eval push "
+            "results are saved locally; retry with: elliot-eval push "
             + shlex.quote(str(envelope))
         )
     return ok

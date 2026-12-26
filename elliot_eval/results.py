@@ -493,7 +493,7 @@ def _schedule_command(provenance: dict | None, quantization: str | None = None) 
         return ""
     provenance = provenance or {}
     quantization = quantization or provenance.get("quantization")
-    command = ["oellm-eval", "schedule"]
+    command = ["elliot-eval", "schedule"]
     if quantization:
         command.append(f"--load-in-{quantization}")
     if provenance.get("chat_template_args"):
@@ -701,7 +701,7 @@ def collect_results(
         check: Check for missing evaluations and create a missing jobs CSV
         fetch_all_metrics: Emit one row per numeric metric the engine reported
             instead of only the task's primary metric
-        push: Also push the collected results to the dashboard (see `oellm-eval push`)
+        push: Also push the collected results to the dashboard (see `elliot-eval push`)
         verbose: Enable verbose logging
     """
     _setup_logging(verbose)
@@ -1273,7 +1273,7 @@ def collect_results(
             missing_df.to_csv(missing_csv, index=False)
             logging.info(f"Missing jobs saved to: {missing_csv}")
             commands = Counter(
-                job["_command"] or "oellm-eval schedule" for job in missing_jobs
+                job["_command"] or "elliot-eval schedule" for job in missing_jobs
             )
             if len(commands) == 1:
                 logging.info(

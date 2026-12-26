@@ -506,7 +506,7 @@ class EvalConfig:
         if self.n_shot and self.task_groups and not self.tasks:
             raise ValueError(
                 "n_shot applies to tasks only; task groups set their own shots "
-                "(see oellm-eval list-tasks)."
+                "(see elliot-eval list-tasks)."
             )
 
         if self.n_shot:

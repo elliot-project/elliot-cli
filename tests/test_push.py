@@ -1,4 +1,4 @@
-"""`oellm-eval push` and `collect --push`, against a fake dashboard on localhost."""
+"""`elliot-eval push` and `collect --push`, against a fake dashboard on localhost."""
 
 import inspect
 import json
@@ -103,7 +103,7 @@ class TestRequest:
         assert json.loads(req["body"]) == ENVELOPE
         assert req["headers"]["Authorization"] == "Bearer edt_secret"
         assert req["headers"]["X-Elliot-Source"].endswith(str(envelope.resolve()))
-        assert req["headers"]["User-Agent"].startswith("oellm-eval/")
+        assert req["headers"]["User-Agent"].startswith("elliot-eval/")
 
     def test_prefix_is_kept_in_the_request_path(self, dashboard, envelope, monkeypatch):
         """The hosted dashboard lives under /elliot-dashboard behind a proxy."""
@@ -364,7 +364,7 @@ class TestCollectPush:
         envelope.write_text(json.dumps(ENVELOPE))
         with caplog.at_level("WARNING"):
             assert push.push_after_collect(envelope) is False  # no dashboard address
-        assert f"oellm-eval push {shlex.quote(str(envelope))}" in caplog.text
+        assert f"elliot-eval push {shlex.quote(str(envelope))}" in caplog.text
 
     def test_without_the_flag_nothing_is_sent(self, dashboard, tmp_path, monkeypatch):
         from elliot_eval.results import collect_results

@@ -1,4 +1,6 @@
 import logging
+import os
+import sys
 from pathlib import Path
 
 import typer
@@ -22,8 +24,9 @@ rich_utils.STYLE_METAVAR = "dark_orange3"
 rich_utils.STYLE_OPTION_DEFAULT = "dim"
 
 app = typer.Typer(
-    name="oellm-eval",
-    help="ELLIOT: Multi-cluster evaluation tool for language models",
+    name="elliot-eval",
+    help="ELLIOT Eval: evaluate language and multimodal models on local GPUs and "
+    "SLURM clusters",
     no_args_is_help=True,
     pretty_exceptions_show_locals=False,
 )
@@ -31,7 +34,7 @@ app = typer.Typer(
 
 def _print_version(value: bool) -> None:
     if value:
-        typer.echo(f"oellm-eval {version_info()}")
+        typer.echo(f"elliot-eval {version_info()}")
         raise typer.Exit()
 
 
@@ -160,7 +163,7 @@ def schedule_evals(
             Example: '{"PARTITION":"dev-g","ACCOUNT":"FOO","TIME":"02:00:00","GPUS_PER_NODE":2,"SLURM_MEM":"96G","NODES":"1"}'
         judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object, with names
             such as `judge.model`, e.g. '{"judge.model":"VLLM/Qwen/Qwen3-4B"}'.
-            oellm-eval sets the task, candidate model, result folder and sample limit.
+            elliot-eval sets the task, candidate model, result folder and sample limit.
         chat_template_args: Settings passed to the model's chat template, under the
             model's own names, as key=value pairs or a JSON object, e.g.
             "enable_thinking=false" (Qwen3) or "reasoning_effort=high" (gpt-oss).
@@ -487,7 +490,7 @@ def doctor(
     results = run_doctor_checks(venv_path=venv_path, task_groups=groups_list)
 
     console = get_console()
-    table = Table(title="oellm-eval doctor")
+    table = Table(title="elliot-eval doctor")
     table.add_column("Check", style="bold")
     table.add_column("Status")
     table.add_column("Detail", overflow="fold")
@@ -610,4 +613,12 @@ app.command("doctor")(doctor)
 
 def main() -> None:
     _filter_warnings()
+    # Shell completion runs the command on every TAB press; stay silent there.
+    completing = "_OELLM_EVAL_COMPLETE" in os.environ
+    if Path(sys.argv[0]).stem == "oellm-eval" and not completing:
+        typer.echo(
+            "oellm-eval is now called elliot-eval; the old command will be removed in "
+            "a later release.",
+            err=True,
+        )
     app()

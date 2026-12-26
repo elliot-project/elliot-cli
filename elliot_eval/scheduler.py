@@ -367,7 +367,7 @@ def schedule_evals(
         eval_csv_path: A path to a CSV file containing evaluation data.
             Warning: exclusive argument. Cannot specify `models`, `tasks`, `task_groups`, or `n_shot` when `eval_csv_path` is provided.
         judgearena_kwargs: Extra JudgeArena CLI arguments as a JSON object.
-            Use names such as `judge.model`. oellm-eval controls the task,
+            Use names such as `judge.model`. elliot-eval controls the task,
             candidate model, result folder, and optional sample limit.
         chat_template_args: Settings passed to the model's chat template
             (key=value pairs or a JSON object), e.g. "enable_thinking=false".
@@ -499,7 +499,7 @@ def schedule_evals(
         if n_shot and group_names is not None and not tasks:
             raise ValueError(
                 "n_shot applies to tasks only; task groups set their own shots "
-                "(see oellm-eval list-tasks)."
+                "(see elliot-eval list-tasks)."
             )
         if group_names is not None:
             expanded = _expand_task_groups(group_names)
@@ -782,7 +782,7 @@ def schedule_evals(
     conflicts = owned_args.intersection(judgearena_values)
     if conflicts:
         raise ValueError(
-            "oellm-eval controls these JudgeArena arguments: "
+            "elliot-eval controls these JudgeArena arguments: "
             + ", ".join(sorted(conflicts))
         )
 

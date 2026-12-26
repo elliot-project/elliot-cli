@@ -32,14 +32,14 @@ def scenario_dir(scenario_id: str) -> Path:
         raise RuntimeError(
             f"TimeSage-EV data for {scenario_id} ({DATASET_REPO} at revision "
             f"{DATASET_REVISION[:10]}) is not in the Hugging Face cache and could not "
-            f"be downloaded ({type(exc).__name__}). `oellm-eval schedule` downloads "
+            f"be downloaded ({type(exc).__name__}). `elliot-eval schedule` downloads "
             "it before submitting the jobs."
         ) from exc
     path = Path(root) / TIER / domain / scenario_id
     if not (path / "instances").is_dir():
         raise RuntimeError(
             f"TimeSage-EV data for {scenario_id} is missing from {root}; "
-            "`oellm-eval schedule` downloads it before submitting the jobs."
+            "`elliot-eval schedule` downloads it before submitting the jobs."
         )
     return path
 

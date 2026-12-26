@@ -1,4 +1,4 @@
-"""Primary-metric resolution for `oellm-eval collect`.
+"""Primary-metric resolution for `elliot-eval collect`.
 
 The metric a task reports is declared alongside the task itself in
 task-groups.yaml -- a group sets `metric:`, an individual task entry may

@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=oellm-eval
+#SBATCH --job-name=elliot-eval
 #SBATCH --time={time_limit}
 #SBATCH --gres=gpu:$GPUS_PER_NODE
 #SBATCH --mem={slurm_mem}
@@ -533,7 +533,13 @@ do
             _CONTRIB_OUTPUT="{evals_dir}/$(openssl rand -hex 5).json"
             EVAL_OUT_DIR="{evals_dir}"
             EVAL_OUT_PAT="${{_CONTRIB_OUTPUT##*/}}"
-            run_python -m elliot_eval.contrib.dispatch \
+            _CONTRIB_DISPATCH=elliot_eval.contrib.dispatch
+            # A venv set up before the rename has the package as oellm.
+            if ! run_python -c "import elliot_eval" 2>/dev/null &&
+                run_python -c "import oellm" 2>/dev/null; then
+                _CONTRIB_DISPATCH=oellm.contrib.dispatch
+            fi
+            run_python -m "$_CONTRIB_DISPATCH" \
                 --suite      "$eval_suite" \
                 --model_path "$model_path" \
                 --task       "$task_path" \

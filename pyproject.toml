@@ -1,5 +1,5 @@
 [project]
-name = "oellm-eval"
+name = "elliot-eval"
 version = "0.4.0b1"
 description = "OpenEuroLLM Evaluation CLI"
 readme = "README.md"
@@ -163,6 +163,8 @@ dclm = [
 ]
 
 [project.scripts]
+elliot-eval = "elliot_eval.main:main"
+# The old command; it prints that it was renamed.
 oellm-eval = "elliot_eval.main:main"
 
 [build-system]
@@ -170,7 +172,8 @@ requires = ["uv_build>=0.7.19,<0.8.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "elliot_eval"
+# oellm is only the old import name; it holds no code of its own.
+module-name = ["elliot_eval", "oellm"]
 module-root = ""
 include = ["elliot_eval/resources/*", "elliot_eval/resources/**/*"]
 

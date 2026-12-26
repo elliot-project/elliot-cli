@@ -1142,19 +1142,19 @@ class TestCheckTellsSettingsApart:
         [
             (
                 THINKING,
-                "oellm-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
+                "elliot-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
             ),
-            ({"quantization": "4bit"}, "oellm-eval schedule --load-in-4bit"),
+            ({"quantization": "4bit"}, "elliot-eval schedule --load-in-4bit"),
             (
                 {"gen_kwargs": "temperature=0.6"},
-                "oellm-eval schedule --gen-kwargs temperature=0.6",
+                "elliot-eval schedule --gen-kwargs temperature=0.6",
             ),
             (
                 {
                     "eval_suites": ["lmms_eval:qwen3_vl"],
                     "lmms_model_args": "max_pixels=1,enable_thinking=True",
                 },
-                "LMMS_MODEL_ARGS=enable_thinking=true oellm-eval schedule",
+                "LMMS_MODEL_ARGS=enable_thinking=true elliot-eval schedule",
             ),
         ],
         ids=["thinking", "4bit", "sampling", "lmms-eval-thinking"],
@@ -1181,8 +1181,8 @@ class TestCheckTellsSettingsApart:
 
         assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]  # one row for both
         assert "Missing jobs: 2" in caplog.text
-        assert "1 job(s): oellm-eval schedule\n" in caplog.text
-        assert "1 job(s): oellm-eval schedule --chat-template-args" in caplog.text
+        assert "1 job(s): elliot-eval schedule\n" in caplog.text
+        assert "1 job(s): elliot-eval schedule --chat-template-args" in caplog.text
 
     def test_lmms_settings_dont_count_without_lmms_eval_tasks(
         self, tmp_path, caplog, monkeypatch

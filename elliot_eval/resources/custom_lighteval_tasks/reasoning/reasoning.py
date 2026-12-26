@@ -1,7 +1,7 @@
 """Multilingual GPQA Diamond, contributed by LumiOpen (AMD Silo AI).
 
 Loaded by lighteval through ``--custom-tasks``; every task name ends in
-``:<iso639-1>`` so oellm-eval can resolve its language.
+``:<iso639-1>`` so elliot-eval can resolve its language.
 
 - ``gpqa_diamond:{lang}``: GPQA Diamond, generative with letter extraction.
   English is ``Idavidrein/gpqa`` (gated), Finnish is the professionally
@@ -11,7 +11,7 @@ The prompt and metric are lighteval's ``gpqa:diamond`` for English and the
 LumiOpen lighteval fork's ``gpqa-fi:diamond`` (``gpqa_fi.py``) for Finnish,
 with two deliberate changes:
 
-- Only the native (``lighteval accelerate``) backend is wired; oellm-eval never
+- Only the native (``lighteval accelerate``) backend is wired; elliot-eval never
   runs the inspect-ai backend.
 - The answer order is derived from a hash of the question instead of the
   process-global RNG. lighteval seeds that RNG once per run and every prompt
@@ -187,7 +187,7 @@ def _fix_corpus_translation_metrics() -> None:
 
     CorpusLevelTranslationMetric.compute_corpus = fixed_compute_corpus
     logger.warning(
-        "oellm-eval: lighteval scores %s on the first translation alone "
+        "elliot-eval: lighteval scores %s on the first translation alone "
         "(huggingface/lighteval#1112); scoring them on every translation instead.",
         ", ".join(sorted(broken)),
     )

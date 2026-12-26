@@ -19,16 +19,17 @@ import yaml
 from rich.console import Console
 from rich.logging import RichHandler
 
+from elliot_eval import installed_distribution
+
 _RICH_CONSOLE: Console | None = None
 
 
 def version_info() -> str:
-    """Versions for bug reports: oellm-eval, the commit it was installed from (PEP 610
+    """Versions for bug reports: elliot-eval, the commit it was installed from (PEP 610
     records it for ``git+`` installs), Python, and the libraries that break it most."""
-    try:
-        dist = metadata.distribution("oellm-eval")
-    except metadata.PackageNotFoundError:
-        return "unknown (oellm-eval is not installed)"
+    dist = installed_distribution()
+    if dist is None:
+        return "unknown (elliot-eval is not installed)"
     source = json.loads(dist.read_text("direct_url.json") or "{}")
     commit = source.get("vcs_info", {}).get("commit_id")
     if commit:

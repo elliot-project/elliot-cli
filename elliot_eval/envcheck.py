@@ -14,7 +14,7 @@ Two entry points:
 * :func:`check_scheduled_environment` — called by the scheduler before
   submission (bypass with ``--skip-checks``). Raises ``SystemExit`` listing
   every problem at once.
-* :func:`run_doctor_checks` — powers ``oellm-eval doctor``; returns a list of
+* :func:`run_doctor_checks` — powers ``elliot-eval doctor``; returns a list of
   :class:`CheckResult` for human-readable reporting.
 """
 
@@ -193,6 +193,17 @@ print(version)
 
 def probe_import(python_bin: str | Path, module: str) -> tuple[bool, str]:
     """Import *module* with *python_bin*; return (ok, version-or-error)."""
+    ok, detail = _probe_import(python_bin, module)
+    if not ok and module == "elliot_eval":
+        # A venv set up before the rename has the package as oellm, and the job
+        # script runs that one.
+        old_ok, version = _probe_import(python_bin, "oellm")
+        if old_ok:
+            return True, f"{version}, installed under its old name oellm"
+    return ok, detail
+
+
+def _probe_import(python_bin: str | Path, module: str) -> tuple[bool, str]:
     code = _VERSION_PROBE.format(module=module)
     try:
         r = subprocess.run(
@@ -431,7 +442,7 @@ def check_scheduled_environment(
         raise SystemExit(
             f"Environment pre-flight failed — the configured runtime cannot "
             f"run the scheduled suites:\n{bullet_list}\n\n"
-            f"Fix the environment (docs/VENV.md), run `oellm-eval doctor` for "
+            f"Fix the environment (docs/VENV.md), run `elliot-eval doctor` for "
             f"a full report, or bypass with --skip-checks if you know better."
         )
 

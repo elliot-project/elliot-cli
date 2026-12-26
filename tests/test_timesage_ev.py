@@ -603,7 +603,7 @@ class TestData:
             raise OSError("offline and not cached")
 
         monkeypatch.setattr(huggingface_hub, "snapshot_download", offline)
-        with pytest.raises(RuntimeError, match="oellm-eval schedule"):
+        with pytest.raises(RuntimeError, match="elliot-eval schedule"):
             data.scenario_dir(SCENARIO)
         # cached snapshot without this scenario's files
         monkeypatch.setattr(

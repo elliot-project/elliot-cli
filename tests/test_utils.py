@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from elliot_eval import __version__
 from elliot_eval.main import main
 from elliot_eval.utils import (
     _expand_local_model_paths,
@@ -591,7 +592,7 @@ class TestSetupLogging:
 class TestVersionInfo:
     @staticmethod
     def _install(monkeypatch, direct_url):
-        """Pretend oellm-eval was installed with the given PEP 610 record."""
+        """Pretend elliot-eval was installed with the given PEP 610 record."""
 
         class Dist:
             version = "0.3.0b1"
@@ -603,7 +604,7 @@ class TestVersionInfo:
         monkeypatch.setattr(
             metadata,
             "distribution",
-            lambda name: Dist() if name == "oellm-eval" else real(name),
+            lambda name: Dist() if name == "elliot-eval" else real(name),
         )
 
     def test_git_install_names_the_commit(self, monkeypatch):
@@ -622,8 +623,8 @@ class TestVersionInfo:
         assert version_info().startswith("0.3.0b1 | python ")
 
     def test_cli_prints_it(self, monkeypatch, capsys):
-        monkeypatch.setattr(sys, "argv", ["oellm-eval", "--version"])
+        monkeypatch.setattr(sys, "argv", ["elliot-eval", "--version"])
         with pytest.raises(SystemExit) as exit_info:
             main()
         assert exit_info.value.code == 0
-        assert metadata.version("oellm-eval") in capsys.readouterr().out
+        assert f"elliot-eval {__version__}" in capsys.readouterr().out
