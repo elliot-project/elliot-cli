@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from rich.console import Console
 
-from oellm.main import compare
+from elliot_eval.main import compare
 
 
 def _make_results_json(path: Path, results: list[dict]) -> Path:
@@ -26,7 +26,7 @@ def _make_results_json(path: Path, results: list[dict]) -> Path:
 def _capture_compare(result_a: str, result_b: str, **kwargs) -> str:
     buf = io.StringIO()
     console = Console(file=buf, highlight=False, markup=False)
-    with patch("oellm.utils._RICH_CONSOLE", console):
+    with patch("elliot_eval.utils._RICH_CONSOLE", console):
         compare(result_a, result_b, **kwargs)
     return buf.getvalue()
 
@@ -209,7 +209,7 @@ def test_compare_empty_results(tmp_path: Path) -> None:
 def _capture_wide(result_a: str, result_b: str) -> str:
     buf = io.StringIO()
     console = Console(file=buf, highlight=False, markup=False, width=200)
-    with patch("oellm.utils._RICH_CONSOLE", console):
+    with patch("elliot_eval.utils._RICH_CONSOLE", console):
         compare(result_a, result_b)
     return buf.getvalue()
 

@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 import yaml
 
-from oellm.task_groups import _select_tasks
+from elliot_eval.task_groups import _select_tasks
 
-TASK_DIR = files("oellm.resources") / "custom_lm_eval_tasks" / "bpb_mc"
+TASK_DIR = files("elliot_eval.resources") / "custom_lm_eval_tasks" / "bpb_mc"
 
 
 class _Loader(yaml.SafeLoader):

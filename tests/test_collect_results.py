@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from oellm.main import collect_results
+from elliot_eval.main import collect_results
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -842,7 +842,7 @@ class TestCorruptResultFiles:
     def test_rerun_command_quotes_a_bracketed_run_dir(
         self, tmp_path, caplog, monkeypatch
     ):
-        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
         run = tmp_path / "m_sib200-eu[deu_latn|fra_latn]_t"
         (run / "results").mkdir(parents=True)
         (run / "jobs.csv").write_text(
@@ -1128,7 +1128,7 @@ class TestCheckTellsSettingsApart:
 
     def _check(self, tmp_path, caplog, monkeypatch):
         """The missing tasks and the log of `collect --check` over all runs."""
-        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
         caplog.clear()
         with caplog.at_level("INFO"):
             collect_results(

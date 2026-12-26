@@ -1,7 +1,7 @@
 """Tests for per-group language brackets (e.g. ``sib200-eu[deu_Latn]``).
 
 Languages are derived in code from each task's ``{lang}`` template expansion or
-``subset`` (see oellm/task_groups.py), so they require no YAML tagging. A
+``subset`` (see elliot_eval/task_groups.py), so they require no YAML tagging. A
 ``group[lang]`` (or ``super_group[lang]``) bracket keeps only the tasks in that
 group that resolve to one of the bracketed languages; codes inside the bracket
 may be separated by ``,`` or ``|``.
@@ -12,7 +12,7 @@ from importlib.resources import files
 import pytest
 import yaml
 
-from oellm.task_groups import (
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
     _load_task_groups_data,
@@ -37,7 +37,8 @@ EXPLICIT_MULTILINGUAL_GROUPS = [
 
 def _raw_yaml() -> dict:
     return (
-        yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text()) or {}
+        yaml.safe_load((files("elliot_eval.resources") / "task-groups.yaml").read_text())
+        or {}
     )
 
 
@@ -165,7 +166,7 @@ def test_all_super_group_is_auto_generated():
     """The `all` super_group is synthesised from the registry (no YAML entry),
     so it spans every task group without hand-maintenance, and it is not itself
     listed as a plain task group."""
-    from oellm.task_groups import get_all_task_group_names
+    from elliot_eval.task_groups import get_all_task_group_names
 
     assert "all" not in get_all_task_group_names()
     # Reaching it at all proves the synthetic group exists.

@@ -9,7 +9,7 @@ Apptainer containers are built automatically via GitHub Actions and stored on Hu
 1. Definition files live in `containers/<cluster>.def`
 2. Builds are triggered **manually** ("Run workflow" on the [build-and-push-apptainer](../.github/workflows/build-and-push-apptainer.yml) action — manual since PR #46). The workflow provisions [Lambda Labs](https://lambdalabs.com/) GPU instances via [SkyPilot](https://skypilot.readthedocs.io/) and builds all containers in parallel
 3. Built `.sif` images are uploaded to HuggingFace Hub
-4. Clusters pull the image specified in `oellm/resources/clusters.yaml` via `EVAL_CONTAINER_IMAGE`
+4. Clusters pull the image specified in `elliot_eval/resources/clusters.yaml` via `EVAL_CONTAINER_IMAGE`
 
 Images are compressed with zstd (level 3) via mksquashfs for a good balance of size and build speed.
 
@@ -17,7 +17,7 @@ Images are compressed with zstd (level 3) via mksquashfs for a good balance of s
 
 The shipped images provide exactly **two engines**: `lm-eval` (system Python)
 and `lighteval` (installed as an isolated uv tool to avoid the `datasets`
-version conflict). They do **not** contain `lmms-eval`, the `oellm` package
+version conflict). They do **not** contain `lmms-eval`, the `elliot_eval` package
 (needed by contrib suites), or evalchemy — scheduling those suites in
 container mode is rejected by the environment pre-flight; pass `--venv-path`
 with a suitable venv instead (see [VENV.md](VENV.md)).
@@ -33,7 +33,7 @@ is **not** provided by any pyproject extra; it is installed alongside the
 
 **Option 2 — Build a container with lmms-eval:**
 Extend a `.def` file with the lmms-eval version from [VENV.md](VENV.md), and
-include the `oellm` package if contrib suites should run in the container:
+include the `elliot_eval` package if contrib suites should run in the container:
 
 ```singularity
 %post
@@ -58,7 +58,7 @@ Then set `EVAL_CONTAINER_IMAGE` in `clusters.yaml` to point to this image.
          arch: arm64  # omit for default x86_64
    ```
 
-3. Add cluster configuration to `oellm/resources/clusters.yaml`:
+3. Add cluster configuration to `elliot_eval/resources/clusters.yaml`:
    ```yaml
    <cluster>:
      hostname_pattern: "<pattern>"

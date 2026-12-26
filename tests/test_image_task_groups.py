@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from oellm.task_groups import (
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
     get_all_task_group_names,
@@ -46,12 +46,16 @@ class TestImageTaskGroupInRegistry:
         assert IMAGE_TASK_GROUP in all_groups
 
     def test_image_vqa_suite_is_lmms_eval(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         suite = data["task_groups"][IMAGE_TASK_GROUP]["suite"]
         assert suite == "lmms_eval"
 
     def test_image_vqa_has_ten_tasks(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         tasks = data["task_groups"][IMAGE_TASK_GROUP]["tasks"]
         # 7 single-metric leaves + 3 mathvista_testmini_* leaves
         assert len(tasks) == 10
@@ -106,12 +110,12 @@ class TestImageTaskGroupScheduleEvals:
     """Verify image-vqa integrates with the schedule_evals dry-run path."""
 
     def test_schedule_evals_dry_run_image_vqa(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-            patch("oellm.runner.detect_lmms_model_type", return_value="llava"),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava"),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -131,12 +135,12 @@ class TestImageTaskGroupScheduleEvals:
     def test_schedule_evals_jobs_csv_has_lmms_eval_suite(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-            patch("oellm.runner.detect_lmms_model_type", return_value="llava"),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava"),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(

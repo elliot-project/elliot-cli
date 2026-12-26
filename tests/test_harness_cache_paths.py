@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.main import schedule_evals
-from oellm.results import collect_results
+from elliot_eval.main import schedule_evals
+from elliot_eval.results import collect_results
 
 HF_HOME = "/scratch/project/cache"
 
@@ -16,8 +16,8 @@ HF_HOME = "/scratch/project/cache"
 @pytest.fixture
 def script(tmp_path) -> str:
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "HF_HOME": HF_HOME}),
     ):
         schedule_evals(
@@ -84,8 +84,8 @@ def _run_lighteval(tmp_path, model: str, out: str) -> subprocess.CompletedProces
         "GPUS_PER_NODE": "1",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env),
     ):
         schedule_evals(
@@ -185,8 +185,8 @@ def test_full_sample_logging_is_opt_in(script):
 
 def test_log_samples_enables_harness_sample_dumps(tmp_path):
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "HF_HOME": HF_HOME}),
     ):
         schedule_evals(

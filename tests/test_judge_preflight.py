@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.constants import JUDGE_REQUIRED_TASKS
-from oellm.utils import check_judge_llm_pre_flight
+from elliot_eval.constants import JUDGE_REQUIRED_TASKS
+from elliot_eval.utils import check_judge_llm_pre_flight
 
 
 def test_passes_when_no_judge_required_task() -> None:

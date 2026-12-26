@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from oellm import push
-from oellm.push import PushError, push_envelope, push_path, push_results
+from elliot_eval import push
+from elliot_eval.push import PushError, push_envelope, push_path, push_results
 
 ENVELOPE = {
     "version": "1.2",
@@ -314,7 +314,7 @@ class TestCommand:
         assert misconfigured.value.code == 2
 
     def test_registered_as_a_cli_command(self):
-        from oellm.main import app
+        from elliot_eval.main import app
 
         names = {c.name or c.callback.__name__ for c in app.registered_commands}
         assert "push" in names
@@ -335,7 +335,7 @@ class TestCollectPush:
         return tmp_path / "run"
 
     def test_collect_push_publishes_what_it_wrote(self, dashboard, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         monkeypatch.setenv("OELLM_DASH_URL", dashboard.url)
         monkeypatch.setenv("OELLM_DASH_TOKEN", "t")
@@ -348,7 +348,7 @@ class TestCollectPush:
         assert sent["results"][0]["task"] == "copa"
 
     def test_a_failed_push_never_fails_collect(self, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         monkeypatch.setenv("OELLM_DASH_URL", "https://dashboard.invalid")
         monkeypatch.setattr(push, "BACKOFF_S", ())
@@ -367,7 +367,7 @@ class TestCollectPush:
         assert f"oellm-eval push {shlex.quote(str(envelope))}" in caplog.text
 
     def test_without_the_flag_nothing_is_sent(self, dashboard, tmp_path, monkeypatch):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         monkeypatch.setenv("OELLM_DASH_URL", dashboard.url)
         monkeypatch.setenv("OELLM_DASH_TOKEN", "t")

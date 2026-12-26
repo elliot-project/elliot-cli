@@ -17,21 +17,21 @@ suites have hard dependency conflicts and need their own venv:
 | `reasoning` (GPQA/MATH500/AIME/MBPP/etc.) | `evalchemy` + forked lm-eval | **evalchemy** | [Evalchemy](#evalchemy-reasoning) |
 
 Custom contrib benchmarks bring their own dependency stacks and are
-documented in `oellm/contrib/<name>/README.md`:
+documented in `elliot_eval/contrib/<name>/README.md`:
 
 | Task group(s) | Contrib | README |
 |---|---|---|
-| `audio-audiobench*` | `audiobench` | [`oellm/contrib/audiobench/README.md`](../oellm/contrib/audiobench/README.md) |
-| `regiondial-*` | `regiondial_bench` | [`oellm/contrib/regiondial_bench/README.md`](../oellm/contrib/regiondial_bench/README.md) |
-| `image-docvqa2026` | `docvqa2026` | [`oellm/contrib/docvqa2026/README.md`](../oellm/contrib/docvqa2026/README.md) |
-| `image-boundingdocs` | `boundingdocs` | [`oellm/contrib/boundingdocs/README.md`](../oellm/contrib/boundingdocs/README.md) |
-| `image-terrascope-bench` | `terrascope_bench` | [`oellm/contrib/terrascope_bench/README.md`](../oellm/contrib/terrascope_bench/README.md) |
-| `spurious-robustness`, `spurious-imagenet`, `spurious-celeba` | `spurious_robustness` | [`oellm/contrib/spurious_robustness/README.md`](../oellm/contrib/spurious_robustness/README.md) |
-| `spurious-urbancars` | `spurious_urbancars` | [`oellm/contrib/spurious_urbancars/README.md`](../oellm/contrib/spurious_urbancars/README.md) |
-| `polarity-blindness*` | `polarity_blindness` | [`oellm/contrib/polarity_blindness/README.md`](../oellm/contrib/polarity_blindness/README.md) |
-| `timeseries-timesage-ev` | `timesage_ev` | [`oellm/contrib/timesage_ev/README.md`](../oellm/contrib/timesage_ev/README.md) |
-| `image-clip-benchmark*` | `clip_benchmark_image` | [`oellm/contrib/clip_benchmark_image/README.md`](../oellm/contrib/clip_benchmark_image/README.md) |
-| `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`oellm/contrib/clip_benchmark_audio/README.md`](../oellm/contrib/clip_benchmark_audio/README.md) |
+| `audio-audiobench*` | `audiobench` | [`elliot_eval/contrib/audiobench/README.md`](../elliot_eval/contrib/audiobench/README.md) |
+| `regiondial-*` | `regiondial_bench` | [`elliot_eval/contrib/regiondial_bench/README.md`](../elliot_eval/contrib/regiondial_bench/README.md) |
+| `image-docvqa2026` | `docvqa2026` | [`elliot_eval/contrib/docvqa2026/README.md`](../elliot_eval/contrib/docvqa2026/README.md) |
+| `image-boundingdocs` | `boundingdocs` | [`elliot_eval/contrib/boundingdocs/README.md`](../elliot_eval/contrib/boundingdocs/README.md) |
+| `image-terrascope-bench` | `terrascope_bench` | [`elliot_eval/contrib/terrascope_bench/README.md`](../elliot_eval/contrib/terrascope_bench/README.md) |
+| `spurious-robustness`, `spurious-imagenet`, `spurious-celeba` | `spurious_robustness` | [`elliot_eval/contrib/spurious_robustness/README.md`](../elliot_eval/contrib/spurious_robustness/README.md) |
+| `spurious-urbancars` | `spurious_urbancars` | [`elliot_eval/contrib/spurious_urbancars/README.md`](../elliot_eval/contrib/spurious_urbancars/README.md) |
+| `polarity-blindness*` | `polarity_blindness` | [`elliot_eval/contrib/polarity_blindness/README.md`](../elliot_eval/contrib/polarity_blindness/README.md) |
+| `timeseries-timesage-ev` | `timesage_ev` | [`elliot_eval/contrib/timesage_ev/README.md`](../elliot_eval/contrib/timesage_ev/README.md) |
+| `image-clip-benchmark*` | `clip_benchmark_image` | [`elliot_eval/contrib/clip_benchmark_image/README.md`](../elliot_eval/contrib/clip_benchmark_image/README.md) |
+| `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`elliot_eval/contrib/clip_benchmark_audio/README.md`](../elliot_eval/contrib/clip_benchmark_audio/README.md) |
 
 Use `oellm-eval list-tasks` to see which suite a given task group routes to,
 and `oellm-eval doctor --venv-path <venv> --task-groups <groups>` to verify a

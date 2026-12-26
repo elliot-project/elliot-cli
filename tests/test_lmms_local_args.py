@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from oellm.core.base_model_adapter import DefaultHFAdapter
-from oellm.main import schedule_evals
+from elliot_eval.core.base_model_adapter import DefaultHFAdapter
+from elliot_eval.main import schedule_evals
 
 
 def test_lmms_args_leave_device_to_the_job_script():
@@ -20,9 +20,9 @@ def test_lmms_args_leave_device_to_the_job_script():
 
 def _render(tmp_path: Path) -> Path:
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-        patch("oellm.runner.detect_lmms_model_type", return_value="llava_hf"),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.runner.detect_lmms_model_type", return_value="llava_hf"),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         schedule_evals(

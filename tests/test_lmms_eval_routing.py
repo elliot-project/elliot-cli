@@ -17,8 +17,8 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from oellm.results import collect_results
-from oellm.scheduler import schedule_evals
+from elliot_eval.results import collect_results
+from elliot_eval.scheduler import schedule_evals
 
 # stub for `python -m lmms_eval`: records its arguments and writes a result file
 HARNESS = """#!/bin/bash
@@ -64,8 +64,8 @@ def _schedule(tmp_path: Path, model: str, suite: str) -> Path:
         [{"model_path": model, "task_path": "mme", "n_shot": 0, "eval_suite": suite}]
     ).to_csv(jobs, index=False)
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {

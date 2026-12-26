@@ -11,18 +11,18 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from oellm.contrib.clip_benchmark_image import suite as img_suite
-from oellm.contrib.clip_benchmark_image.adapter import ClipBenchmarkImageAdapter
-from oellm.contrib.clip_benchmark_image.task import (
+from elliot_eval.contrib.clip_benchmark_image import suite as img_suite
+from elliot_eval.contrib.clip_benchmark_image.adapter import ClipBenchmarkImageAdapter
+from elliot_eval.contrib.clip_benchmark_image.task import (
     CLIP_BENCHMARK_IMAGE_TASKS,
     CORE_TASK_NAMES,
     SUITE_NAME,
     get_task_spec,
 )
-from oellm.main import collect_results, schedule_evals
-from oellm.registry import get_all_task_groups, get_suite
-from oellm.results import _normalize_to_100
-from oellm.task_groups import _collect_hf_dataset_files, _expand_task_groups
+from elliot_eval.main import collect_results, schedule_evals
+from elliot_eval.registry import get_all_task_groups, get_suite
+from elliot_eval.results import _normalize_to_100
+from elliot_eval.task_groups import _collect_hf_dataset_files, _expand_task_groups
 
 
 class TestImageRegistry:
@@ -177,8 +177,8 @@ class TestImageParseCollectSchedule:
 
     def test_dry_run_schedule_routes_to_contrib_dispatch(self, tmp_path):
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -189,7 +189,9 @@ class TestImageParseCollectSchedule:
                 dry_run=True,
             )
         sbatch = list(tmp_path.glob("**/submit_evals.sbatch"))
-        assert len(sbatch) == 1 and "oellm.contrib.dispatch" in sbatch[0].read_text()
+        assert (
+            len(sbatch) == 1 and "elliot_eval.contrib.dispatch" in sbatch[0].read_text()
+        )
         df = pd.read_csv(next(tmp_path.glob("**/jobs.csv")))
         assert set(df["task_path"]) == {
             "clip_benchmark_image_mscoco_captions",

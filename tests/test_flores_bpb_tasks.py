@@ -7,9 +7,9 @@ import datasets
 import pytest
 import yaml
 
-from oellm.task_groups import _select_tasks
+from elliot_eval.task_groups import _select_tasks
 
-TASK_DIR = files("oellm.resources") / "custom_lm_eval_tasks" / "flores_bpb"
+TASK_DIR = files("elliot_eval.resources") / "custom_lm_eval_tasks" / "flores_bpb"
 
 
 @pytest.fixture(scope="module")

@@ -12,7 +12,9 @@ pytest.importorskip("word2number")
 
 @pytest.fixture(scope="module")
 def math_equal():
-    path = files("oellm.resources") / "custom_lm_eval_tasks" / "polymath" / "utils.py"
+    path = (
+        files("elliot_eval.resources") / "custom_lm_eval_tasks" / "polymath" / "utils.py"
+    )
     spec = importlib.util.spec_from_file_location("polymath_utils", str(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

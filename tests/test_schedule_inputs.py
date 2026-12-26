@@ -9,16 +9,16 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.main import schedule_evals
-from oellm.task_groups import _collect_dataset_specs, _expand_task_groups
+from elliot_eval.main import schedule_evals
+from elliot_eval.task_groups import _collect_dataset_specs, _expand_task_groups
 
 
 def _schedule(tmp_path, env=None, **kw):
     """Dry-run schedule; return the rendered job script and jobs.csv rows."""
     out = tmp_path / "out"
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(out), **(env or {})}),
     ):
         schedule_evals(
@@ -68,16 +68,16 @@ def test_shared_tasks_keep_every_groups_shots():
 def test_tasks_next_to_groups_get_their_data_staged(tmp_path, monkeypatch):
     staged = []
     monkeypatch.setattr(
-        "oellm.envcheck.check_scheduled_environment", lambda *a, **k: None
+        "elliot_eval.envcheck.check_scheduled_environment", lambda *a, **k: None
     )
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-        patch("oellm.scheduler._ensure_runtime_environment"),
-        patch("oellm.scheduler._process_model_paths", return_value={}),
-        patch("oellm.scheduler._probe_engine_versions", return_value={}),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._ensure_runtime_environment"),
+        patch("elliot_eval.scheduler._process_model_paths", return_value={}),
+        patch("elliot_eval.scheduler._probe_engine_versions", return_value={}),
         patch(
-            "oellm.scheduler._pre_download_datasets_from_specs",
+            "elliot_eval.scheduler._pre_download_datasets_from_specs",
             side_effect=lambda specs, **_: staged.extend(specs),
         ),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path / "out")}),
@@ -135,7 +135,7 @@ def test_submissions_in_the_same_second_get_their_own_folders(tmp_path, monkeypa
         def now(cls, tz=None):
             return cls(2026, 12, 25, 12, 0, 0, tzinfo=tz)
 
-    monkeypatch.setattr("oellm.scheduler.datetime", SameSecond)
+    monkeypatch.setattr("elliot_eval.scheduler.datetime", SameSecond)
     for task in ("copa", "gsm8k", "hellaswag"):
         _schedule(tmp_path, tasks=task, n_shot=[0])
 

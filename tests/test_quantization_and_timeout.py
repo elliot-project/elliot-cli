@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.config import EvalConfig
+from elliot_eval.config import EvalConfig
 
 
 class TestQuantizationConfig:
@@ -37,12 +37,12 @@ class TestQuantizationConfig:
 
 
 def _schedule(tmp_path, monkeypatch, **kw):
-    from oellm.scheduler import schedule_evals
+    from elliot_eval.scheduler import schedule_evals
 
     monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
     ):
         schedule_evals(dry_run=True, skip_checks=True, **kw)
     sbatch = next(tmp_path.glob("**/submit_evals.sbatch")).read_text()
@@ -130,7 +130,7 @@ class TestRowTimeout:
 
 class TestEngineVersionProvenance:
     def test_versions_probed_from_venv(self, tmp_path, monkeypatch):
-        from oellm.scheduler import schedule_evals
+        from elliot_eval.scheduler import schedule_evals
 
         probed = []
 
@@ -139,20 +139,22 @@ class TestEngineVersionProvenance:
             # lighteval "missing" in this venv — must be omitted, not error
             return (module != "lighteval", "9.9.9")
 
-        monkeypatch.setattr("oellm.envcheck.probe_import", fake_probe)
+        monkeypatch.setattr("elliot_eval.envcheck.probe_import", fake_probe)
         venv = tmp_path / "venv"
         (venv / "bin").mkdir(parents=True)
         (venv / "bin" / "python").write_text("")
         monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-            patch("oellm.scheduler._process_model_paths", return_value={}),
-            patch("oellm.scheduler._lookup_dataset_specs_for_tasks", return_value=[]),
-            patch("oellm.envcheck.check_scheduled_environment"),
-            patch("oellm.scheduler.check_scheduled_environment", create=True),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._process_model_paths", return_value={}),
+            patch(
+                "elliot_eval.scheduler._lookup_dataset_specs_for_tasks", return_value=[]
+            ),
+            patch("elliot_eval.envcheck.check_scheduled_environment"),
+            patch("elliot_eval.scheduler.check_scheduled_environment", create=True),
         ):
-            import oellm.envcheck as envcheck_mod
+            import elliot_eval.envcheck as envcheck_mod
 
             monkeypatch.setattr(
                 envcheck_mod, "check_scheduled_environment", lambda *a, **k: None

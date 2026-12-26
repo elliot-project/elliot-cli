@@ -76,7 +76,7 @@ For custom environments instead of containers, pass `--venv-path` (see [docs/VEN
 
 ## Task Groups
 
-Task groups are pre-defined evaluation suites in [`task-groups.yaml`](oellm/resources/task-groups.yaml). Each group specifies tasks, their n-shot settings, and HuggingFace dataset mappings.
+Task groups are pre-defined evaluation suites in [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml). Each group specifies tasks, their n-shot settings, and HuggingFace dataset mappings.
 
 ### Text & Multilingual
 
@@ -186,11 +186,11 @@ Audio tasks also run through lmms-eval — use the general venv from [docs/VENV.
 | `tabular-tabfact` | TabFact — is a statement entailed or refuted by a Wikipedia table (few-shot from the train split) | lm-eval (custom task) |
 | `timeseries-tsexam` | TimeSeriesExam — MCQ time-series understanding: trend, seasonality, anomalies, causality (strictly 0-shot) | lm-eval (custom task) |
 
-Both are custom lm-eval task definitions shipped in [`custom_lm_eval_tasks/`](oellm/resources/custom_lm_eval_tasks/) — no plugin needed; see path 2 in the [Contributing Guide](oellm/contrib/CONTRIBUTING.md). TabFact's dataset is script-based, so schedule it with `--trust-remote-code`.
+Both are custom lm-eval task definitions shipped in [`custom_lm_eval_tasks/`](elliot_eval/resources/custom_lm_eval_tasks/) — no plugin needed; see path 2 in the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md). TabFact's dataset is script-based, so schedule it with `--trust-remote-code`.
 
 ### Custom Benchmarks (contrib)
 
-Community-contributed benchmarks that run outside the standard evaluation engines. See the [contrib registry](oellm/contrib/README.md) for the full list.
+Community-contributed benchmarks that run outside the standard evaluation engines. See the [contrib registry](elliot_eval/contrib/README.md) for the full list.
 
 ```bash
 # Run all 8 image benchmarks
@@ -492,7 +492,7 @@ honor it run at full precision — the scheduler lists them at submission time.
 
 ## ⚠️ Dataset Pre-Download Warning
 
-**Datasets are only automatically pre-downloaded for tasks defined in [`task-groups.yaml`](oellm/resources/task-groups.yaml).**
+**Datasets are only automatically pre-downloaded for tasks defined in [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml).**
 
 If you use custom tasks via `--tasks` that are not in the task groups registry, the CLI will attempt to look them up but **cannot guarantee the datasets will be cached**. This may cause failures on compute nodes that don't have network access.
 
@@ -601,7 +601,7 @@ Later, we will add recommendation for a project-wide setting to share tools and 
 
 ## Supported Clusters
 
-Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`oellm/resources/clusters.yaml`](oellm/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
+Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected automatically from the login node's hostname (see [`elliot_eval/resources/clusters.yaml`](elliot_eval/resources/clusters.yaml)). Any value there can be overridden by exporting the environment variable before scheduling.
 
 ## Environment Diagnostics
 
@@ -660,18 +660,18 @@ uv run oellm-eval schedule --models "EleutherAI/pythia-160m" --task-groups "open
 | Doc | Description |
 |---|---|
 | [Adding Tasks & Task Groups](docs/TASKS.md) | YAML structure for defining new evaluation suites |
-| [Contributing Custom Benchmarks](oellm/contrib/CONTRIBUTING.md) | Step-by-step guide for adding a contrib plugin |
-| [Contrib Registry](oellm/contrib/README.md) | List of community-contributed benchmarks |
+| [Contributing Custom Benchmarks](elliot_eval/contrib/CONTRIBUTING.md) | Step-by-step guide for adding a contrib plugin |
+| [Contrib Registry](elliot_eval/contrib/README.md) | List of community-contributed benchmarks |
 
 ## Contributing Custom Benchmarks
 
 ELLIOT supports three paths for adding benchmarks:
 
-1. **Benchmark already in lm-eval / lighteval / lmms-eval** -- add a YAML entry to [`task-groups.yaml`](oellm/resources/task-groups.yaml)
-2. **Custom lm-eval task, no plugin** -- a task YAML plus optional prompt helpers in [`custom_lm_eval_tasks/`](oellm/resources/custom_lm_eval_tasks/); TabFact and TimeSeriesExam are the reference implementations
-3. **Fully custom benchmark** -- drop a contrib plugin into [`oellm/contrib/`](oellm/contrib/)
+1. **Benchmark already in lm-eval / lighteval / lmms-eval** -- add a YAML entry to [`task-groups.yaml`](elliot_eval/resources/task-groups.yaml)
+2. **Custom lm-eval task, no plugin** -- a task YAML plus optional prompt helpers in [`custom_lm_eval_tasks/`](elliot_eval/resources/custom_lm_eval_tasks/); TabFact and TimeSeriesExam are the reference implementations
+3. **Fully custom benchmark** -- drop a contrib plugin into [`elliot_eval/contrib/`](elliot_eval/contrib/)
 
-See the [Contributing Guide](oellm/contrib/CONTRIBUTING.md) for step-by-step instructions.
+See the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md) for step-by-step instructions.
 
 ## Deploying Containers
 

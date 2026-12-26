@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from oellm import __version__
-from oellm.results import _normalize_to_100, collect_results
+from elliot_eval import __version__
+from elliot_eval.results import _normalize_to_100, collect_results
 
 
 def _write(results_dir: Path, name: str, payload: dict, mtime: float | None = None):
@@ -336,21 +336,23 @@ class TestProvenanceEnvelope:
 class TestSuiteNormalisation:
     @pytest.fixture(autouse=True)
     def _fake_adapter(self, monkeypatch):
-        monkeypatch.setattr("oellm.runner.detect_lmms_model_type", lambda p: "llava_hf")
+        monkeypatch.setattr(
+            "elliot_eval.runner.detect_lmms_model_type", lambda p: "llava_hf"
+        )
 
     @pytest.mark.parametrize(
         "raw", ["LMMS_EVAL", " lmms_eval ", "Lmms-Eval", "lmms_eval"]
     )
     def test_noncanonical_spellings_resolve(self, raw):
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         job = EvaluationJob(model_path="x", task_path="t", n_shot=0, eval_suite=raw)
         assert EvalRunner().resolve_suite(job) == "lmms_eval:llava_hf"
 
     def test_already_suffixed_row_is_idempotent(self):
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         job = EvaluationJob(
             model_path="x", task_path="t", n_shot=0, eval_suite="lmms_eval:qwen2_vl"
@@ -363,7 +365,7 @@ class TestSuiteNormalisation:
 
 class TestClusterEnvPrecedence:
     def test_eval_base_dir_override_reaches_output_dir(self, monkeypatch):
-        from oellm import utils
+        from elliot_eval import utils
 
         monkeypatch.setattr(utils.socket, "gethostname", lambda: "login01.leonardo.local")
         for var in (
@@ -389,14 +391,14 @@ class TestClusterEnvPrecedence:
 
 class TestTaskScopedAuxStaging:
     def test_hf_models_found_without_group(self):
-        from oellm.task_groups import _lookup_hf_model_repos_for_tasks
+        from elliot_eval.task_groups import _lookup_hf_model_repos_for_tasks
 
         repos = _lookup_hf_model_repos_for_tasks(["regiondial_refcocog"])
         assert "Ricky06662/TaskRouter-1.5B" in repos
         assert "facebook/sam2-hiera-large" in repos
 
     def test_hf_dataset_files_found_without_group(self):
-        from oellm.task_groups import _lookup_hf_dataset_files_for_tasks
+        from elliot_eval.task_groups import _lookup_hf_dataset_files_for_tasks
 
         specs = _lookup_hf_dataset_files_for_tasks(["regiondial_refcocog"])
         assert any(
@@ -405,7 +407,7 @@ class TestTaskScopedAuxStaging:
         )
 
     def test_unknown_tasks_yield_nothing(self):
-        from oellm.task_groups import (
+        from elliot_eval.task_groups import (
             _lookup_hf_dataset_files_for_tasks,
             _lookup_hf_model_repos_for_tasks,
         )
@@ -416,7 +418,7 @@ class TestTaskScopedAuxStaging:
     def test_hf_model_entries_with_patterns(self, monkeypatch):
         """A repo id stages the whole repo, a {"repo_id", "patterns"} entry only the
         matching files."""
-        from oellm import utils
+        from elliot_eval import utils
 
         calls = []
         monkeypatch.setattr(
@@ -439,7 +441,7 @@ class TestCompare:
         return json.dumps({"version": "1.2", "results": rows})
 
     def test_multi_model_rows_both_shown_and_mixed_nshot_sorts(self, tmp_path, capsys):
-        from oellm.main import compare
+        from elliot_eval.main import compare
 
         rows_a = [
             {
@@ -473,7 +475,7 @@ class TestCompare:
         assert "modelA" in out and "modelB" in out
 
     def test_directory_mode_reads_eval_results_json(self, tmp_path, capsys):
-        from oellm.main import compare
+        from elliot_eval.main import compare
 
         run = tmp_path / "run"
         run.mkdir()

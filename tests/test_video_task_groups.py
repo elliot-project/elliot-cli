@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import yaml
 
-from oellm.task_groups import (
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
     get_all_task_group_names,
@@ -41,12 +41,16 @@ class TestVideoTaskGroupInRegistry:
         assert VIDEO_TASK_GROUP in all_groups
 
     def test_video_understanding_suite_is_lmms_eval(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         suite = data["task_groups"][VIDEO_TASK_GROUP]["suite"]
         assert suite == "lmms_eval"
 
     def test_video_understanding_has_eight_tasks(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         tasks = data["task_groups"][VIDEO_TASK_GROUP]["tasks"]
         # 3 video_mmmu_* leaves + mvbench + egoschema_subset + videomme
         # + activitynetqa + longvideobench
@@ -155,13 +159,13 @@ class TestVideoTaskGroupScheduleEvals:
     """Verify video-understanding integrates with the schedule_evals dry-run path."""
 
     def test_schedule_evals_dry_run_video(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch(
-                "oellm.runner.detect_lmms_model_type",
+                "elliot_eval.runner.detect_lmms_model_type",
                 return_value="llava_onevision",
             ),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
@@ -183,13 +187,13 @@ class TestVideoTaskGroupScheduleEvals:
     def test_schedule_evals_jobs_csv_has_lmms_eval_suite(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch(
-                "oellm.runner.detect_lmms_model_type",
+                "elliot_eval.runner.detect_lmms_model_type",
                 return_value="llava_onevision",
             ),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
@@ -214,33 +218,33 @@ class TestVideoModelAdapters:
     """Verify video-specific model adapter detection."""
 
     def test_llava_onevision_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("lmms-lab/llava-onevision-7b") == "llava_onevision"
 
     def test_llava_vid_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("llava-vid-7b") == "llava_vid"
 
     def test_video_llava_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("video-llava-7b") == "video_llava"
 
     def test_longva_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("longva-7b") == "longva"
 
     def test_internvideo_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("internvideo2-chat") == "internvideo2"
 
     def test_llava_hf_onevision_routes_to_llava_hf(self):
         """HuggingFace-format llava-onevision models must use llava_hf, not llava_onevision."""
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert (
             detect_lmms_model_type("llava-hf/llava-onevision-qwen2-0.5b-ov-hf")
@@ -248,11 +252,11 @@ class TestVideoModelAdapters:
         )
 
     def test_generic_llava_still_works(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("llava-hf/llava-1.5-7b-hf") == "llava_hf"
 
     def test_qwen25_vl_still_works(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("Qwen/Qwen2.5-VL-7B-Instruct") == "qwen2_5_vl"

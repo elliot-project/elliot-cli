@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.main import main
-from oellm.utils import (
+from elliot_eval.main import main
+from elliot_eval.utils import (
     _expand_local_model_paths,
     _load_cluster_env,
     _materialize_external_urls,
@@ -68,7 +68,7 @@ class TestNumJobsInQueue:
             returncode = 0
             stdout = "12345\n12346\n12347\n"
 
-        monkeypatch.setattr("oellm.utils.subprocess.run", lambda *a, **kw: Result())
+        monkeypatch.setattr("elliot_eval.utils.subprocess.run", lambda *a, **kw: Result())
         assert _num_jobs_in_queue() == 3
 
     def test_returns_zero_on_error(self, monkeypatch):
@@ -77,7 +77,7 @@ class TestNumJobsInQueue:
             stdout = ""
             stderr = "error"
 
-        monkeypatch.setattr("oellm.utils.subprocess.run", lambda *a, **kw: Result())
+        monkeypatch.setattr("elliot_eval.utils.subprocess.run", lambda *a, **kw: Result())
         assert _num_jobs_in_queue() == 0
 
 
@@ -97,7 +97,7 @@ class TestPreDownloadFailsLoudly:
         def boom_load_dataset(*args, **kwargs):
             raise ConnectionError("simulated offline / DNS failure")
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("datasets.load_dataset", boom_load_dataset)
 
         specs = [_FakeSpec(repo_id="some-org/some-dataset")]
@@ -118,7 +118,7 @@ class TestPreDownloadFailsLoudly:
         def boom_load_dataset(repo_id, **kwargs):
             raise OSError(f"network unavailable for {repo_id}")
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("datasets.load_dataset", boom_load_dataset)
 
         specs = [
@@ -144,7 +144,7 @@ class TestPreDownloadFailsLoudly:
             calls.append(repo_id)
             return object()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
         specs = [
@@ -167,7 +167,7 @@ class TestPreDownloadFailsLoudly:
         def fake_load_dataset(*args, **kwargs):
             return object()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("huggingface_hub.snapshot_download", boom_snapshot)
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
@@ -196,7 +196,7 @@ class TestPreDownloadRevisions:
         def fake_load_dataset(*args, **kwargs):
             return object()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot)
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
@@ -228,7 +228,7 @@ class TestPreDownloadRevisions:
         def fake_load_dataset(*args, **kwargs):
             return object()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot)
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
@@ -250,7 +250,7 @@ class TestPreDownloadRevisions:
         def fake_load_dataset(*args, **kwargs):
             return object()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("huggingface_hub.snapshot_download", fake_snapshot)
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
@@ -384,7 +384,7 @@ class TestMaterializeExternalUrls:
         def fake_load_dataset(*args, **kwargs):
             return _Brittle()
 
-        monkeypatch.setattr("oellm.utils.get_console", lambda: _NoopConsole())
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: _NoopConsole())
         monkeypatch.setattr("datasets.load_dataset", fake_load_dataset)
 
         specs = [_FakeSpec(repo_id="some-org/url-only-dataset")]
@@ -398,11 +398,11 @@ class TestMaterializeExternalUrls:
 
 
 def _resolve_filtered_print_in_worker(out_queue):
-    """Worker target: import `oellm.utils` and look up `filtered_print` as
+    """Worker target: import `elliot_eval.utils` and look up `filtered_print` as
     a module attribute. Mirrors what HF datasets' multiprocessing workers
     do when they unpickle a reference to the patched `print`."""
     try:
-        from oellm import utils as _u  # noqa: PLC0415
+        from elliot_eval import utils as _u  # noqa: PLC0415
 
         fn = _u.filtered_print
         out_queue.put(("ok", fn.__name__))
@@ -418,7 +418,7 @@ class TestFilteredFunctionsAreModuleAttributes:
     HF datasets' Audio feature decoder spawns multiprocessing workers
     that pickle/unpickle references to the patched `print`. When
     `filtered_print` was a local closure, workers raised
-    ``AttributeError: module 'oellm.utils' has no attribute
+    ``AttributeError: module 'elliot_eval.utils' has no attribute
     'filtered_print'`` — which surfaced as the audio pre-download
     failing during `_materialize_external_urls`.
     """
@@ -426,7 +426,7 @@ class TestFilteredFunctionsAreModuleAttributes:
     def test_module_exports_filtered_functions(self):
         """Each filtered_* function must be reachable via getattr on the
         module — this is what pickle's resolution uses."""
-        from oellm import utils
+        from elliot_eval import utils
 
         for name in (
             "filtered_print",
@@ -436,10 +436,10 @@ class TestFilteredFunctionsAreModuleAttributes:
             "filtered_module_debug",
         ):
             fn = getattr(utils, name, None)
-            assert callable(fn), f"oellm.utils.{name} must be a module attribute"
-            assert fn.__module__ == "oellm.utils", (
+            assert callable(fn), f"elliot_eval.utils.{name} must be a module attribute"
+            assert fn.__module__ == "elliot_eval.utils", (
                 f"{name}.__module__ is {fn.__module__!r}; "
-                f"expected 'oellm.utils'. Closures defined inside "
+                f"expected 'elliot_eval.utils'. Closures defined inside "
                 f"capture_third_party_output won't resolve in multiprocessing workers."
             )
 
@@ -455,7 +455,7 @@ class TestFilteredFunctionsAreModuleAttributes:
         assert p.exitcode == 0, f"Worker process crashed; exitcode={p.exitcode}"
         status, payload = q.get(timeout=5)
         assert status == "ok", (
-            f"Worker failed to resolve oellm.utils.filtered_print: {payload}. "
+            f"Worker failed to resolve elliot_eval.utils.filtered_print: {payload}. "
             f"This means a closure regression has been re-introduced and "
             f"HF datasets' multiprocessing workers will crash again."
         )
@@ -513,10 +513,10 @@ class TestLoadClusterEnv:
     def _run(self, monkeypatch, hostname, env):
         # Pin the hostname AND the cluster config so the test is independent of
         # the real clusters.yaml and the ambient shell env (restored afterwards).
-        monkeypatch.setattr("oellm.utils.socket.gethostname", lambda: hostname)
-        monkeypatch.setattr("oellm.utils.socket.getfqdn", lambda: hostname)
+        monkeypatch.setattr("elliot_eval.utils.socket.gethostname", lambda: hostname)
+        monkeypatch.setattr("elliot_eval.utils.socket.getfqdn", lambda: hostname)
         monkeypatch.setattr(
-            "oellm.utils.yaml.safe_load", lambda *_a, **_k: self._clusters()
+            "elliot_eval.utils.yaml.safe_load", lambda *_a, **_k: self._clusters()
         )
         with patch.dict(os.environ, env, clear=True):
             _load_cluster_env()
@@ -557,7 +557,7 @@ class TestDatasetLoadKwargs:
     def test_follows_installed_datasets_major(self, monkeypatch, version, expected):
         import datasets
 
-        from oellm.utils import _dataset_load_kwargs
+        from elliot_eval.utils import _dataset_load_kwargs
 
         monkeypatch.setattr(datasets, "__version__", version)
         assert _dataset_load_kwargs(True) == expected
@@ -572,10 +572,10 @@ class TestSetupLogging:
 
         from rich.console import Console
 
-        from oellm.utils import _setup_logging
+        from elliot_eval.utils import _setup_logging
 
         console = Console(file=io.StringIO(), width=200)
-        monkeypatch.setattr("oellm.utils.get_console", lambda: console)
+        monkeypatch.setattr("elliot_eval.utils.get_console", lambda: console)
         root = logging.getLogger()
         handlers, level = root.handlers[:], root.level
         path = "/out/m_sib200-eu[deu_latn|fra_latn]_2026-09-29/results"

@@ -24,7 +24,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from oellm.main import schedule_evals
+from elliot_eval.main import schedule_evals
 
 MODEL_A = "/scratch/checkpoints/iter_0002000"
 MODEL_B = "/scratch/checkpoints/iter_0004000"
@@ -70,7 +70,7 @@ class _Fields(dict):
 
 
 def _render(**overrides: object) -> str:
-    template = (files("oellm.resources") / "template.sbatch").read_text()
+    template = (files("elliot_eval.resources") / "template.sbatch").read_text()
     fields = _Fields({**TEMPLATE_FIELDS, **overrides})
     return template.format_map(fields).replace("\r\n", "\n")
 
@@ -167,8 +167,8 @@ def test_cap_of_one_keeps_an_invocation_per_task() -> None:
 def test_scheduled_csv_keeps_a_batch_adjacent(tmp_path: Path) -> None:
     """The collapse only fires on adjacent rows, so ordering has to preserve groups."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         schedule_evals(
@@ -219,8 +219,8 @@ exec "$@"
 def test_only_lm_eval_rows_move_as_a_group(tmp_path: Path) -> None:
     """Other suites run one row per call, so their rows are still shuffled one by one."""
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         schedule_evals(
@@ -254,8 +254,8 @@ def test_the_job_runs_one_lm_eval_call_per_batch(tmp_path: Path) -> None:
         (venv / "bin" / name).write_text(body)
         (venv / "bin" / name).chmod(0o755)
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {"EVAL_OUTPUT_DIR": str(tmp_path), "QUEUE_LIMIT": "1", "GPUS_PER_NODE": "1"},
