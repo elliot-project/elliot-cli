@@ -1213,15 +1213,28 @@ class TestCheckTellsSettingsApart:
         "failed, repeated",
         [
             (
-                {"gen_kwargs": "temperature=0.6,top_p=0.9"},
-                {"gen_kwargs": "top_p=0.9,temperature=0.6"},
+                {"gen_kwargs": '{"top_p": 0.9, "temperature": 0.6}'},
+                {"gen_kwargs": '{"temperature": 0.6, "top_p": 0.9}'},
+            ),
+            (
+                {"gen_kwargs": '{"top_p": 1.0, "do_sample": true}'},
+                {"gen_kwargs": "do_sample=True,top_p=1"},
+            ),
+            ({"gen_kwargs": "temperature=0.6,"}, {"gen_kwargs": "temperature=0.6,"}),
+            (
+                {
+                    "suite": "lmms_eval:qwen3_vl",
+                    "eval_suites": ["lmms_eval:qwen3_vl"],
+                    "lmms_model_args": "enable_thinking=False",
+                },
+                {"suite": "lmms_eval:qwen3_vl"},
             ),
             (
                 {"suite": "lighteval", "quantization": "4bit", **THINKING},
                 {"suite": "lighteval"},
             ),
         ],
-        ids=["order", "lighteval-gets-none"],
+        ids=["order", "form", "not-pairs", "lmms-eval-default", "lighteval-gets-none"],
     )
     def test_settings_that_make_no_difference(
         self, tmp_path, caplog, monkeypatch, failed, repeated
@@ -1230,6 +1243,35 @@ class TestCheckTellsSettingsApart:
         self._run(tmp_path / "runs", "repeated", done=True, **repeated)
 
         assert self._check(tmp_path, caplog, monkeypatch) == []
+
+    @pytest.mark.parametrize(
+        "recorded, failed, missing",
+        [
+            ({}, {}, []),
+            ({}, {"quantization": "4bit"}, ["copa"]),
+            ({}, THINKING, ["copa"]),
+            ({}, {"gen_kwargs": "temperature=0.6"}, ["copa"]),
+            ({"model_args": {"enable_thinking": True}}, {}, ["copa"]),
+            ({"model_args": {"enable_thinking": True}}, THINKING, []),
+            ({"model_args": {"load_in_4bit": True}}, {"quantization": "4bit"}, []),
+            ({"gen_kwargs": {"top_p": 0.9}}, {"gen_kwargs": "top_p=0.9"}, []),
+            ({"gen_kwargs": ["odd"], "model_args": ["odd"]}, {}, []),
+            (
+                {"model_args": "pretrained=m,enable_thinking=True"},
+                {"suite": "lmms_eval:qwen3_vl"},
+                ["copa"],
+            ),
+        ],
+    )
+    def test_without_provenance_the_settings_come_from_the_result_file(
+        self, tmp_path, caplog, monkeypatch, recorded, failed, missing
+    ):
+        result = {**_lm_eval_result("copa", 0.5), "chat_template": "{{ messages }}"}
+        result["config"].update(recorded)
+        _make_run(tmp_path / "runs", "old", None, [result], jobs=True, provenance=False)
+        self._run(tmp_path / "runs", "failed", done=False, **failed)
+
+        assert self._check(tmp_path, caplog, monkeypatch) == missing
 
     def test_a_test_run_is_repeated_as_a_test_run(self, tmp_path, caplog, monkeypatch):
         self._run(tmp_path / "runs", "smoke", done=False, limit=4)
@@ -1280,6 +1322,29 @@ class TestNotANumber:
             "n-shot": {"mmlu_physics": 5},
         }
         assert run_collect(tmp_path, data).empty
+
+    @pytest.mark.parametrize("all_metrics", [False, True])
+    @pytest.mark.parametrize(
+        "part, scores", [({"acc,none": float("nan")}, []), ({}, [75.0])]
+    )
+    def test_a_group_with_a_failed_part_is_missing(
+        self, tmp_path, part, scores, all_metrics
+    ):
+        """lmms-eval before 0.7.4 leaves the mean of MVBench's parts to `collect`."""
+        data = {
+            "model_name": "EleutherAI/pythia-70m",
+            "results": {"copa": {"alias": "copa"}, "a": {"acc,none": 75.0}, "b": part},
+            "group_subtasks": {"copa": ["a", "b"]},
+            "n-shot": {"a": 0, "b": 0},
+        }
+        run = _make_run(tmp_path / "runs", "r", None, [data], jobs=True)
+        out = tmp_path / "out.csv"
+        collect_results(
+            str(run), output_csv=str(out), check=True, fetch_all_metrics=all_metrics
+        )
+        rows = _envelope(tmp_path)["results"] if out.exists() else []
+        assert [row["performance"] for row in rows] == scores
+        assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
 
     def test_the_other_metrics_are_still_listed(self, tmp_path):
         result = _lm_eval_result("copa", float("nan"))
