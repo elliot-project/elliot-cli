@@ -2,7 +2,7 @@ Bootstrap: docker
 From: nvcr.io/nvidia/pytorch:25.06-py3
 
 %labels
-    Author      oellm-cli
+    Author      ELLIOT Eval
     Description Apptainer image for Jupiter JSC cluster (ARM64 / GH200)
 
 %post

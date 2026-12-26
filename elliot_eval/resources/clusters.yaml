@@ -80,7 +80,7 @@ ci: # lambda labs
   hostname_pattern:
     - "ip-*"
     - "[0-9]*-[0-9]*-[0-9]*-[0-9]*"
-  EVAL_BASE_DIR: "/tmp/oellm-test"
+  EVAL_BASE_DIR: "/tmp/elliot-test"
   PARTITION: "gpu"
   ACCOUNT: "test"
   QUEUE_LIMIT: 10

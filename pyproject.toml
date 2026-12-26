@@ -1,9 +1,32 @@
 [project]
 name = "elliot-eval"
 version = "0.4.0b1"
-description = "OpenEuroLLM Evaluation CLI"
+description = "Evaluate language and multimodal models at scale, from local machines to SLURM clusters"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
+keywords = [
+    "llm-evaluation",
+    "multimodal-evaluation",
+    "llm-benchmark",
+    "vision-language-models",
+    "multilingual",
+    "slurm",
+    "hpc",
+    "lm-eval",
+    "lighteval",
+    "lmms-eval",
+    "leaderboard",
+    "machine-learning",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "pandas",
     "typer",
@@ -162,6 +185,13 @@ dclm = [
     "tiktoken",
 ]
 
+[project.urls]
+Homepage = "https://www.elliot-ai.eu"
+Repository = "https://github.com/elliot-project/elliot-eval"
+Issues = "https://github.com/elliot-project/elliot-eval/issues"
+Changelog = "https://github.com/elliot-project/elliot-eval/blob/main/CHANGELOG.md"
+Dashboard = "https://test.openml.org/elliot-dashboard/"
+
 [project.scripts]
 elliot-eval = "elliot_eval.main:main"
 # The old command; it prints that it was renamed.
@@ -175,7 +205,6 @@ build-backend = "uv_build"
 # oellm is only the old import name; it holds no code of its own.
 module-name = ["elliot_eval", "oellm"]
 module-root = ""
-include = ["elliot_eval/resources/*", "elliot_eval/resources/**/*"]
 
 # Conflict groups: extras with incompatible pins (must live in separate
 # venvs). text/image/video can coexist; evalchemy/dclm cannot share with

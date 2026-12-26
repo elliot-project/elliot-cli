@@ -107,7 +107,7 @@ run: |
   scontrol show node
 
   # --- Set up test environment ---
-  EVAL_BASE_DIR="$(pwd)/../oellm-test"
+  EVAL_BASE_DIR="$(pwd)/../elliot-test"
   mkdir -p "$EVAL_BASE_DIR"
   mkdir -p "$EVAL_BASE_DIR/hf_data/hub"
   mkdir -p "$EVAL_BASE_DIR/hf_data/datasets"

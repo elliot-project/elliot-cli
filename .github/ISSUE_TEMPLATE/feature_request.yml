@@ -1,5 +1,5 @@
 name: Feature request or question
-description: A benchmark, cluster or option you need, or a question about using oellm-eval.
+description: A benchmark, cluster or option you need, or a question about using ELLIOT Eval.
 labels: [enhancement]
 body:
   - type: textarea
@@ -11,5 +11,5 @@ body:
   - type: input
     id: version
     attributes:
-      label: oellm-eval version
-      description: The output of `oellm-eval --version`, if you have it installed.
+      label: ELLIOT Eval version
+      description: The output of `elliot-eval --version`, if you have it installed.

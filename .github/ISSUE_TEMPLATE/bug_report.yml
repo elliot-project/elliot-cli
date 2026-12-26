@@ -5,12 +5,12 @@ body:
   - type: input
     id: version
     attributes:
-      label: oellm-eval version
+      label: ELLIOT Eval version
       description: >-
-        Paste the output of `oellm-eval --version`. It names the release or the
+        Paste the output of `elliot-eval --version`. It names the release or the
         commit you installed and the versions of the evaluation harnesses. For an
         editable install, add the output of `git rev-parse --short HEAD`.
-      placeholder: "oellm-eval 0.3.0b1 (git 7c24448a1b) | python 3.12.13 | lm_eval 0.4.13 | ..."
+      placeholder: "elliot-eval 0.3.0b1 (git 7c24448a1b) | python 3.12.13 | lm_eval 0.4.13 | ..."
     validations:
       required: true
   - type: dropdown
@@ -41,7 +41,7 @@ body:
     id: command
     attributes:
       label: Command
-      description: The full `oellm-eval` command, including environment variables you set for it.
+      description: The full `elliot-eval` command, including environment variables you set for it.
       render: shell
     validations:
       required: true
