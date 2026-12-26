@@ -48,6 +48,20 @@ image = [
     "filelock<4.3",
     # Phi-4-multimodal trust_remote_code modeling imports backoff.
     "backoff",
+    # lmms-eval's qwen2_vl / qwen2_5_vl adapters do a top-level `import decord`
+    # (it lives only in lmms-eval's optional `video-legacy` extra), so it must be
+    # present for ANY Qwen-VL run — image tasks included. Mirrors lmms-eval's own
+    # platform markers; no usable macOS wheel on Python >= 3.12.
+    "eva-decord; platform_system == 'Darwin' and python_version < '3.12'",
+    # lmms-eval's omnidocbench task imports Levenshtein at module load and
+    # uses ocrbench_v2's TEDS metric (apted, lxml, zss, distance, editdistance)
+    # for table scoring.
+    "Levenshtein",
+    "apted",
+    "lxml",
+    "zss",
+    "distance",
+    "editdistance",
     # OCRBench v2 compares texts of over 2,000 characters, which nltk 3.10 refuses.
     "nltk<3.10",
     # lmms-eval's adapters read videos with decord, but list it only in the

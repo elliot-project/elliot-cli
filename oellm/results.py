@@ -57,6 +57,7 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "chrf++": 100.0,
     "chrf": 100.0,
     "mathvision_standard_eval": 100.0,
+    "omnidocbench_overall": 100.0,
     "mmar_accuracy": 100.0,
     "worldsense_score": 100.0,
     # ── 0–5 Likert scale (GPT-judge style) ──
