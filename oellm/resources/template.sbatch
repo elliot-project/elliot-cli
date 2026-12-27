@@ -114,6 +114,7 @@ mkdir -p "$MIOPEN_USER_DB_PATH"
 # matches eval_multinode.sh exactly, in case the extra accelerate layer was
 # the actual problem.
 VLLM_MULTINODE="{vllm_multinode}"
+VLLM_NOTHINK_CHAT_TEMPLATE="{vllm_nothink_chat_template}"
 if [ "$VLLM_MULTINODE" = "1" ] && [ -z "$VENV_PATH" ]; then
     echo "[error] multi-node vLLM requires --venv-path (torchrun needs it on PATH; container mode unsupported)."
     exit 1
@@ -134,7 +135,7 @@ fi
 # to its own CUDA_VISIBLE_DEVICES slice) instead of one row at a time with
 # the rest of the node idle. Falls back to 1 (current sequential behavior)
 # when it doesn't divide evenly, or for every other suite.
-_vllm_tp=$(printf '%s,%s' "{lmms_eval_model_args}" "{lm_eval_model_args}" | grep -oP 'tensor_parallel_size=\K[0-9]+' | head -n 1 || echo 1)
+_vllm_tp={vllm_tp}
 _vllm_tp=${{_vllm_tp:-1}}
 VLLM_PACK_SIZE=1
 if [ -n "$_vllm_tp" ] && [ "$_vllm_tp" -gt 0 ] && [ $(($GPUS_PER_NODE % _vllm_tp)) -eq 0 ]; then
@@ -501,6 +502,21 @@ do
                         *) _lmms_row_args=",enable_thinking=False" ;;
                     esac
                     ;;
+                vllm)
+                    # lmms-eval's vLLM backend does not accept enable_thinking=False via
+                    # chat_template_kwargs, so Qwen3/3.5+ thinking models get the bundled
+                    # no-think template per row (never leaking to other models in the same run).
+                    if [ -n "$VLLM_NOTHINK_CHAT_TEMPLATE" ]; then
+                        case "$(printf '%s' "$model_path" | tr '[:upper:]' '[:lower:]')" in
+                            *qwen3*|*qwen3.5*|*qwen3_5*|*qwen3.6*|*qwen3.8*)
+                                case ",${{LMMS_MODEL_ARGS:-}}," in
+                                    *,chat_template=*|*,enable_thinking=True,*|*,enable_thinking=true,*) ;;
+                                    *) _lmms_row_args=",chat_template=$VLLM_NOTHINK_CHAT_TEMPLATE" ;;
+                                esac
+                                ;;
+                        esac
+                    fi
+                    ;;
             esac
             # lmms-eval's WenetSpeech and VoiceBench tasks set up an OpenAI judge
             # client as they load and stop without a key, although the ones named
@@ -609,13 +625,14 @@ do
                         --rdzv_endpoint="$MASTER_ADDR:$MASTER_PORT" \
                         -m lmms_eval \
                         --model "$_lmms_adapter" \
-                        --model_args "{lmms_eval_model_args}" \
+                        --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                         --tasks "$task_path" \
                         --num_fewshot "$n_shot" \
                         --output_path "$OUTPUT_JSON" \
                         "${{_lmms_batch_size_args[@]}}" \
                         ${{LOG_SAMPLES:+--log_samples}} \
                         ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags} < /dev/null
+                rc=$?
             elif [[ "$_lmms_adapter" == "vllm" && "$VLLM_PACK_SIZE" -gt 1 ]]; then
                 # Pin this row to its own GPU slice and run it in the
                 # background alongside up to VLLM_PACK_SIZE-1 other rows
@@ -629,7 +646,7 @@ do
                         export CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices
                         _maybe_timeout python -m lmms_eval \
                             --model "$_lmms_adapter" \
-                            --model_args "{lmms_eval_model_args}" \
+                            --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                             --tasks "$task_path" \
                             --num_fewshot "$n_shot" \
                             --output_path "$OUTPUT_JSON" \
@@ -645,7 +662,7 @@ do
                             env CUDA_VISIBLE_DEVICES=$_vllm_gpu_devices \
                             python -m lmms_eval \
                                 --model "$_lmms_adapter" \
-                                --model_args "{lmms_eval_model_args}" \
+                                --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                                 --tasks "$task_path" \
                                 --num_fewshot "$n_shot" \
                                 --output_path "$OUTPUT_JSON" \

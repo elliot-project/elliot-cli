@@ -313,6 +313,24 @@ def _lm_eval_chat_model_args(
     return _bash_double_quoted(json.dumps(args)).replace("\\$model_path", "$model_path")
 
 
+def _extract_vllm_tp(*model_args_strings: str) -> int:
+    """Extract integer ``tensor_parallel_size`` from key=value or JSON model args.
+
+    Handles both comma-separated ``tensor_parallel_size=2`` strings and
+    JSON-encoded ``\"tensor_parallel_size\": 2`` strings produced when
+    ``--chat-template-args`` is passed to ``lm_eval``. Defaults to 1.
+    """
+    for raw in model_args_strings:
+        if not raw:
+            continue
+        match = re.search(r'tensor_parallel_size\\?"?\s*[=:]\s*(\d+)', raw)
+        if match:
+            val = int(match.group(1))
+            if val > 0:
+                return val
+    return 1
+
+
 @capture_third_party_output_from_kwarg("verbose")
 def schedule_evals(
     models: str | None = None,
@@ -652,27 +670,6 @@ def schedule_evals(
                 "schedule vllm-routed models separately."
             )
         _vllm_chat_template = os.environ.get("VLLM_CHAT_TEMPLATE")
-        if (
-            not _vllm_chat_template
-            and "vllm" in _lmms_adapters_in_run
-            and "enable_thinking=true"
-            not in os.environ.get("LMMS_MODEL_ARGS", "").lower()
-            and any(
-                any(
-                    pat in str(j.model_path).lower()
-                    for pat in ("qwen3", "qwen3.5", "qwen3_5", "qwen3.6", "qwen3.8")
-                )
-                for j in expanded_eval_jobs
-            )
-        ):
-            # lmms-eval's vLLM backend does not accept enable_thinking=False via
-            # chat_template_kwargs, so Qwen3/3.5+ thinking models default to
-            # <think>\n and get cut off at max_new_tokens. Pass the bundled
-            # no-think template unless VLLM_CHAT_TEMPLATE or enable_thinking=True
-            # overrides it.
-            _vllm_chat_template = str(
-                Path(files("oellm.resources") / "vllm_nothink_qwen3.jinja").resolve()
-            )
         _vllm_adapter = VLLMAdapter(
             trust_remote_code=trust_remote_code,
             tensor_parallel_size=int(os.environ.get("VLLM_TENSOR_PARALLEL_SIZE", "1")),
@@ -1190,6 +1187,15 @@ def schedule_evals(
         lm_eval_trc="1" if trust_remote_code else "",
         lm_eval_batch_size=_resolve_lm_eval_batch_size(local),
         vllm_multinode="1" if vllm_multinode else "",
+        vllm_tp=_extract_vllm_tp(lmms_eval_model_args, lm_eval_model_args),
+        vllm_nothink_chat_template=(
+            ""
+            if os.environ.get("VLLM_CHAT_TEMPLATE")
+            or "enable_thinking=true" in os.environ.get("LMMS_MODEL_ARGS", "").lower()
+            else str(
+                Path(files("oellm.resources") / "vllm_nothink_qwen3.jinja").resolve()
+            )
+        ),
     )
 
     # Drop optional #SBATCH directives whose env var is unset, so safe_substitute

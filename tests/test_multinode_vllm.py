@@ -111,7 +111,7 @@ def test_single_node_vllm_no_pack_when_tp_does_not_divide_evenly(tmp_path):
 
 
 def _pack_size_snippet(sbatch):
-    start = sbatch.index("_vllm_tp=$(")
+    start = sbatch.index("_vllm_tp=")
     end = sbatch.index("fi\n", start) + 3
     return sbatch[start:end]
 
@@ -239,10 +239,58 @@ def test_lm_eval_vllm_with_chat_template_args_preserves_vllm_settings(tmp_path):
 
 def test_vllm_qwen3_thinking_models_get_nothink_chat_template(tmp_path):
     """Under LMMS_BACKEND=vllm, Qwen3/3.5+ thinking models get the bundled
-    no-think Jinja template unless VLLM_CHAT_TEMPLATE or enable_thinking=True
-    overrides it."""
-    sbatch_q35, _ = _schedule_vllm(tmp_path / "q35", tp=1)
-    assert "vllm_nothink_qwen3.jinja" in sbatch_q35
+    no-think Jinja template per row (never leaking to non-Qwen models scheduled
+    in the same run), unless VLLM_CHAT_TEMPLATE or enable_thinking=True overrides it."""
+    env_mixed = {
+        "EVAL_OUTPUT_DIR": str(tmp_path / "mixed"),
+        "LMMS_BACKEND": "vllm",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env_mixed, clear=True),
+    ):
+        schedule_evals(
+            models="Qwen/Qwen3.5-2B,llava-hf/llava-1.5-7b-hf",
+            task_groups="image-realworldqa",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    script_mixed = next((tmp_path / "mixed").glob("**/submit_evals.sbatch"))
+    sbatch_mixed = script_mixed.read_text()
+    # Must NOT be baked into the run-wide model_args (would leak to llava).
+    assert "chat_template=" not in sbatch_mixed.split("VLLM_NOTHINK_CHAT_TEMPLATE=")[0]
+    assert "vllm_nothink_qwen3.jinja" in sbatch_mixed
+    # Extract the per-row bash logic and verify Qwen3.5 gets the template while LLaVA does not.
+    var_line = next(
+        line
+        for line in sbatch_mixed.splitlines()
+        if line.startswith("VLLM_NOTHINK_CHAT_TEMPLATE=")
+    )
+    start = sbatch_mixed.index('_lmms_row_args=""')
+    end = sbatch_mixed.index("# lmms-eval's WenetSpeech", start)
+    row_logic = sbatch_mixed[start:end]
+    for model, expect_template in [
+        ("Qwen/Qwen3.5-2B", True),
+        ("llava-hf/llava-1.5-7b-hf", False),
+        ("Qwen/Qwen2.5-VL-3B-Instruct", False),
+    ]:
+        out = subprocess.run(
+            [
+                "bash",
+                "-c",
+                f'{var_line}\n_lmms_adapter="vllm"\nmodel_path="{model}"\n{row_logic}\necho "$_lmms_row_args"',
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if expect_template:
+            assert "vllm_nothink_qwen3.jinja" in out, model
+        else:
+            assert out == "", (model, out)
+    subprocess.run(["bash", "-n", str(script_mixed)], check=True)
 
     env = {
         "EVAL_OUTPUT_DIR": str(tmp_path / "q35_think"),
@@ -264,7 +312,7 @@ def test_vllm_qwen3_thinking_models_get_nothink_chat_template(tmp_path):
     sbatch_think = next(
         (tmp_path / "q35_think").glob("**/submit_evals.sbatch")
     ).read_text()
-    assert "vllm_nothink_qwen3.jinja" not in sbatch_think
+    assert 'VLLM_NOTHINK_CHAT_TEMPLATE=""' in sbatch_think
 
 
 def test_evalchemy_vllm_passes_debug_with_limit(tmp_path):
@@ -291,4 +339,54 @@ def test_relative_venv_path_is_resolved_before_cd(tmp_path):
         check=True,
     ).stdout.strip()
     assert out == str(rel_venv.resolve())
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_multinode_srun_captures_exit_code(tmp_path):
+    """Multi-node srun branch must capture rc=$? so failed srun jobs don't report success."""
+    sbatch, script_path = _schedule_vllm(tmp_path, nodes=2, tp=8)
+    srun_idx = sbatch.index("_maybe_timeout srun")
+    elif_idx = sbatch.index('elif [[ "$_lmms_adapter" == "vllm"', srun_idx)
+    multinode_block = sbatch[srun_idx:elif_idx]
+    assert "rc=$?" in multinode_block
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_gpu_packing_with_chat_template_args_parses_tp(tmp_path):
+    """GPU packing must extract tensor_parallel_size cleanly when --chat-template-args JSON-encodes lm_eval_model_args."""
+    env = {
+        "EVAL_BASE_DIR": str(tmp_path / "chat_pack"),
+        "EVAL_OUTPUT_DIR": str(tmp_path / "chat_pack"),
+        "HF_HOME": str(tmp_path / "hf"),
+        "GPUS_PER_NODE": "4",
+        "PARTITION": "booster",
+        "ACCOUNT": "test",
+        "TIME": "01:00:00",
+        "LM_EVAL_BACKEND": "vllm",
+        "VLLM_TENSOR_PARALLEL_SIZE": "2",
+    }
+    with (
+        patch("oellm.scheduler._load_cluster_env"),
+        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, env, clear=True),
+    ):
+        schedule_evals(
+            models="Qwen/Qwen3-8B",
+            tasks="gsm8k",
+            n_shot=0,
+            chat_template_args='{"enable_thinking": false}',
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+    script_path = next((tmp_path / "chat_pack").glob("**/submit_evals.sbatch"))
+    sbatch = script_path.read_text()
+    assert "_vllm_tp=2\n" in sbatch
+    out = subprocess.run(
+        ["bash", "-c", _pack_size_snippet(sbatch) + 'echo "$VLLM_PACK_SIZE"'],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert out == "2"
     subprocess.run(["bash", "-n", str(script_path)], check=True)
