@@ -31,6 +31,7 @@ export OELLM_QUANTIZATION="{quantization}"
 LM_EVAL_TRC="{lm_eval_trc}"
 VENV_PATH="{venv_path}"
 LM_EVAL_INCLUDE_PATH="{lm_eval_include_path}"
+LMMS_EVAL_INCLUDE_PATH="{lmms_eval_include_path}"
 LM_EVAL_BATCH_SIZE="{lm_eval_batch_size}"
 LIGHTEVAL_CUSTOM_TASKS="{lighteval_custom_tasks}"
 TASKS_PER_JOB={tasks_per_job}
@@ -449,6 +450,7 @@ do
                 --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                 --tasks "$task_path" \
                 --num_fewshot "$n_shot" \
+                --include_path "$LMMS_EVAL_INCLUDE_PATH" \
                 --output_path "$OUTPUT_JSON" \
                 ${{LIMIT:+--limit $LIMIT}} {lmms_eval_extra_flags}
             rc=$?

@@ -670,12 +670,12 @@ task_groups:
         dataset: lmms-lab/worldsense
 
   video-worldsense-subtitle:
-    description: "WorldSense questions on videos with audio subtitles/transcriptions in the prompt via lmms-eval"
+    description: "WorldSense questions on videos with audio subtitles/transcriptions in the prompt via custom lmms-eval task"
     suite: lmms_eval
     metric: worldsense_score
     n_shots: [0]
     tasks:
-      - task: worldsense_w_subtitle
+      - task: worldsense_subtitle
         dataset: lmms-lab/worldsense
 
   # Every task below MUST be a leaf (metric-emitting) task. Group names like

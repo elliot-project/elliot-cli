@@ -152,8 +152,8 @@ SNAPSHOTS: dict[str, dict] = {
     "worldsense": {
         "worldsense/worldsense_score,none": 45.4,
     },
-    "worldsense_w_subtitle": {
-        "worldsense_w_subtitle/worldsense_score,none": 51.2,
+    "worldsense_subtitle": {
+        "worldsense_subtitle/worldsense_score,none": 51.2,
     },
     "mmar": {
         "mmar/mmar_accuracy,none": 56.7,
