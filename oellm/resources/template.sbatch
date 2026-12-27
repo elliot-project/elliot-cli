@@ -45,6 +45,7 @@ if [ -n "$VENV_PATH" ] && [ -n "$CUDA_MODULE" ] && command -v module >/dev/null 
     module load "$CUDA_MODULE" 2>/dev/null || true
 fi
 LM_EVAL_INCLUDE_PATH="{lm_eval_include_path}"
+LMMS_EVAL_INCLUDE_PATH="{lmms_eval_include_path}"
 LM_EVAL_BATCH_SIZE="{lm_eval_batch_size}"
 LIGHTEVAL_CUSTOM_TASKS="{lighteval_custom_tasks}"
 TASKS_PER_JOB={tasks_per_job}
@@ -661,6 +662,7 @@ do
                         --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                         --tasks "$task_path" \
                         --num_fewshot "$n_shot" \
+                        --include_path "$LMMS_EVAL_INCLUDE_PATH" \
                         --output_path "$OUTPUT_JSON" \
                         "${{_lmms_batch_size_args[@]}}" \
                         ${{LOG_SAMPLES:+--log_samples}} \
@@ -682,6 +684,7 @@ do
                             --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                             --tasks "$task_path" \
                             --num_fewshot "$n_shot" \
+                            --include_path "$LMMS_EVAL_INCLUDE_PATH" \
                             --output_path "$OUTPUT_JSON" \
                             "${{_lmms_batch_size_args[@]}}" \
                             ${{LOG_SAMPLES:+--log_samples}} \
@@ -698,6 +701,7 @@ do
                                 --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                                 --tasks "$task_path" \
                                 --num_fewshot "$n_shot" \
+                                --include_path "$LMMS_EVAL_INCLUDE_PATH" \
                                 --output_path "$OUTPUT_JSON" \
                                 "${{_lmms_batch_size_args[@]}}" \
                                 ${{LOG_SAMPLES:+--log_samples}} \
@@ -719,6 +723,7 @@ do
                     --model_args "{lmms_eval_model_args}$_lmms_row_args" \
                     --tasks "$task_path" \
                     --num_fewshot "$n_shot" \
+                    --include_path "$LMMS_EVAL_INCLUDE_PATH" \
                     --output_path "$OUTPUT_JSON" \
                     "${{_lmms_batch_size_args[@]}}" \
                     ${{LOG_SAMPLES:+--log_samples}} \

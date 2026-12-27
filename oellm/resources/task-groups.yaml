@@ -680,6 +680,15 @@ task_groups:
       - task: worldsense
         dataset: lmms-lab/worldsense
 
+  video-worldsense-subtitle:
+    description: "WorldSense questions on videos with audio subtitles/transcriptions in the prompt via custom lmms-eval task"
+    suite: lmms_eval
+    metric: worldsense_score
+    n_shots: [0]
+    tasks:
+      - task: worldsense_subtitle
+        dataset: lmms-lab/worldsense
+
   # Every task below MUST be a leaf (metric-emitting) task. Group names like
   # air_bench_chat / common_voice_15 / fleurs expand to subtask keys at runtime,
   # breaking the jobs.csv ↔ results.json match in _resolve_metric. Judge-model

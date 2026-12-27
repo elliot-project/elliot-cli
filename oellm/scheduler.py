@@ -1179,6 +1179,12 @@ def schedule_evals(
                 or str(files("oellm.resources") / "custom_lm_eval_tasks")
             ).resolve()
         ),
+        lmms_eval_include_path=str(
+            Path(
+                os.environ.get("LMMS_EVAL_INCLUDE_PATH")
+                or str(files("oellm.resources") / "custom_lmms_eval_tasks")
+            ).resolve()
+        ),
         lighteval_custom_tasks=lighteval_custom_tasks_path,
         hf_hub_offline=_resolve_hf_hub_offline(local),
         additional_model_args=additional_model_args,
