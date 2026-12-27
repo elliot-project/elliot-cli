@@ -76,7 +76,7 @@ def daily_omni_doc_to_text(
     question = str(doc["Question"]).strip()
     choices = doc.get("Choice") or []
     return (
-        "Your task is to accurately answer multiple-choice questions based on the given video.\n"
+        "Your task is to accurately answer multiple-choice questions based on the given video and audio together.\n"
         "Select the single most accurate answer from the given choices.\n"
         f"Question: {question}\n"
         f"Choices: {choices}\n"
