@@ -79,6 +79,27 @@ def test_eval_forwards_log_samples() -> None:
     assert mock_sched.call_args.kwargs["log_samples"] is True
 
 
+@pytest.mark.parametrize("command", [schedule_evals, eval_command])
+def test_config_settings_reach_the_scheduler(tmp_path: Path, command) -> None:
+    settings = {
+        "chat_template_args": {"enable_thinking": False},
+        "gen_kwargs": "temperature=0.6",
+        "allow_missing_judge": True,
+        "nodelist": "node01",
+        "load_in_4bit": True,
+        "log_samples": True,
+        "tasks_per_job": 3,
+    }
+    cfg = _write_yaml(
+        tmp_path / "eval.yaml",
+        {"models": ["m"], "task_groups": ["open-sci-0.01"], **settings},
+    )
+    with patch("oellm.scheduler.schedule_evals") as mock_sched:
+        command(config=cfg)
+    passed_on = mock_sched.call_args.kwargs
+    assert {key: passed_on[key] for key in settings} == settings
+
+
 # ---------------------------------------------------------------------------
 # CLI overrides YAML
 # ---------------------------------------------------------------------------
