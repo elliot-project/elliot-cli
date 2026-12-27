@@ -1233,8 +1233,24 @@ class TestCheckTellsSettingsApart:
                 {"suite": "lighteval", "quantization": "4bit", **THINKING},
                 {"suite": "lighteval"},
             ),
+            (
+                {"suite": "judgearena", "quantization": "4bit"},
+                {"suite": "judgearena"},
+            ),
+            (
+                {"suite": "regiondial_bench"},
+                {"suite": "regiondial_bench", "quantization": "4bit"},
+            ),
         ],
-        ids=["order", "form", "not-pairs", "lmms-eval-default", "lighteval-gets-none"],
+        ids=[
+            "order",
+            "form",
+            "not-pairs",
+            "lmms-eval-default",
+            "lighteval-gets-none",
+            "judgearena-gets-none",
+            "contrib-gets-none",
+        ],
     )
     def test_settings_that_make_no_difference(
         self, tmp_path, caplog, monkeypatch, failed, repeated
@@ -1324,12 +1340,8 @@ class TestNotANumber:
         assert run_collect(tmp_path, data).empty
 
     @pytest.mark.parametrize("all_metrics", [False, True])
-    @pytest.mark.parametrize(
-        "part, scores", [({"acc,none": float("nan")}, []), ({}, [75.0])]
-    )
-    def test_a_group_with_a_failed_part_is_missing(
-        self, tmp_path, part, scores, all_metrics
-    ):
+    @pytest.mark.parametrize("part", [{"acc,none": float("nan")}, {}])
+    def test_a_group_with_a_failed_part_is_missing(self, tmp_path, part, all_metrics):
         """lmms-eval before 0.7.4 leaves the mean of MVBench's parts to `collect`."""
         data = {
             "model_name": "EleutherAI/pythia-70m",
@@ -1342,8 +1354,7 @@ class TestNotANumber:
         collect_results(
             str(run), output_csv=str(out), check=True, fetch_all_metrics=all_metrics
         )
-        rows = _envelope(tmp_path)["results"] if out.exists() else []
-        assert [row["performance"] for row in rows] == scores
+        assert not out.exists()
         assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
 
     def test_the_other_metrics_are_still_listed(self, tmp_path):
