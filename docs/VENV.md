@@ -51,11 +51,16 @@ uv venv --python 3.12 /path/to/.venv
 #    on different days run the same engine.
 uv pip install --python /path/to/.venv/bin/python "lmms-eval==0.7.4" -e '.[text,image,audio]'
 
-# 3. Install lighteval as an isolated uv tool (datasets version conflict; xxhash 4 breaks it)
+# 3. Install lighteval as an isolated uv tool (datasets version conflict; xxhash 4
+#    and huggingface-hub 2 break it)
 UV_TOOL_DIR=/path/to/.uv-tools UV_TOOL_BIN_DIR=/path/to/.venv/bin \
   uv tool install --python 3.12 \
-    --with "langcodes[data]" --with "pillow" --with "xxhash<4" \
+    --with "langcodes[data]" --with "pillow" --with "xxhash<4" --with "huggingface-hub<2" \
     "lighteval[multilingual] @ git+https://github.com/huggingface/lighteval.git@64f4f5ae173626509fad6e477ca4ee56ebb26129"
+
+# 4. Load lighteval's tasks once where there is internet (on the login node): the first
+#    time it downloads a small file, which fails on compute nodes
+/path/to/.uv-tools/lighteval/bin/python -c "from lighteval.tasks.registry import Registry; Registry.load_all_task_configs(load_multilingual=True)"
 ```
 
 Verify with:

@@ -186,6 +186,26 @@ class TestGroupCollection:
         )
         assert [r["task"] for r in rows] == ["mmlu"]
 
+    @pytest.mark.parametrize("single_tasks_listed", [False, True])
+    def test_single_tasks_next_to_mmlu_are_kept(self, tmp_path, single_tasks_listed):
+        """lm-eval 0.4.11 and older list them too, as groups without subtasks."""
+        single = ["copa", "mmlu_prox_fr_math", "mmlu_pro_law"]
+        acc = {"acc,none": 0.5}
+        rows = self._collect(
+            tmp_path,
+            {
+                **M,
+                "results": dict.fromkeys(["mmlu", "mmlu_anatomy", *single], acc),
+                "groups": {"mmlu": acc},
+                "group_subtasks": {
+                    "mmlu": ["mmlu_anatomy"],
+                    **({task: [] for task in single} if single_tasks_listed else {}),
+                },
+                "n-shot": dict.fromkeys(["mmlu_anatomy", *single], 5),
+            },
+        )
+        assert {r["task"] for r in rows} == {"mmlu", *single}
+
     def test_global_mmlu_underscore_language_aggregate_kept(self, tmp_path):
         rows = self._collect(
             tmp_path,
@@ -200,22 +220,24 @@ class TestGroupCollection:
         )
         assert [r["task"] for r in rows] == ["global_mmlu_full_zh_hans"]
 
-    def test_partial_children_aggregate_warns(self, tmp_path, capsys):
+    def test_group_with_a_missing_part_gets_no_score(self, tmp_path, capsys):
         d = tmp_path / "results"
         d.mkdir()
-        _write(
-            d,
-            "r.json",
-            {
+        parts = {"c1": {"acc,none": 0.5}, "c2": {"acc,none": 0.1}}
+        for name, date, found in (("full", 1, ["c1", "c2"]), ("newer", 2, ["c1"])):
+            data = {
                 **M,
-                "results": {"par": {"alias": " "}, "c1": {"acc,none": 0.5}},
+                "date": date,
+                "results": {"par": {"alias": " "}, **{c: parts[c] for c in found}},
                 "group_subtasks": {"par": ["c1", "c2"]},
                 "configs": {"c1": {"num_fewshot": 0}},
-            },
-        )
-        out = str(tmp_path / "out.csv")
-        collect_results(str(tmp_path), out)
+            }
+            _write(d, f"{name}.json", data)
+        out = tmp_path / "out.csv"
+        collect_results(str(tmp_path), str(out))
         assert "1/2 subtasks present" in " ".join(capsys.readouterr().out.split())
+        with out.open() as f:
+            assert [row["performance"] for row in csv.DictReader(f)] == ["0.3"]
 
     def test_zero_row_file_warns(self, tmp_path, capsys):
         d = tmp_path / "results"

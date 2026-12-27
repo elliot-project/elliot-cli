@@ -56,17 +56,11 @@ export HF_ALLOW_CODE_EVAL=1
 export HF_XET_CACHE="$HF_HOME/xet_cache"
 export TRITON_CACHE_DIR="$HF_HOME/triton_cache"
 
-# Neither harness caches under HF_HOME on its own. lighteval hardcodes
-# ~/.cache/huggingface/lighteval and never reads HF_HOME, which fills the user's
-# home directory and fails mid-run on clusters with a small home quota
-# ("OSError: [Errno 122] Disk quota exceeded"). lm-eval keeps request caches
-# inside its own install directory, which is read-only in the container. Point
-# both at the shared cache instead.
-export LIGHTEVAL_CACHE_DIR="$HF_HOME/lighteval"
+# lm-eval keeps request caches inside its own install directory, which is
+# read-only in the container. Point it at the shared cache instead.
 export LM_HARNESS_CACHE_PATH="$HF_HOME/lm_eval"
-mkdir -p "$LIGHTEVAL_CACHE_DIR" "$LM_HARNESS_CACHE_PATH"
+mkdir -p "$LM_HARNESS_CACHE_PATH"
 
-# lighteval caches unconditionally, so it always uses LIGHTEVAL_CACHE_DIR.
 # lm-eval only caches with --cache_requests, which stays opt-in: set
 # CACHE_REQUESTS=true to enable it, or =refresh to rebuild entries after editing
 # a task YAML (the cache key covers task, shots and tokenizer, but not the task
@@ -137,9 +131,23 @@ BATCH_ROWS_AWK='
     END {{ flush() }}
 '
 
+# Replaces the text $FROM with $TO, both taken literally.
+REPLACE_AWK='
+    BEGIN {{ from = ENVIRON["FROM"]; to = ENVIRON["TO"] }}
+    {{
+        line = ""
+        while ((i = index($0, from)) > 0) {{
+            line = line substr($0, 1, i - 1) to
+            $0 = substr($0, i + length(from))
+        }}
+        print line $0
+    }}
+'
+
 # Process substitution (not a pipe) keeps the loop in the current shell so
 # FAILED_ROWS survives past `done` and the job can exit non-zero on failures.
 FAILED_ROWS=0
+READ_ROWS=0
 while IFS=$'\t' read -r model_path task_path n_shot eval_suite
 do
     rc=0
@@ -157,6 +165,7 @@ do
 
     # Number of jobs.csv rows this line stands for; a batched lm_eval call lists several.
     EVAL_TASKS=$(( $(echo "$task_path" | tr -cd ',' | wc -c) + 1 ))
+    READ_ROWS=$((READ_ROWS + EVAL_TASKS))
 
     echo "----------------------------------------------------"
     echo "Starting evaluation for:"
@@ -293,15 +302,30 @@ do
                 fi
             fi
 
-            RESULTS_SUBDIR="{evals_dir}/$(openssl rand -hex 5)"
-            mkdir -p "$RESULTS_SUBDIR"
+            RUN_ID=$(openssl rand -hex 5)
+            RESULTS_SUBDIR="{evals_dir}/$RUN_ID"
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
             EVAL_OUT_PAT="*"
+
+            # lighteval reuses cached answers without looking at the weights. It
+            # keeps them in the user's home, which is often small, or inside the
+            # folder of a local checkpoint. So each row gets an empty cache in the
+            # output folder, which this user can write to, unlike a shared HF_HOME,
+            # and a local checkpoint is passed as a folder of links to its files.
+            LIGHT_CACHE="$EVAL_OUTPUT_DIR/lighteval_cache_$RUN_ID"
+            mkdir -p "$RESULTS_SUBDIR" "$LIGHT_CACHE"
+            LIGHT_MODEL="$model_path"
+            if [ -d "$model_path" ]; then
+                CHECKPOINT_DIR=$(CDPATH= cd "$model_path" && pwd)
+                LIGHT_MODEL="$LIGHT_CACHE/$(basename "$CHECKPOINT_DIR")"
+                mkdir "$LIGHT_MODEL"
+                ln -s "$CHECKPOINT_DIR"/* "$LIGHT_MODEL/"
+            fi
 
             if [ -n "$VENV_PATH" ]; then
                 source "$VENV_PATH/bin/activate"
                 _maybe_timeout lighteval accelerate \
-                    "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
+                    "model_name=$LIGHT_MODEL,{lighteval_trc}cache_dir=$LIGHT_CACHE,{additional_model_args}" \
                     "$LIGHT_TASK_ARG" \
                     --load-tasks-multilingual \
                     --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
@@ -316,7 +340,7 @@ do
                     $EVAL_SIF_PATH \
                     env CUDA_VISIBLE_DEVICES=$GPU_DEVICES \
                     lighteval accelerate \
-                        "model_name=$model_path,{lighteval_trc}cache_dir=$LIGHTEVAL_CACHE_DIR,{additional_model_args}" \
+                        "model_name=$LIGHT_MODEL,{lighteval_trc}cache_dir=$LIGHT_CACHE,{additional_model_args}" \
                         "$LIGHT_TASK_ARG" \
                         --load-tasks-multilingual \
                         --custom-tasks "$$LIGHTEVAL_CUSTOM_TASKS" \
@@ -325,6 +349,15 @@ do
                         ${{LOG_SAMPLES:+--save-details}} < /dev/null
             fi
             rc=$?
+
+            # The results name the checkpoint, not its folder of links.
+            if [ "$LIGHT_MODEL" != "$model_path" ]; then
+                find "$RESULTS_SUBDIR" -type f -name "results_*.json" | while IFS= read -r _file; do
+                    LC_ALL=C FROM="$LIGHT_MODEL" TO="$model_path" awk "$REPLACE_AWK" "$_file" > "$_file.tmp" &&
+                        mv "$_file.tmp" "$_file"
+                done
+            fi
+            rm -rf "$LIGHT_CACHE"
             ;;
         lmms_eval|lmms-eval)
             # lmms-eval is used for image/video/audio benchmarks.
@@ -523,6 +556,13 @@ do
 
 done < <(tail -n +$((START_INDEX + 1)) "$CSV_PATH" | head -n $((END_INDEX - START_INDEX + 1)) | \
     awk -F, -v max_tasks="$TASKS_PER_JOB" -v OFS='\t' "$BATCH_ROWS_AWK")
+
+# The loop simply ends when jobs.csv is gone or shorter than it was at submission.
+JOB_ROWS=$((END_INDEX - START_INDEX + 1))
+if [ "$READ_ROWS" -lt "$JOB_ROWS" ]; then
+    FAILED_ROWS=$((FAILED_ROWS + JOB_ROWS - READ_ROWS))
+    echo "[error] found $READ_ROWS of this job's $JOB_ROWS evaluation(s) in $CSV_PATH"
+fi
 
 if [ "$FAILED_ROWS" -gt 0 ]; then
     echo "Job $SLURM_ARRAY_TASK_ID finished with $FAILED_ROWS failed evaluation(s)."
