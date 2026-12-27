@@ -136,6 +136,7 @@ task group reaches them any more.
 | `image-mmmu-pro` | MMMU-Pro (standard 10-option + vision-only) | lmms-eval |
 | `image-infovqa` | InfographicVQA (validation) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
+| `image-omnidocbench` | OmniDocBench (document-to-markdown parsing: text edit, table TEDS, formula edit) | lmms-eval |
 | `image-countbench` | CountBench (object counting, only a bare number counts as an answer) | lmms-eval |
 | `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
 
@@ -150,6 +151,7 @@ task group reaches them any more.
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 | `video-worldsense` | WorldSense (videos with sound, needs an [omni model](docs/VENV.md#newer-qwen-models); the dataset repo is 47 GB) | lmms-eval |
+| `video-worldsense-subtitle` | WorldSense with subtitles/transcriptions in the prompt (works with vision-only VLMs too; same 47 GB dataset) | lmms-eval |
 | `video-daily-omni` | Daily-Omni (audio-visual temporal reasoning MCQ, needs an [omni model](docs/VENV.md#newer-qwen-models); 3.9 GB) | lmms-eval (custom) |
 
 The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Qwen3-VL and newer Qwen models need a venv of their own, see [docs/VENV.md](docs/VENV.md#newer-qwen-models). Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
@@ -310,7 +312,7 @@ export HF_HUB_OFFLINE=1
 oellm-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script.
+With `--local`, the `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script. SLURM jobs ignore the submitting shell's `HF_HUB_OFFLINE` (a login node often needs `0` to pre-download) and run offline; set `COMPUTE_HF_HUB_OFFLINE=0` (env or `clusters.yaml`) for clusters whose compute nodes do have internet.
 
 ## Publishing Results to the Dashboard
 
@@ -469,6 +471,7 @@ ROW_TIMEOUT=30m oellm-eval schedule --models "model-name" --task-groups "open-sc
 
 Quantization is recorded in the run's provenance. Rows on engines that cannot
 honor it run at full precision — the scheduler lists them at submission time.
+`collect` keeps 4-bit, 8-bit and full-precision scores of a task as separate rows.
 
 ### Workaround for `acc_norm` tasks
 
@@ -500,7 +503,7 @@ If you use custom tasks via `--tasks` that are not in the task groups registry, 
 
 ## Collecting Results
 
-After evaluations complete, collect results into a CSV.  `collect` **recursively** searches the given directory for every `jobs.csv` file and every `.json` result file, so you can point it at a top-level output folder that contains many sub-runs. Alongside the CSV/Markdown tables it writes `eval_results.json` — a versioned envelope that embeds the provenance (engine versions, model revisions, quantization, submitter) of the runs its rows came from, and gives each row its run, `--limit`, quantization and evaluation time; it is also the ingestion format for the ELLIOT evaluation dashboard. When the same result exists from a full evaluation and from a `--limit` test run, the full one is kept; limited rows are marked:
+After evaluations complete, collect results into a CSV.  `collect` **recursively** searches the given directory for every `jobs.csv` file and every `.json` result file, so you can point it at a top-level output folder that contains many sub-runs. Alongside the CSV/Markdown tables it writes `eval_results.json` — a versioned envelope that embeds the provenance (engine versions, model revisions, quantization, submitter) of the runs its rows came from, and gives each row its run, `--limit`, quantization and evaluation time; it is also the ingestion format for the ELLIOT evaluation dashboard. When the same result exists from a full evaluation and from a `--limit` test run, the full one is kept; limited and quantized rows are marked:
 
 ```
 output/
@@ -525,15 +528,17 @@ oellm-eval collect /path/to/eval-output-dir --check --output-csv results.csv
 
 Three output files are written next to your `--output-csv` path: the CSV (raw metric per row), a versioned JSON envelope, and a Markdown table with metrics normalized to a 0–100 scale.
 
-Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any).
+Each row also records the sampling settings the engine used for that task (`generation`: temperature, top_p, maximum new tokens and so on). It is empty for tasks that don't generate text, such as multiple choice, and null when the engine recorded none. Rows also record the settings passed to the model's chat template (`chat_template_args`, for example `enable_thinking`) when the engine applied one. Runs of the same task with different settings are kept as separate rows: the Markdown table then gets a sampling settings column, and `oellm-eval compare` compares only rows whose settings match (a row without recorded settings matches any). `compare` marks scores from a quantized model or a `--limit` run.
 
-All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. The merged jobs list is then compared against all `.json` result files found recursively.
+All `jobs.csv` files found under `results_dir` are merged into one; if the same `(model_path, task_path, n_shot)` row appears in multiple files, one scheduled without `--limit` wins (it only counts as done once a full result exists), otherwise the later-sorted entry. Runs with different settings (`--load-in-4bit`/`--load-in-8bit`, `--chat-template-args`, `--gen-kwargs`, or `enable_thinking` in `LMMS_MODEL_ARGS`) are checked separately, so a finished run doesn't hide a failed one with other settings. The merged jobs list is then compared against all `.json` result files found recursively.
 
 The `--check` flag outputs a `results_missing.csv` that can be used to re-schedule failed jobs:
 
 ```bash
 oellm-eval schedule --eval-csv-path results_missing.csv
 ```
+
+The CSV doesn't hold the settings of the run. `collect` prints the command with them; add your `--venv-path`. A score of NaN counts as missing too.
 
 ## CSV-Based Scheduling
 
@@ -603,7 +608,7 @@ Leonardo, LUMI, JURECA, Jupiter, Snellius, UFAL, and MareNostrum 5 — detected 
 
 ## Environment Diagnostics
 
-`schedule` verifies before submission that the chosen runtime (venv or container) can actually run the scheduled suites — missing engines, missing suite env vars (e.g. `AUDIOBENCH_DIR`), and version-pinned groups on the wrong engine (`dclm-core-22` needs `lm-eval==0.4.9.2`) are rejected with an actionable message instead of failing hours later on a compute node. Bypass with `--skip-checks`.
+`schedule` verifies before submission that the chosen runtime (venv or container) can actually run the scheduled suites — missing engines, missing suite env vars (e.g. `AUDIOBENCH_DIR`), and version-pinned groups on the wrong engine (`dclm-core-22` needs `lm-eval==0.4.9.2`, also as part of `all`) are rejected with an actionable message instead of failing hours later on a compute node. Bypass with `--skip-checks`.
 
 Run the same checks standalone at any time:
 

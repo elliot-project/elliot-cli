@@ -67,6 +67,13 @@ def main() -> None:
     else:
         df["value"] = df["performance"]
 
+    # A quantized model is another model: its scores get a row of their own.
+    if "quantization" in df.columns:
+        df["model_name"] = df["model_name"].where(
+            df["quantization"].isna(),
+            df["model_name"] + " (" + df["quantization"].astype(str) + ")",
+        )
+
     # keep="last" matches collect's newest-wins duplicate semantics.
     df = df.drop_duplicates(subset=["model_name", "task_label"], keep="last")
 

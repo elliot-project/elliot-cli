@@ -568,6 +568,17 @@ task_groups:
       - task: pixmo_count
         dataset: kcz358/pixmo-count
 
+  image-omnidocbench:
+    description: "OmniDocBench end-to-end document-to-markdown parsing (text edit, table TEDS, formula edit) via lmms-eval"
+    suite: lmms_eval
+    metric: omnidocbench_overall
+    n_shots: [0]
+    tasks:
+      # lmms-eval's omnidocbench.yaml sets dataset_kwargs: {token: True}, so
+      # HF_TOKEN (or $HF_HOME/token) must be available even though the repo is public.
+      - task: omnidocbench
+        dataset: ouyanglinke/OmniDocBench_tsv
+
   # ── Video Modality (lmms-eval) ────────────────────────────────────────────
   video-understanding:
     description: "Video understanding benchmarks via lmms-eval (VideoMMMU, MVBench, EgoSchema-subset, VideoMME, ActivityNet-QA, LongVideoBench)"
@@ -667,6 +678,15 @@ task_groups:
     n_shots: [0]
     tasks:
       - task: worldsense
+        dataset: lmms-lab/worldsense
+
+  video-worldsense-subtitle:
+    description: "WorldSense questions on videos with audio subtitles/transcriptions in the prompt via custom lmms-eval task"
+    suite: lmms_eval
+    metric: worldsense_score
+    n_shots: [0]
+    tasks:
+      - task: worldsense_subtitle
         dataset: lmms-lab/worldsense
 
   video-daily-omni:
@@ -1186,9 +1206,10 @@ task_groups:
   reasoning:
     description: "Reasoning tasks: GSM8k (8-shot), IFEval (0-shot), MBPP (3-shot), GPQA-Diamond (0-shot), MATH500 (0-shot), LiveCodeBench (0-shot), HumanEval (0-shot), AIME24 (0-shot), AIME25 (0-shot), AMC23 (0-shot)"
     suite: lm-eval-harness
-    # The evalchemy-routed tasks (GPQADiamond, MATH500, LiveCodeBench, HumanEval,
-    # AIME24/25, AMC23) declare no metric: output key shape unverified; the
-    # scheduler warns and collect falls back to METRIC_FALLBACK_KEYS.
+    # evalchemy metric keys verified on real output (2026-11-15): MATH500 has
+    # `accuracy`; the n_repeat tasks report `accuracy_avg` (their first numeric
+    # key is `num_total`, which the fallback would pick); so does LiveCodeBench.
+    # HumanEval reports `python_pass@1` (plus a `sh_pass@1` we ignore).
     tasks:
       - task: gsm8k
         metric: exact_match,strict-match  # the benchmark's original strict answer extraction; English output is format-stable
@@ -1204,25 +1225,32 @@ task_groups:
         n_shots: [3]
         dataset: google-research-datasets/mbpp
       - task: GPQADiamond
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: MATH500
+        metric: accuracy
         n_shots: [0]
         suite: evalchemy
       - task: LiveCodeBench
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
         dataset: livecodebench/code_generation_lite
       - task: HumanEval
+        metric: python_pass@1
         n_shots: [0]
         suite: evalchemy
       - task: AIME24
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: AIME25
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
       - task: AMC23
+        metric: accuracy_avg
         n_shots: [0]
         suite: evalchemy
 
