@@ -515,9 +515,10 @@ def _settings(run: dict | None, suite: object, quantization: str | None = None) 
     """
     if run is None:
         return ""
-    if str(suite).lower().startswith("light"):
-        return "none"  # lighteval gets none of them
-    from oellm.scheduler import _parse_settings
+    from oellm.scheduler import _QUANTIZATION_SUITES, _parse_settings
+
+    if str(suite).split(":", 1)[0].strip().lower() not in _QUANTIZATION_SUITES:
+        return "none"  # lighteval, JudgeArena and the contrib suites get none of them
 
     lmms_args = _lmms_model_args(run, [suite])
     sampling = run.get("gen_kwargs")
@@ -1143,12 +1144,11 @@ def collect_results(
                 if not pairs:
                     continue
                 if children_present < len(subtasks):
-                    file_ctx["failed"].add(task_name_clean)
                     logging.warning(
-                        f"Aggregate '{task_name_clean}' in {json_file.name}: only "
-                        f"{children_present}/{len(subtasks)} subtasks present — "
-                        f"missing children are excluded from the mean"
+                        f"No score for '{task_name_clean}' in {json_file.name}: only "
+                        f"{children_present}/{len(subtasks)} subtasks present"
                     )
+                    continue
                 # A failed subtask (NaN) makes the mean NaN: no score for the group.
                 pairs = _metric_pairs(task_name_clean, dict(pairs))
             else:

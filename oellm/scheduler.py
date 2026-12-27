@@ -222,6 +222,8 @@ _THINK_END = "</think>"
 _GPT_OSS_THINK_END = 200008
 _LM_EVAL_SUITES = {"lm_eval", "lm-eval", "lm-eval-harness"}
 _LMMS_EVAL_SUITES = {"lmms_eval", "lmms-eval"}
+# The other suites run at full precision with --load-in-4bit too.
+_QUANTIZATION_SUITES = _LM_EVAL_SUITES | _LMMS_EVAL_SUITES | {"evalchemy"}
 # Names lm-eval accepts for the output limit in --gen_kwargs.
 _MAX_TOKEN_KEYS = (
     "max_gen_toks",
@@ -594,20 +596,12 @@ def schedule_evals(
     quantization = "4bit" if load_in_4bit else "8bit" if load_in_8bit else ""
     quantization_model_args = f",load_in_{quantization}=True" if quantization else ""
     if quantization:
-        _quant_ok = {
-            "lm_eval",
-            "lm-eval",
-            "lm-eval-harness",
-            "lmms_eval",
-            "lmms-eval",
-            "evalchemy",
-        }
         _unsupported = sorted(
             {
                 str(j.eval_suite).split(":", 1)[0].strip().lower()
                 for j in expanded_eval_jobs
             }
-            - _quant_ok
+            - _QUANTIZATION_SUITES
         )
         if _unsupported:
             logging.warning(
