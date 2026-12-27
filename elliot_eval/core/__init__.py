@@ -9,7 +9,11 @@ against the narrower signature.
 """
 
 from elliot_eval.core.base_metric import BaseMetric
-from elliot_eval.core.base_model_adapter import BaseModelAdapter, DefaultHFAdapter
+from elliot_eval.core.base_model_adapter import (
+    BaseModelAdapter,
+    DefaultHFAdapter,
+    VLLMAdapter,
+)
 from elliot_eval.core.base_task import BaseTask
 
 CORE_API_VERSION = "1.0"
@@ -20,4 +24,5 @@ __all__ = [
     "BaseModelAdapter",
     "BaseTask",
     "DefaultHFAdapter",
+    "VLLMAdapter",
 ]

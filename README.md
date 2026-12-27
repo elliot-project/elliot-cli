@@ -138,6 +138,7 @@ task group reaches them any more.
 | `image-mmmu-pro` | MMMU-Pro (standard 10-option + vision-only) | lmms-eval |
 | `image-infovqa` | InfographicVQA (validation) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
+| `image-omnidocbench` | OmniDocBench (document-to-markdown parsing: text edit, table TEDS, formula edit) | lmms-eval |
 | `image-countbench` | CountBench (object counting, only a bare number counts as an answer) | lmms-eval |
 | `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
 
@@ -152,6 +153,7 @@ task group reaches them any more.
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 | `video-worldsense` | WorldSense (videos with sound, needs an [omni model](docs/VENV.md#newer-qwen-models); the dataset repo is 47 GB) | lmms-eval |
+| `video-worldsense-subtitle` | WorldSense with subtitles/transcriptions in the prompt (works with vision-only VLMs too; same 47 GB dataset) | lmms-eval |
 
 The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Qwen3-VL and newer Qwen models need a venv of their own, see [docs/VENV.md](docs/VENV.md#newer-qwen-models). Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](docs/VENV.md) and pass `--venv-path`.
 
@@ -311,7 +313,7 @@ export HF_HUB_OFFLINE=1
 elliot-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `elliot-eval` and baked into the generated script.
+With `--local`, the `HF_HUB_OFFLINE` value is read when you invoke `elliot-eval` and baked into the generated script. SLURM jobs ignore the submitting shell's `HF_HUB_OFFLINE` (a login node often needs `0` to pre-download) and run offline; set `COMPUTE_HF_HUB_OFFLINE=0` (env or `clusters.yaml`) for clusters whose compute nodes do have internet.
 
 ## Publishing Results to the Dashboard
 

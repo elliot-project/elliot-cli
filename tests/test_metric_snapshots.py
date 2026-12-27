@@ -142,6 +142,12 @@ SNAPSHOTS: dict[str, dict] = {
         "pope/pope_accuracy,none": 0.861,
         "pope/pope_f1_score,none": 0.853,
     },
+    "omnidocbench": {
+        "omnidocbench_overall,none": 74.5,
+        "omnidocbench_text_edit,none": 0.12,
+        "omnidocbench_table_teds,none": 0.78,
+        "omnidocbench_formula_edit,none": 0.42,
+    },
     "countbench": {
         "countbench/acc,none": 0.803,
     },
@@ -151,6 +157,9 @@ SNAPSHOTS: dict[str, dict] = {
     # WorldSense and MMAR report percentages.
     "worldsense": {
         "worldsense/worldsense_score,none": 45.4,
+    },
+    "worldsense_subtitle": {
+        "worldsense_subtitle/worldsense_score,none": 51.2,
     },
     "mmar": {
         "mmar/mmar_accuracy,none": 56.7,
