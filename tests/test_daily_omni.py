@@ -45,45 +45,54 @@ class TestDailyOmniUtils:
         "response,expected",
         [
             ("C", "C"),
-            ("c", "C"),
             ("(C)", "C"),
             ("C.", "C"),
             ("C. Presenter speaking", "C"),
             ("**B**", "B"),
             ("The answer is B.", "B"),
-            ("Based on the audio and video, Option: (D)", "D"),
+            ("From the audio and video, Option: (D)", "D"),
+            ("I choose C, not D", "C"),
             ("Looking at the clip, I pick A", "A"),
-            ("Presenter speaking", "C"),
             ("I am not sure at all.", ""),
             ("", ""),
         ],
     )
     def test_extract_choice(self, response, expected):
         utils = _load_daily_omni_utils()
-        assert utils.extract_choice(response, SAMPLE_DOC["Choice"]) == expected
+        assert utils.extract_choice(response) == expected
 
-    def test_doc_to_text_includes_question_and_choices(self):
+    def test_doc_to_text_matches_official_prompt(self):
         utils = _load_daily_omni_utils()
         prompt = utils.daily_omni_doc_to_text(SAMPLE_DOC)
-        assert SAMPLE_DOC["Question"] in prompt
-        for choice in SAMPLE_DOC["Choice"]:
-            assert choice in prompt
+        assert f"Question: {SAMPLE_DOC['Question']}" in prompt
+        assert f"Choices: {SAMPLE_DOC['Choice']}" in prompt
         assert "A, B, C, or D" in prompt
+        assert "Don't generate any other text." in prompt
 
-    def test_doc_to_visual_finds_extracted_video(self, tmp_path, monkeypatch):
+    def test_doc_to_visual_finds_extracted_video_and_audio(self, tmp_path, monkeypatch):
         utils = _load_daily_omni_utils()
         monkeypatch.setenv("HF_HOME", str(tmp_path))
-        video = (
-            tmp_path / "Daily-Omni" / "Videos" / "d6b4OmUFt7I" / "d6b4OmUFt7I_video.mp4"
-        )
-        video.parent.mkdir(parents=True)
+        clip_dir = tmp_path / "Daily-Omni" / "Videos" / "d6b4OmUFt7I"
+        clip_dir.mkdir(parents=True)
+        video = clip_dir / "d6b4OmUFt7I_video.mp4"
+        audio = clip_dir / "d6b4OmUFt7I_audio.wav"
         video.write_bytes(b"fake mp4")
-        assert utils.daily_omni_doc_to_visual(SAMPLE_DOC) == [str(video)]
+        audio.write_bytes(b"fake wav")
+        assert utils.daily_omni_doc_to_visual(SAMPLE_DOC) == [str(video), str(audio)]
 
-    def test_doc_to_visual_missing_raises(self, tmp_path, monkeypatch):
+    def test_doc_to_visual_missing_video_raises(self, tmp_path, monkeypatch):
         utils = _load_daily_omni_utils()
         monkeypatch.setenv("HF_HOME", str(tmp_path))
         with pytest.raises(FileNotFoundError, match="d6b4OmUFt7I"):
+            utils.daily_omni_doc_to_visual(SAMPLE_DOC)
+
+    def test_doc_to_visual_missing_audio_raises(self, tmp_path, monkeypatch):
+        utils = _load_daily_omni_utils()
+        monkeypatch.setenv("HF_HOME", str(tmp_path))
+        clip_dir = tmp_path / "Daily-Omni" / "Videos" / "d6b4OmUFt7I"
+        clip_dir.mkdir(parents=True)
+        (clip_dir / "d6b4OmUFt7I_video.mp4").write_bytes(b"fake mp4")
+        with pytest.raises(FileNotFoundError, match="audio.*d6b4OmUFt7I"):
             utils.daily_omni_doc_to_visual(SAMPLE_DOC)
 
     def test_process_and_aggregate_results(self):
