@@ -136,6 +136,7 @@ task group reaches them any more.
 | `image-mmmu-pro` | MMMU-Pro (standard 10-option + vision-only) | lmms-eval |
 | `image-infovqa` | InfographicVQA (validation) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
+| `image-omnidocbench` | OmniDocBench (document-to-markdown parsing: text edit, table TEDS, formula edit) | lmms-eval |
 | `image-countbench` | CountBench (object counting, only a bare number counts as an answer) | lmms-eval |
 | `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
 
@@ -310,7 +311,7 @@ export HF_HUB_OFFLINE=1
 oellm-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script.
+With `--local`, the `HF_HUB_OFFLINE` value is read when you invoke `oellm-eval` and baked into the generated script. SLURM jobs ignore the submitting shell's `HF_HUB_OFFLINE` (a login node often needs `0` to pre-download) and run offline; set `COMPUTE_HF_HUB_OFFLINE=0` (env or `clusters.yaml`) for clusters whose compute nodes do have internet.
 
 ## Publishing Results to the Dashboard
 
