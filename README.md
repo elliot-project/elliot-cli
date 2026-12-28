@@ -139,6 +139,9 @@ task group reaches them any more.
 | `image-omnidocbench` | OmniDocBench (document-to-markdown parsing: text edit, table TEDS, formula edit) | lmms-eval |
 | `image-countbench` | CountBench (object counting, only a bare number counts as an answer) | lmms-eval |
 | `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
+| `image-screenspot` | ScreenSpot (GUI grounding, test split) | lmms-eval |
+| `image-screenspot-v2` | ScreenSpot-v2 (GUI grounding) | lmms-eval |
+| `image-screenspot-pro` | ScreenSpot-Pro (high-resolution GUI grounding) | lmms-eval |
 
 ### Video
 
