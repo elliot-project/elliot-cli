@@ -176,6 +176,9 @@ SNAPSHOTS: dict[str, dict] = {
     "worldsense_subtitle": {
         "worldsense_subtitle/worldsense_score,none": 51.2,
     },
+    "daily_omni": {
+        "daily_omni/daily_omni_acc,none": 0.621,
+    },
     "mmar": {
         "mmar/mmar_accuracy,none": 56.7,
     },
