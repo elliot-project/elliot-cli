@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from elliot_eval.constants import METRIC_FALLBACK_KEYS
+from elliot_eval.env import cli_name
 from elliot_eval.utils import _setup_logging
 
 # Native scale (max value) of each lmms-eval / lm-eval metric.
@@ -552,7 +553,7 @@ def _settings(run: dict | None, suite: object, quantization: str | None = None) 
 def _schedule_command(provenance: dict | None) -> str:
     """The `schedule` call for more jobs with the settings of a run."""
     run = provenance or {}
-    command = ["elliot-eval", "schedule"]
+    command = [cli_name(), "schedule"]
     if run.get("quantization"):
         command.append(f"--load-in-{run['quantization']}")
     if run.get("chat_template_args"):

@@ -17,7 +17,7 @@ import pandas as pd
 from elliot_eval import __version__
 from elliot_eval.constants import EvaluationJob
 from elliot_eval.core import DefaultHFAdapter, VLLMAdapter
-from elliot_eval.env import read_env
+from elliot_eval.env import cli_name, read_env
 from elliot_eval.results import _collector_git_commit, _load_task_metrics
 from elliot_eval.runner import EvalRunner
 from elliot_eval.task_groups import (
@@ -538,7 +538,7 @@ def schedule_evals(
         if n_shot and group_names is not None and not tasks:
             raise ValueError(
                 "n_shot applies to tasks only; task groups set their own shots "
-                "(see elliot-eval list-tasks)."
+                f"(see {cli_name()} list-tasks)."
             )
         if group_names is not None:
             expanded = _expand_task_groups(group_names)
