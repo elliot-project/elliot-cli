@@ -52,9 +52,10 @@ Setup: [Publishing Results to the Dashboard](#publishing-results-to-the-dashboar
 - Install [uv](https://docs.astral.sh/uv/#installation)
 - Set the `HF_HOME` environment variable to point to your HuggingFace cache directory (e.g. `export HF_HOME="/path/to/your/hf_home"`, on LUMI use the shared project cache `/scratch/project_465002530/cache`). This is where models and datasets will be cached. Compute nodes typically have no internet access, so all assets must be pre-downloaded into this directory.
 
+If you already use `oellm-eval`, [uninstall the old package first](#installation).
+
 ```bash
-# Install
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
 
 # Run evaluations using a task group
 elliot-eval schedule \
@@ -554,11 +555,16 @@ elliot-eval schedule --eval-csv-path custom_evals.csv
 
 ## Installation
 
-```bash
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
-```
+**Upgrading from `oellm-eval`?** Let queued jobs finish first. Their scripts still use files from the old installation. Both packages provide the `oellm-eval` command, so uninstall the old package **before** installing ELLIOT Eval.
 
-If you installed it as `oellm-eval`, let your queued jobs finish first (their scripts use files of the old version), then run `uv tool uninstall oellm-eval` (`uv pip uninstall oellm-eval` in a venv).
+- For a uv tool, run `uv tool uninstall oellm-eval`.
+- In a virtual environment, run `uv pip uninstall oellm-eval` and use `uv pip install` with the Git URL below in that same environment.
+
+For a standalone installation, run
+
+```bash
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+```
 
 Update to latest:
 ```bash
@@ -634,7 +640,7 @@ elliot-eval --version   # version, install commit and harness versions, for bug 
 ## Development
 
 ```bash
-git clone https://github.com/elliot-project/elliot-eval.git
+git clone https://github.com/elliot-project/elliot-cli.git elliot-eval
 cd elliot-eval
 uv sync --extra dev
 
@@ -682,7 +688,7 @@ See the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md) for step-by-st
 
 ## Deploying Containers
 
-Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-eval/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-eval/actions/workflows/build-and-push-apptainer.yml).
+Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-cli/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-cli/actions/workflows/build-and-push-apptainer.yml).
 
 ## Acknowledgements
 
