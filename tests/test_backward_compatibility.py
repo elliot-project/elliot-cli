@@ -178,6 +178,19 @@ NEW, OLD = "https://new.example.org", "https://old.example.org"
             "",
             [(OLD, "o")],
         ),
+        # Repeating the legacy URL with --server must not change the token.
+        (
+            {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            OLD,
+            [(OLD, "o")],
+        ),
+        (
+            {"OELLM_DASH_URL": "https://OLD.example.org:443/", "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            OLD,
+            [(OLD, "o")],
+        ),
         # One dashboard, not everything renamed yet.
         (
             {
@@ -200,6 +213,12 @@ NEW, OLD = "https://new.example.org", "https://old.example.org"
             [(NEW, "elliot-eval")],
         ),
         # An unrelated --server keeps the existing precedence.
+        (
+            {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            NEW,
+            [(NEW, "elliot-eval")],
+        ),
         (
             {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
             "",

@@ -95,7 +95,7 @@ def resolve_token(token_file: str | None, server: str | None = None) -> str:
         )
 
     token = _token_variable("ELLIOT_")
-    if not token and not server and not url:
+    if not token and not url and (not server or target == _dashboard_key(old_url)):
         token = _token_variable("OELLM_")
     token = token or _read_token_file(
         Path(DEFAULT_TOKEN_FILE).expanduser(), must_exist=False
