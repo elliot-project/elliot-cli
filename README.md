@@ -55,7 +55,7 @@ Setup: [Publishing Results to the Dashboard](#publishing-results-to-the-dashboar
 If you already use `oellm-eval`, [uninstall the old package first](#installation).
 
 ```bash
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 
 # Run evaluations using a task group
 elliot-eval schedule \
@@ -563,7 +563,7 @@ elliot-eval schedule --eval-csv-path custom_evals.csv
 For a standalone installation, run
 
 ```bash
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 ```
 
 Update to latest:
@@ -640,7 +640,7 @@ elliot-eval --version   # version, install commit and harness versions, for bug 
 ## Development
 
 ```bash
-git clone https://github.com/elliot-project/elliot-cli.git elliot-eval
+git clone https://github.com/elliot-project/elliot-eval.git
 cd elliot-eval
 uv sync --extra dev
 
@@ -688,7 +688,7 @@ See the [Contributing Guide](elliot_eval/contrib/CONTRIBUTING.md) for step-by-st
 
 ## Deploying Containers
 
-Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-cli/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-cli/actions/workflows/build-and-push-apptainer.yml).
+Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-eval/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-eval/actions/workflows/build-and-push-apptainer.yml).
 
 ## Acknowledgements
 
