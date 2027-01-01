@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 
 from elliot_eval.constants import METRIC_FALLBACK_KEYS
+from elliot_eval.env import cli_name
 from elliot_eval.utils import _setup_logging
 
 # Native scale (max value) of each lmms-eval / lm-eval metric.
@@ -28,6 +29,10 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "acc": 1.0,
     "acc_norm": 1.0,
     "accuracy": 1.0,
+    "accuracy_avg": 1.0,  # evalchemy n_repeat tasks (AIME, AMC23, GPQADiamond, LiveCodeBench)
+    "python_pass@1": 1.0,  # evalchemy HumanEval
+    "pass_at_1": 1.0,  # lm_eval mbpp
+    "prompt_level_strict_acc": 1.0,  # lm_eval ifeval
     "mmmu_acc": 1.0,
     "relaxed_overall": 1.0,
     "relaxed_human_split": 1.0,
@@ -46,6 +51,7 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "average": 1.0,  # MMStar headline = mean of per-category accuracies
     "seed_image": 1.0,  # SEED-Bench image submetric
     "pope_f1_score": 1.0,
+    "daily_omni_acc": 1.0,
     "gpqa_pass@k:k=1": 1.0,  # gpqa-diamond (custom lighteval task)
     # ── 0–100 scale (no scaling needed) ──
     "gpt_eval_score": 100.0,
@@ -58,6 +64,7 @@ METRIC_NATIVE_SCALE: dict[str, float] = {
     "chrf++": 100.0,
     "chrf": 100.0,
     "mathvision_standard_eval": 100.0,
+    "omnidocbench_overall": 100.0,
     "mmar_accuracy": 100.0,
     "worldsense_score": 100.0,
     # ── 0–5 Likert scale (GPT-judge style) ──
@@ -461,6 +468,12 @@ def _run_of(
     return None, None
 
 
+def _is_evalchemy(data: dict) -> bool:
+    """evalchemy output: its config carries ``annotator_model``, lm-eval's doesn't."""
+    config = data.get("config")
+    return isinstance(config, dict) and "annotator_model" in config
+
+
 def _sample_limit(data: dict, provenance: dict | None) -> int | float | None:
     """The --limit behind a result, None for a full evaluation."""
     config = data.get("config")
@@ -515,9 +528,10 @@ def _settings(run: dict | None, suite: object, quantization: str | None = None) 
     """
     if run is None:
         return ""
-    if str(suite).lower().startswith("light"):
-        return "none"  # lighteval gets none of them
-    from elliot_eval.scheduler import _parse_settings
+    from elliot_eval.scheduler import _QUANTIZATION_SUITES, _parse_settings
+
+    if str(suite).split(":", 1)[0].strip().lower() not in _QUANTIZATION_SUITES:
+        return "none"  # lighteval, JudgeArena and the contrib suites get none of them
 
     lmms_args = _lmms_model_args(run, [suite])
     sampling = run.get("gen_kwargs")
@@ -539,7 +553,7 @@ def _settings(run: dict | None, suite: object, quantization: str | None = None) 
 def _schedule_command(provenance: dict | None) -> str:
     """The `schedule` call for more jobs with the settings of a run."""
     run = provenance or {}
-    command = ["elliot-eval", "schedule"]
+    command = [cli_name(), "schedule"]
     if run.get("quantization"):
         command.append(f"--load-in-{run['quantization']}")
     if run.get("chat_template_args"):
@@ -989,6 +1003,8 @@ def collect_results(
                         n_shot_data[_task] = shot
 
         global_n_shot = _infer_global_n_shot(n_shot_data)
+        if global_n_shot is None and _is_evalchemy(data):
+            global_n_shot = 0  # evalchemy chat benchmarks are zero-shot
 
         # Aggregate groups (lm-eval harness). Collect every TOP-LEVEL group —
         # one that is not itself a subtask of another group — since a file can
@@ -1143,12 +1159,11 @@ def collect_results(
                 if not pairs:
                     continue
                 if children_present < len(subtasks):
-                    file_ctx["failed"].add(task_name_clean)
                     logging.warning(
-                        f"Aggregate '{task_name_clean}' in {json_file.name}: only "
-                        f"{children_present}/{len(subtasks)} subtasks present — "
-                        f"missing children are excluded from the mean"
+                        f"No score for '{task_name_clean}' in {json_file.name}: only "
+                        f"{children_present}/{len(subtasks)} subtasks present"
                     )
+                    continue
                 # A failed subtask (NaN) makes the mean NaN: no score for the group.
                 pairs = _metric_pairs(task_name_clean, dict(pairs))
             else:

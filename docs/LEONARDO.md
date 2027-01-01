@@ -112,7 +112,7 @@ source elliot-venv/bin/activate
 
 ### Clone the repository
 ```zsh
-git clone https://github.com/elliot-project/elliot-eval.git
+git clone https://github.com/elliot-project/elliot-cli.git elliot-eval
 ```
 
 ### Install in editable mode

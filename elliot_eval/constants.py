@@ -130,6 +130,11 @@ def detect_lmms_model_type(model_path: str) -> str:
     the model type in the checkpoint's config.json decides for the families
     in LMMS_MODEL_TYPE_ADAPTERS, and the name patterns for everything else.
     """
+    import os
+
+    if os.environ.get("LMMS_BACKEND", "").strip().lower() == "vllm":
+        return "vllm"
+
     name = str(model_path).lower()
 
     # Contrib-registered patterns take precedence. Lazy import: the registry

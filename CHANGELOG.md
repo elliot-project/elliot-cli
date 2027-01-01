@@ -29,6 +29,7 @@ it before comparing runs made with different versions.
 
 ### Added
 
+- vLLM backend for `lmms-eval` (`LMMS_BACKEND=vllm`) and `lm-eval-harness` (`LM_EVAL_BACKEND=vllm`) via `VLLMAdapter`, single-node GPU packing on full-node partitions (e.g. JUPITER), and multi-node vLLM launch (`NODES>1`) via `srun` + `torch.distributed.run` (#58).
 - `timeseries-timesage-ev` task group: TimeSage-EV, agentic analysis of 20 public time series over 24 data releases each. One agent episode per scenario with the reference's own runner, agent and four-axis evaluator, read from a local clone (`TIMESAGE_EV_DIR`); a judge model is required.
 - `image-boundingdocs` task group: BoundingDocs v2.0 (ELLIOT), document question answering with the answer's bounding box, on a fixed 940-question test subset balanced over its 11 sources. Scored with ANLS* on the answer and IoU on its box (`boundingdocs` extra).
 - `bpb-corpus` task group: bits-per-byte on WikiText-2 for comparing small models.
@@ -62,7 +63,7 @@ it before comparing runs made with different versions.
 - lighteval no longer writes into checkpoint folders, so read-only checkpoints work. Its old cache folders, in the checkpoints and in `$HF_HOME/lighteval`, are not used any more and can be deleted.
 - `compare` and the Markdown table of `collect` mark scores from quantized models, and `compare` also those from `--limit` runs.
 - `collect --check` over several runs tells their settings apart: 4-bit or 8-bit, thinking, and sampling. A finished run without thinking used to hide a failed one with thinking. The command it prints for the missing jobs now has the settings.
-- A score of NaN no longer counts as a result. `collect` leaves it out with a warning and `--check` lists the job as missing, also when it is one part of a group; before, it made the JSON file invalid.
+- A score of NaN no longer counts as a result, and neither does the mean of a group with a NaN or missing part. `collect` leaves them out with a warning and `--check` lists the job as missing; before, NaN made the JSON file invalid.
 - `collect --check` removes the list of missing jobs of an earlier check once nothing is missing.
 - `collect` keeps benchmarks whose names start like MMLU's (`mmlu_prox_fr_math`, `mmlu_pro_law`) when a result file also has `mmlu`. In files of lm-eval 0.4.11 and older it lost every single task next to a group such as `mmlu`.
 - `schedule` calls in the same second each get their own run folder. They shared one, and all but one of them were lost.

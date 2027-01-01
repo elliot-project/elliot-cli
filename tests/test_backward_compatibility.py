@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from elliot_eval import __version__, env, main, push, scheduler
+from elliot_eval import __version__, env, main, push, results, scheduler
 from elliot_eval.envcheck import probe_import
 from elliot_eval.main import collect_results
 
@@ -84,6 +84,7 @@ def test_old_command_says_its_new_name(command, completing, notice, monkeypatch,
     main.main()
     printed = capsys.readouterr()
     assert ("oellm-eval is now called elliot-eval" in printed.err) is notice
+    assert results._schedule_command(None) == f"{command} schedule"
     assert printed.out == "", "stdout belongs to the command's own output"
 
 
@@ -141,6 +142,30 @@ NEW, OLD = "https://new.example.org", "https://old.example.org"
             [],
         ),
         ({"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD}, "oellm", "", []),
+        # Naming either configured server explicitly must keep its credentials.
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "",
+            f"{NEW}/",
+            [],
+        ),
+        (
+            {
+                "ELLIOT_DASH_URL": NEW,
+                "OELLM_DASH_URL": f"{OLD}/",
+                "ELLIOT_DASH_TOKEN": "n",
+                "OELLM_DASH_TOKEN": "o",
+            },
+            "",
+            OLD,
+            [(OLD, "o")],
+        ),
+        (
+            {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "ELLIOT_DASH_TOKEN": "n"},
+            "oellm",
+            OLD,
+            [(OLD, "oellm")],
+        ),
         (
             {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
             "elliot-eval",
@@ -151,6 +176,19 @@ NEW, OLD = "https://new.example.org", "https://old.example.org"
             {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
             "elliot-eval",
             "",
+            [(OLD, "o")],
+        ),
+        # Repeating the legacy URL with --server must not change the token.
+        (
+            {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            OLD,
+            [(OLD, "o")],
+        ),
+        (
+            {"OELLM_DASH_URL": "https://OLD.example.org:443/", "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            OLD,
             [(OLD, "o")],
         ),
         # One dashboard, not everything renamed yet.
@@ -174,7 +212,13 @@ NEW, OLD = "https://new.example.org", "https://old.example.org"
             "",
             [(NEW, "elliot-eval")],
         ),
-        # --server takes any token, as before.
+        # An unrelated --server keeps the existing precedence.
+        (
+            {"OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
+            "elliot-eval",
+            NEW,
+            [(NEW, "elliot-eval")],
+        ),
         (
             {"ELLIOT_DASH_URL": NEW, "OELLM_DASH_URL": OLD, "OELLM_DASH_TOKEN": "o"},
             "",
@@ -208,6 +252,23 @@ def test_which_token_goes_to_which_dashboard(
         with pytest.raises(push.PushError, match=f"no token for {NEW}.* used for {OLD}"):
             push.push_path(envelope, server=server)
     assert pushed == sent
+
+
+@pytest.mark.usefixtures("no_dashboard_settings")
+def test_old_dashboard_does_not_receive_new_token(monkeypatch, tmp_path):
+    monkeypatch.setenv("ELLIOT_DASH_URL", NEW)
+    monkeypatch.setenv("OELLM_DASH_URL", OLD)
+    monkeypatch.setenv("ELLIOT_DASH_TOKEN", "n")
+    with pytest.raises(push.PushError, match=f"no token for {OLD}"):
+        push.resolve_token(None, OLD)
+
+    with pytest.raises(push.PushError, match=f"no token for {OLD}"):
+        push.resolve_token(None, "https://OLD.example.org:443/")
+
+    explicit = tmp_path / "chosen"
+    explicit.write_text("chosen")
+    explicit.chmod(0o600)
+    assert push.resolve_token(str(explicit), OLD) == "chosen"
 
 
 # ── venvs that still have the old package ───────────────────────────────

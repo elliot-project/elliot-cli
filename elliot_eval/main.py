@@ -1,12 +1,12 @@
 import logging
 import os
-import sys
 from pathlib import Path
 
 import typer
 from typer import rich_utils
 
 from elliot_eval.config import EvalConfig
+from elliot_eval.env import cli_name
 from elliot_eval.push import push_results
 from elliot_eval.results import collect_results, settings_text
 from elliot_eval.utils import _filter_warnings, _setup_logging, version_info
@@ -615,7 +615,7 @@ def main() -> None:
     _filter_warnings()
     # Shell completion runs the command on every TAB press; stay silent there.
     completing = "_OELLM_EVAL_COMPLETE" in os.environ
-    if Path(sys.argv[0]).stem == "oellm-eval" and not completing:
+    if cli_name() == "oellm-eval" and not completing:
         typer.echo(
             "oellm-eval is now called elliot-eval; the old command will be removed in "
             "a later release.",

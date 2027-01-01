@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from elliot_eval.env import read_env
+from elliot_eval.env import cli_name, read_env
 
 ENVELOPE_NAME = "eval_results.json"
 DEFAULT_TOKEN_FILE = "~/.config/elliot-eval/dash_token"
@@ -81,17 +81,33 @@ def resolve_token(token_file: str | None, server: str | None = None) -> str:
         os.environ.get(f"{prefix}_DASH_URL", "").strip().rstrip("/")
         for prefix in ("ELLIOT", "OELLM")
     )
-    token = _token_variable(old=not server and not url) or _read_token_file(
+    target = _dashboard_key(server or url or old_url)
+    separate = url and old_url and _dashboard_key(url) != _dashboard_key(old_url)
+    # --server can explicitly select either configured dashboard.
+    if separate and target == _dashboard_key(old_url):
+        token = _token_variable("OELLM_") or _read_token_file(
+            Path(OLD_DEFAULT_TOKEN_FILE).expanduser(), must_exist=False
+        )
+        if token:
+            return token
+        raise PushError(
+            f"no token for {old_url}: pass --token-file or set OELLM_DASH_TOKEN"
+        )
+
+    token = _token_variable("ELLIOT_")
+    if not token and not url and (not server or target == _dashboard_key(old_url)):
+        token = _token_variable("OELLM_")
+    token = token or _read_token_file(
         Path(DEFAULT_TOKEN_FILE).expanduser(), must_exist=False
     )
     if token:
         return token
-    if url and not server and old_url not in ("", url):
+    if separate and target == _dashboard_key(url):
         raise PushError(
             f"no token for {url}: put it in {DEFAULT_TOKEN_FILE} (chmod 600), or set "
             f"ELLIOT_DASH_TOKEN. One under an old name is only used for {old_url}"
         )
-    token = _token_variable(old=True)
+    token = _token_variable("OELLM_")
     if token:
         return token
     token = _read_token_file(Path(OLD_DEFAULT_TOKEN_FILE).expanduser(), must_exist=False)
@@ -107,8 +123,19 @@ def resolve_token(token_file: str | None, server: str | None = None) -> str:
     )
 
 
-def _token_variable(*, old: bool) -> str:
-    name, value = read_env("DASH_TOKEN_FILE", "DASH_TOKEN", old=old)
+def _dashboard_key(url: str) -> tuple:
+    """Compare hostnames and default ports without folding case in the base path."""
+    try:
+        parts = urllib.parse.urlsplit(url.strip().rstrip("/"))
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        return parts.scheme, parts.hostname, port, parts.path
+    except ValueError:
+        # An unused legacy setting can be malformed. resolve_server checks the target.
+        return (url,)
+
+
+def _token_variable(prefix: str) -> str:
+    name, value = read_env("DASH_TOKEN_FILE", "DASH_TOKEN", prefixes=(prefix,))
     if name == "DASH_TOKEN_FILE":
         return _read_token_file(Path(value).expanduser(), must_exist=True)
     return value
@@ -346,7 +373,7 @@ def push_after_collect(envelope: Path) -> bool:
         ok = False
     if not ok:
         logging.warning(
-            "results are saved locally; retry with: elliot-eval push "
+            f"results are saved locally; retry with: {cli_name()} push "
             + shlex.quote(str(envelope))
         )
     return ok

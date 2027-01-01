@@ -17,6 +17,8 @@ from typing import Any
 
 import yaml
 
+from elliot_eval.env import cli_name
+
 
 @dataclass
 class SlurmOverrides:
@@ -506,7 +508,7 @@ class EvalConfig:
         if self.n_shot and self.task_groups and not self.tasks:
             raise ValueError(
                 "n_shot applies to tasks only; task groups set their own shots "
-                "(see elliot-eval list-tasks)."
+                f"(see {cli_name()} list-tasks)."
             )
 
         if self.n_shot:

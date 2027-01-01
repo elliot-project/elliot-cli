@@ -29,6 +29,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from elliot_eval.env import cli_name
+
 # Engines the cluster Singularity images contain (see containers/*.def:
 # lm-eval on the system python, lighteval as an isolated uv tool, and
 # JudgeArena in its own venv — only in the Leonardo, LUMI and CI images).
@@ -441,7 +443,7 @@ def check_scheduled_environment(
         raise SystemExit(
             f"Environment pre-flight failed — the configured runtime cannot "
             f"run the scheduled suites:\n{bullet_list}\n\n"
-            f"Fix the environment (docs/VENV.md), run `elliot-eval doctor` for "
+            f"Fix the environment (docs/VENV.md), run `{cli_name()} doctor` for "
             f"a full report, or bypass with --skip-checks if you know better."
         )
 

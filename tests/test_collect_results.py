@@ -973,6 +973,24 @@ class TestLimitedRuns:
         ]
         assert [r["limit"] for r in env["runs"]] == [None]  # only runs with rows
 
+    def test_evalchemy_run_scheduled_with_limit_is_a_test_run(self, tmp_path):
+        evalchemy = {
+            "results": {"AIME24": {"num_total": 30, "accuracy_avg": 0.13}},
+            "config": {
+                "model_args": "pretrained=/m",
+                "limit": 2,
+                "annotator_model": "auto",
+            },
+            "model_name": "/m",
+        }
+        _make_run(tmp_path / "runs", "smoke", 2, [evalchemy])
+
+        collect_results(str(tmp_path / "runs"), output_csv=str(tmp_path / "out.csv"))
+
+        env = _envelope(tmp_path)
+        assert [r["limit"] for r in env["results"]] == [2]
+        assert [r["limit"] for r in env["runs"]] == [2]
+
     def test_limited_only_result_is_kept_and_marked(self, tmp_path):
         _make_run(tmp_path / "runs", "smoke", 4, [_lm_eval_result("copa", 0.5)])
 
@@ -1233,8 +1251,24 @@ class TestCheckTellsSettingsApart:
                 {"suite": "lighteval", "quantization": "4bit", **THINKING},
                 {"suite": "lighteval"},
             ),
+            (
+                {"suite": "judgearena", "quantization": "4bit"},
+                {"suite": "judgearena"},
+            ),
+            (
+                {"suite": "regiondial_bench"},
+                {"suite": "regiondial_bench", "quantization": "4bit"},
+            ),
         ],
-        ids=["order", "form", "not-pairs", "lmms-eval-default", "lighteval-gets-none"],
+        ids=[
+            "order",
+            "form",
+            "not-pairs",
+            "lmms-eval-default",
+            "lighteval-gets-none",
+            "judgearena-gets-none",
+            "contrib-gets-none",
+        ],
     )
     def test_settings_that_make_no_difference(
         self, tmp_path, caplog, monkeypatch, failed, repeated
@@ -1324,12 +1358,8 @@ class TestNotANumber:
         assert run_collect(tmp_path, data).empty
 
     @pytest.mark.parametrize("all_metrics", [False, True])
-    @pytest.mark.parametrize(
-        "part, scores", [({"acc,none": float("nan")}, []), ({}, [75.0])]
-    )
-    def test_a_group_with_a_failed_part_is_missing(
-        self, tmp_path, part, scores, all_metrics
-    ):
+    @pytest.mark.parametrize("part", [{"acc,none": float("nan")}, {}])
+    def test_a_group_with_a_failed_part_is_missing(self, tmp_path, part, all_metrics):
         """lmms-eval before 0.7.4 leaves the mean of MVBench's parts to `collect`."""
         data = {
             "model_name": "EleutherAI/pythia-70m",
@@ -1342,8 +1372,7 @@ class TestNotANumber:
         collect_results(
             str(run), output_csv=str(out), check=True, fetch_all_metrics=all_metrics
         )
-        rows = _envelope(tmp_path)["results"] if out.exists() else []
-        assert [row["performance"] for row in rows] == scores
+        assert not out.exists()
         assert list(pd.read_csv(tmp_path / "out_missing.csv")["task_path"]) == ["copa"]
 
     def test_the_other_metrics_are_still_listed(self, tmp_path):
@@ -1375,6 +1404,37 @@ class TestCounters:
         counters = {"sample_len": 10, "samples": 499, "gpt_eval_score,none": None}
         data = {"model_name": "m", "results": {"x": counters}, "n-shot": {"x": 0}}
         assert run_collect(tmp_path, data).empty
+
+
+def test_evalchemy_output_metric_nshot_and_limit(tmp_path):
+    """evalchemy: accuracy_avg not num_total, zero-shot, and --limit marks a test run."""
+    df = run_collect(
+        tmp_path,
+        {
+            "results": {
+                "AIME24": {
+                    "num_total": 30,
+                    "solved_avg": 4.0,
+                    "accuracy_avg": 0.1333,
+                    "num_repeat": 10,
+                },
+                "MATH500": {"num_total": 500, "num_solved": 329, "accuracy": 0.658},
+            },
+            "config": {
+                "model": "vllm",
+                "model_args": "pretrained=/m",
+                "limit": 2,
+                "annotator_model": "auto",
+            },
+            "model_name": "/m",
+        },
+    )
+    rows = df.set_index("task")
+    assert rows.loc["AIME24", "performance"] == pytest.approx(0.1333)
+    assert rows.loc["AIME24", "performance_normalized"] == pytest.approx(13.33)
+    assert rows.loc["MATH500", "performance"] == pytest.approx(0.658)
+    assert set(rows["n_shot"].astype(str)) == {"0"}
+    assert (rows["limit"] == 2).all()
 
 
 class TestJudgeArenaResults:
