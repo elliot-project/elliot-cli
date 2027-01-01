@@ -201,9 +201,9 @@ dclm = [
 
 [project.urls]
 Homepage = "https://www.elliot-ai.eu"
-Repository = "https://github.com/elliot-project/elliot-cli"
-Issues = "https://github.com/elliot-project/elliot-cli/issues"
-Changelog = "https://github.com/elliot-project/elliot-cli/blob/main/CHANGELOG.md"
+Repository = "https://github.com/elliot-project/elliot-eval"
+Issues = "https://github.com/elliot-project/elliot-eval/issues"
+Changelog = "https://github.com/elliot-project/elliot-eval/blob/main/CHANGELOG.md"
 Dashboard = "https://test.openml.org/elliot-dashboard/"
 
 [project.scripts]
