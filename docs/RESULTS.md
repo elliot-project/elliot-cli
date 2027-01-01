@@ -51,23 +51,35 @@ elliot-eval compare first.json second.json
 
 ## Publishing Results to the Dashboard
 
-`push` sends the `eval_results.json` written by `collect` to the
-[ELLIOT dashboard](https://test.openml.org/elliot-dashboard/)
-over HTTPS from the login node. Ask the dashboard maintainers (ELLIOT WP4) for
-a personal token, then:
+Ask the ELLIOT team for a personal upload token. If you already use
+`OELLM_DASH_URL` and `~/.config/oellm/dash_token`, you can keep using them.
+For a new setup on the login node, save the token once in Bash.
 
 ```bash
-mkdir -p ~/.config/elliot-eval && chmod 700 ~/.config/elliot-eval
-echo '<token>' > ~/.config/elliot-eval/dash_token && chmod 600 ~/.config/elliot-eval/dash_token
-export ELLIOT_DASH_URL=https://<host>/elliot-dashboard
-
-elliot-eval collect <run_dir> --push   # collect and push in one step
-elliot-eval push eval_results.json     # push a file collected earlier
+mkdir -p ~/.config/elliot-eval
+chmod 700 ~/.config/elliot-eval
+read -r -s -p 'Dashboard token: ' token
+printf '\n'
+(umask 077 && set -C && printf '%s\n' "$token" > ~/.config/elliot-eval/dash_token)
+unset token
 ```
 
-Pushing the same results twice is harmless, and a failed push never fails
-`collect`. Alternatives to the default token file: `--token-file`,
-`$ELLIOT_DASH_TOKEN_FILE`, `$ELLIOT_DASH_TOKEN`.
+Set the server URL in the shell that uploads results. Use the same HTTPS
+address and token for each upload to that dashboard.
+
+```bash
+export ELLIOT_DASH_URL=https://test.openml.org/elliot-dashboard
+elliot-eval collect /path/to/run --push
+```
+
+Check the output for confirmation. If the upload fails, `collect` still saves
+the reports locally. Retry with `elliot-eval push eval_results.json`. Uploading
+the same file twice does not duplicate its rows.
+
+Both commands support `ELLIOT_DASH_TOKEN_FILE` or `ELLIOT_DASH_TOKEN`.
+For a different server, explicitly pair `elliot-eval push --server` with
+`--token-file` for that server. Runs with `--limit` appear under Uploads and
+do not count toward rankings.
 
 <p align="center">
   <img src="images/dashboard-overview.png" alt="Dashboard models page: one score per model and modality, with the best in each column marked" width="100%">

@@ -2,47 +2,29 @@
 
 ## Overview
 
-Apptainer containers are built automatically via GitHub Actions and stored on HuggingFace Hub at [`openeurollm/evaluation_singularity_images`](https://huggingface.co/datasets/openeurollm/evaluation_singularity_images).
+Maintainers start the Apptainer build manually in GitHub Actions. The workflow publishes images to [`openeurollm/evaluation_singularity_images`](https://huggingface.co/datasets/openeurollm/evaluation_singularity_images).
 
 ## How It Works
 
 1. Definition files live in `containers/<cluster>.def`
-2. Builds are triggered **manually** ("Run workflow" on the [build-and-push-apptainer](../.github/workflows/build-and-push-apptainer.yml) action — manual since PR #46). The workflow provisions [Lambda Labs](https://lambdalabs.com/) GPU instances via [SkyPilot](https://skypilot.readthedocs.io/) and builds all containers in parallel
+2. Builds are triggered **manually** ("Run workflow" on the [build-and-push-apptainer](../.github/workflows/build-and-push-apptainer.yml) action — manual since PR #46). The workflow provisions [Lambda Labs](https://lambda.com/) GPU instances via [SkyPilot](https://docs.skypilot.ai/en/latest/) and builds all containers in parallel
 3. Built `.sif` images are uploaded to HuggingFace Hub
 4. Clusters pull the image specified in `elliot_eval/resources/clusters.yaml` via `EVAL_CONTAINER_IMAGE`
 
 Images are compressed with zstd (level 3) via mksquashfs for a good balance of size and build speed.
 
-## What the Images Contain (and What They Don't)
+## Engines in the images
 
-The shipped images provide exactly **two engines**: `lm-eval` (system Python)
-and `lighteval` (installed as an isolated uv tool to avoid the `datasets`
-version conflict). They do **not** contain `lmms-eval`, the `elliot_eval` package
-(needed by contrib suites), or evalchemy — scheduling those suites in
-container mode is rejected by the environment pre-flight; pass `--venv-path`
-with a suitable venv instead (see [VENV.md](VENV.md)).
+The cluster images include `lm-eval` and an isolated `lighteval` tool. The
+Leonardo, LUMI and CI images also include JudgeArena.
 
-## Image / Video / Audio Evaluation (lmms-eval)
+## Image, video and audio evaluation
 
-lmms-eval benchmarks require a custom venv:
-
-**Option 1 — Custom venv (recommended):**
-Follow the general-venv setup in [VENV.md](VENV.md) — note that `lmms-eval`
-is **not** provided by any pyproject extra; it is installed alongside the
-`[text,image,audio]` extras.
-
-**Option 2 — Build a container with lmms-eval:**
-Extend a `.def` file with the lmms-eval version from [VENV.md](VENV.md), and
-include the `elliot_eval` package if contrib suites should run in the container:
-
-```singularity
-%post
-    uv pip install --system --break-system-packages \
-        "lmms-eval==0.7.4" lm-eval torch transformers accelerate \
-        "datasets<4.0.0" "filelock<4.3" "nltk<3.10"
-```
-
-Then set `EVAL_CONTAINER_IMAGE` in `clusters.yaml` to point to this image.
+Use `--venv-path` for `lmms-eval`, evalchemy and plugin suites. The environment
+check rejects these suites in container mode, even with a custom image.
+Follow the [general environment setup](VENV.md#setup-general-venv) to install
+`lmms-eval` alongside the CLI extras. [Newer Qwen models](VENV.md#newer-qwen-models)
+need their own environment.
 
 ## Adding a New Cluster
 
@@ -70,7 +52,7 @@ Then set `EVAL_CONTAINER_IMAGE` in `clusters.yaml` to point to this image.
      SINGULARITY_ARGS: "--nv"  # or "--rocm" for AMD
    ```
 
-4. Push to `main` to trigger the build.
+4. Once the changes land on `main`, open the [Apptainer workflow](https://github.com/elliot-project/elliot-eval/actions/workflows/build-and-push-apptainer.yml) and select **Run workflow**.
 
 ## JudgeArena on LUMI
 
@@ -81,12 +63,12 @@ Use the combined image with `SINGULARITY_ARGS=""`:
 export SINGULARITY_ARGS=""
 
 elliot-eval schedule \
-  --models <model> \
+  --models /path/to/model \
   --task-groups judgearena \
   --download-only
 
 elliot-eval schedule \
-  --models <model> \
+  --models /path/to/model \
   --tasks arena-hard-v0.1 \
   --n-shot 0 \
   --limit 1 \

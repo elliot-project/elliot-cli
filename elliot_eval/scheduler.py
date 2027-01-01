@@ -426,12 +426,10 @@ def schedule_evals(
             --generation.n_instructions to JudgeArena. evalchemy's own benchmarks
             ignore the value: they get --debug, which runs a fixed subset (the first
             2 questions, 10 for LiveCodeBench).
-        log_samples: If True, save every sample (prompt, model output, and
-            per-sample metrics) instead of only the aggregated scores. Passes
-            --log_samples to lm-eval-harness and --save-details to lighteval,
-            but nothing to evalchemy, whose benchmarks crash on it, or to
-            lmms-eval. Off by default. lm-eval-harness always gets --write_out,
-            which logs each task's first sample either way.
+        log_samples: Save per-sample results with --log_samples for lm-eval-harness
+            and lmms-eval or --save-details for lighteval. Disabled by default.
+            Evalchemy receives neither flag. lm-eval-harness always logs the
+            first sample of each task with --write_out.
         download_only: If True, only download the datasets and models and exit.
         dry_run: If True, generate the SLURM script but don't submit it to the scheduler.
         skip_checks: If True, skip container image, model validation, and dataset pre-download checks for faster execution.

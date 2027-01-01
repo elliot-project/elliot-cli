@@ -41,17 +41,22 @@ lmms-eval tasks (image, video, audio) target MPS automatically on macOS; set
 `LMMS_MODEL_ARGS` (for example `device=cpu,device_map=cpu`) to override the
 device arguments on any host. See [docs/VENV.md](VENV.md).
 
-lm-eval-harness runs always pass `--write_out`, so the job log includes the prompt and gold target for the first sample of each task. To also save every sample, pass `--log-samples`. That writes `samples_*.jsonl` for lm-eval-harness and passes `--save-details` to lighteval. It is off by default because those files are large. evalchemy does not get the flag, because its benchmarks crash on it. Most of them (not HumanEval or LiveCodeBench) keep every question and model output in their results file anyway. lmms-eval does not get it either.
+For lm-eval, the job log includes the first prompt and target for each task.
+Use `--log-samples` to save individual responses and scores. The job passes
+`--log_samples` to lm-eval and lmms-eval, and `--save-details` to lighteval.
+Evalchemy receives neither flag. Sample files can be large, so logging is
+off by default.
 
 **Air-gapped cluster nodes (no internet):** batch jobs set `HF_HUB_OFFLINE=1` and get `HF_HOME` from your cluster env. With `--local`, the CLI defaults `HF_HOME` to `~/.cache/huggingface` if unset and would otherwise allow Hub access—so on a compute node without network, export your real cache and offline flag before running, for example:
 
 ```bash
 export HF_HOME=/path/to/your/shared/hf_cache   # e.g. $WORK/hf_cache on Leonardo
 export HF_HUB_OFFLINE=1
-elliot-eval schedule ... --venv-path .venv --local
+elliot-eval schedule --local --venv-path .venv \
+  --models EleutherAI/pythia-160m --tasks copa --n-shot 0 --limit 1
 ```
 
-Local runs inherit `HF_HUB_OFFLINE` from the shell when you schedule them.
+Unless you set `COMPUTE_HF_HUB_OFFLINE`, local runs inherit `HF_HUB_OFFLINE` from the shell when you schedule them.
 SLURM jobs default to offline mode regardless of the login node's setting.
 On clusters with internet access from compute nodes, set `COMPUTE_HF_HUB_OFFLINE=0`
 in the environment or in `clusters.yaml` to allow downloads.
@@ -264,7 +269,7 @@ The reasoning text is cut off before scoring: at `</think>`, or for gpt-oss at i
 elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01" --load-in-4bit
 
 # Bound each evaluation row's wall clock: a hung engine fails one row (exit 124)
-# instead of consuming the whole job slice; `collect --check` re-schedules just that row.
+# instead of consuming the whole job slice. Run collect --check to list missing jobs.
 # An lm_eval call that runs several tasks gets ROW_TIMEOUT once per task.
 ROW_TIMEOUT=30m elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01"
 ```
