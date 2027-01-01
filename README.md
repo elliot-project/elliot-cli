@@ -10,6 +10,8 @@ and see which jobs need to be rerun before comparing scores.
 
 ## Try it locally
 
+[Upgrading from oellm-eval?](docs/RUNNING.md#installation) Let queued and running jobs finish before removing the old installation.
+
 Run one multiple-choice question from COPA with Pythia-160M. This checks
 your setup. Use the full dataset for a meaningful score.
 
@@ -18,7 +20,7 @@ Install the CLI and the text engine together with
 The first evaluation downloads the model and dataset from Hugging Face.
 
 ```bash
-git clone https://github.com/elliot-project/elliot-cli.git elliot-eval
+git clone https://github.com/elliot-project/elliot-eval.git
 cd elliot-eval
 uv venv --python 3.12
 source .venv/bin/activate
@@ -37,8 +39,6 @@ unless you [publish them](docs/RESULTS.md#publishing-results-to-the-dashboard).
 `collect` searches every run under the directory you give it. To check a single
 run, use the **Evaluation directory** printed by `schedule`. It contains `jobs.csv`.
 
-[Upgrading from oellm-eval?](docs/RUNNING.md#installation) Let queued and running jobs finish before removing the old installation.
-
 ## Choose a benchmark
 
 A task group bundles tasks with their evaluation settings. The table shows selected examples.
@@ -52,8 +52,8 @@ The [full core catalogue](docs/BENCHMARKS.md) lists group names and engines.
 | Code and instruction following | HumanEval, MBPP, LiveCodeBench, IFEval |
 | Bias, toxicity and language modeling | CrowS-Pairs, ToxiGen, bits per byte on WikiText-2 |
 | Judged responses | Arena-Hard, AlpacaEval, MT-Bench |
-| Images and documents | MMMU, MathVista, DocVQA, OCRBench, ChartQA |
-| Video | Video-MME, MVBench, LongVideoBench, WorldSense |
+| Images and documents | MMMU, MathVista, DocVQA, OCRBench, ChartQA, OmniDocBench |
+| Video | Video-MME, MVBench, LongVideoBench, WorldSense, Daily-Omni |
 | Speech, sound and music | LibriSpeech, FLEURS, CoVoST2, MMAU, MuChoMusic |
 | Tables and time series | TabFact, TimeSeriesExam |
 
@@ -68,6 +68,12 @@ elliot-eval schedule --local --venv-path .venv \
 
 Remove `--limit 1` for a full evaluation. See [language filters](docs/BENCHMARKS.md#filtering-by-language)
 and [engine requirements](docs/VENV.md#choosing-your-venv) before expanding the run.
+
+## Publishing results to the dashboard
+
+[Configure your upload token](docs/RESULTS.md#publishing-results-to-the-dashboard),
+then run `elliot-eval collect <run_dir> --push`. The dashboard lists runs made
+with `--limit` as tests and excludes them from rankings.
 
 ## Next steps
 

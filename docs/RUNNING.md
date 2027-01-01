@@ -10,10 +10,11 @@ For a cluster that already provides the engines, install just the CLI with [uv](
 > **Upgrading from `oellm-eval`?** Let queued and running jobs finish first.
 > Their scripts reference files inside the old installation. Then run
 > `uv tool uninstall oellm-eval` or, in a virtual environment, `uv pip uninstall oellm-eval`.
-> Install the renamed package using the command below.
+> For a virtual environment, run `uv pip install` with the Git URL below in that same environment.
+> For a standalone tool, use the full command below.
 
 ```bash
-uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-cli.git
+uv tool install -p 3.12 git+https://github.com/elliot-project/elliot-eval.git
 ```
 
 For later updates, run `uv tool upgrade elliot-eval`.
@@ -50,7 +51,10 @@ export HF_HUB_OFFLINE=1
 elliot-eval schedule ... --venv-path .venv --local
 ```
 
-The `HF_HUB_OFFLINE` value is read when you invoke `elliot-eval` and baked into the generated script.
+Local runs inherit `HF_HUB_OFFLINE` from the shell when you schedule them.
+SLURM jobs default to offline mode regardless of the login node's setting.
+On clusters with internet access from compute nodes, set `COMPUTE_HF_HUB_OFFLINE=0`
+in the environment or in `clusters.yaml` to allow downloads.
 
 ## Run on a cluster
 
@@ -313,7 +317,7 @@ elliot-eval --version   # version, install commit and harness versions, for bug 
 ## Development
 
 ```bash
-git clone https://github.com/elliot-project/elliot-cli.git elliot-eval
+git clone https://github.com/elliot-project/elliot-eval.git
 cd elliot-eval
 uv sync --extra dev
 
@@ -336,4 +340,4 @@ See the [Contributing Guide](../elliot_eval/contrib/CONTRIBUTING.md) for step-by
 
 ## Deploying Containers
 
-Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-cli/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-cli/actions/workflows/build-and-push-apptainer.yml).
+Containers are deployed manually since [PR #46](https://github.com/elliot-project/elliot-eval/pull/46). To build and deploy, select "Run workflow" in [Actions](https://github.com/elliot-project/elliot-eval/actions/workflows/build-and-push-apptainer.yml).

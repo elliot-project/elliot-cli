@@ -16,7 +16,7 @@ releases. PEP 440 reads them as 0.1 and 0.2, which is why the release line start
 | Ref | Version | Use it for |
 |---|---|---|
 | `main` | next release as a beta, e.g. `0.4.0b1` | Development, and fixes or benchmarks not yet released. Any commit may change results. |
-| `stable` | latest release, e.g. `0.3.0` | The default install in the README. |
+| `stable` | latest release, e.g. `0.3.0` | Use for a released version. The README quickstart follows `main`. |
 | `vX.Y.Z` tags | fixed | Evaluation campaigns and papers: pin one so every run measures the same thing. |
 
 Pull requests always target `main`. Releasing never holds `main` back; it marks a commit
@@ -75,10 +75,10 @@ When testers need a fixed point to pin, open a PR that only runs:
 uv version --bump beta --frozen        # 0.4.0b1 -> 0.4.0b2
 ```
 
-After it merges, tag the merge commit:
+After it merges, set `MERGE_SHA` to the merge commit ID and tag it.
 
 ```bash
-git tag v0.4.0b2 <merge commit> && git push origin v0.4.0b2
+git tag v0.4.0b2 "${MERGE_SHA:?Set MERGE_SHA to the merge commit ID}" && git push origin v0.4.0b2
 ```
 
 The changelog stays as it is: at the beta's tag, `## [Unreleased]` lists exactly what the
@@ -95,11 +95,11 @@ beta contains.
 
    PRs still open at that point will add their line under the old section when they
    rebase; move it up before merging them.
-2. **Tag and move `stable`.** After the release PR merges:
+2. **Tag and move `stable`.** Set `MERGE_SHA` to the release PR’s merge commit ID.
 
    ```bash
    git fetch origin
-   git tag v0.4.0 <merge commit>
+   git tag v0.4.0 "${MERGE_SHA:?Set MERGE_SHA to the merge commit ID}"
    git push origin v0.4.0
    git push origin 'v0.4.0^{commit}:refs/heads/stable'
    ```

@@ -74,6 +74,7 @@ The tables below cover the core groups. See [adding tasks](TASKS.md) to extend t
 | `image-mmstar` | MMStar | lmms-eval |
 | `image-ocrbench` | OCRBench | lmms-eval |
 | `image-ocrbench-v2` | OCRBench v2 | lmms-eval |
+| `image-omnidocbench` | Document-to-Markdown parsing (text, tables and formulas). Set an HF token for dataset access. | lmms-eval |
 | `image-pixmo-count` | PixMo-Count (object counting, test split) | lmms-eval |
 | `image-pope` | POPE (object hallucination, F1) | lmms-eval |
 | `image-realworldqa` | RealWorldQA | lmms-eval |
@@ -88,6 +89,7 @@ The tables below cover the core groups. See [adding tasks](TASKS.md) to extend t
 | Group | Coverage | Engine |
 |---|---|---|
 | `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
+| `video-daily-omni` | Daily-Omni audio-visual reasoning with a separate audio track. Requires an [omni model](VENV.md#newer-qwen-models). | lmms-eval (custom) |
 | `video-egoschema` | EgoSchema (long-form egocentric QA) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 | `video-mvbench` | MVBench short-clip temporal video understanding (group of 20 subtasks; mean accuracy) | lmms-eval |
@@ -95,6 +97,7 @@ The tables below cover the core groups. See [adding tasks](TASKS.md) to extend t
 | `video-videomme` | Video-MME (11s-1h clips) | lmms-eval |
 | `video-videommmu` | VideoMMMU (perception / comprehension / adaptation leaves) | lmms-eval |
 | `video-worldsense` | WorldSense (videos with sound, needs an [omni model](VENV.md#newer-qwen-models); the dataset repo is 47 GB) | lmms-eval |
+| `video-worldsense-subtitle` | WorldSense with subtitles in the prompt. Also supports vision-only models. | lmms-eval (custom) |
 
 The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) is auto-detected from the model. For Qwen models the model type in the checkpoint's `config.json` decides, because the name doesn't always tell: Qwen3.6 and Qwen3.8-27B are Qwen3.5 models, while Qwen3.8-Flash-Next is a Qwen4 one. A Qwen family that lmms-eval has no class for, such as Qwen4, is refused at schedule time, and so are text-only Qwen models; if your lmms-eval has a class for it, name the class in a [jobs CSV](RUNNING.md#csv-based-scheduling). Other models, and Qwen models whose config can't be read, are matched by name. Qwen3-VL and newer Qwen models need a venv of their own, see [docs/VENV.md](VENV.md#newer-qwen-models). Video (like image and audio) tasks run through **lmms-eval, which is not included in the cluster containers or any pip extra** — set up the general venv as described in [docs/VENV.md](VENV.md) and pass `--venv-path`.
 
