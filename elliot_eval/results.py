@@ -403,6 +403,12 @@ def _model_paths_match(scheduled: str, completed: str) -> bool:
     completed by a ``pythia-160m`` result and silently drops the job from the
     missing list.
     """
+    # A revision can contain slashes (e.g. refs/pr/42). Only apply the
+    # basename fallback to the model path, never to its options.
+    scheduled, _, scheduled_args = scheduled.partition(",")
+    completed, _, completed_args = completed.partition(",")
+    if scheduled_args != completed_args:
+        return False
     if scheduled == completed:
         return True
     if scheduled.endswith("/" + completed) or completed.endswith("/" + scheduled):
@@ -979,6 +985,16 @@ def collect_results(
             or data.get("model")
             or "unknown"
         )
+
+        # lm-eval records the bare repo id separately from its revision.
+        # Older releases wrote a CLI string instead of parsed model arguments.
+        config = data.get("config")
+        args = config.get("model_args") if isinstance(config, dict) else None
+        if isinstance(args, str):
+            args = dict(part.split("=", 1) for part in args.split(",") if "=" in part)
+        revision = args.get("revision") if isinstance(args, dict) else None
+        if revision and ",revision=" not in str(model_name):
+            model_name = f"{model_name},revision={revision}"
 
         results = data.get("results", {})
         if not isinstance(results, dict):

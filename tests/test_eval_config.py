@@ -409,6 +409,10 @@ class TestModelConfig:
         cfg = EvalConfig.from_cli_kwargs(models="a,b", task_groups="open-sci-0.01")
         assert cfg.models == ["a", "b"]
 
+    def test_model_revision_stays_attached_in_cli_config(self):
+        cfg = EvalConfig.from_cli_kwargs(models="a/b,revision=x,c/d")
+        assert cfg.models == ["a/b,revision=x", "c/d"]
+
     def test_ensure_model_list_missing_path_key(self, tmp_path):
         cfg_file = tmp_path / "eval.yaml"
         cfg_file.write_text(

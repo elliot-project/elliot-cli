@@ -42,6 +42,7 @@ from elliot_eval.utils import (
     _process_model_paths,
     _setup_logging,
     capture_third_party_output_from_kwarg,
+    split_model_tokens,
 )
 
 
@@ -387,9 +388,9 @@ def schedule_evals(
 
     Args:
         models: A string of comma-separated model paths or Hugging Face model identifiers.
-            Warning: model args such as `EleutherAI/pythia-160m,revision=step100000` are
-            not supported — commas separate models here, and the SLURM-side CSV reader
-            also splits rows on commas, so `eval_csv_path` cannot carry them either.
+            Attach a Hugging Face revision to its model, for example
+            `a/b,revision=step3000,c/d` schedules two models. In a CSV, quote the
+            model field when it contains a comma.
             For local paths:
             - If a directory contains `.safetensors` files directly, it will be treated as a single model
             - If a directory contains subdirectories with models (e.g., converted_checkpoints/),
@@ -488,7 +489,7 @@ def schedule_evals(
         logging.info("Skipping runtime environment check (--skip-checks enabled)")
 
     if isinstance(models, str):
-        models = [m.strip() for m in models.split(",") if m.strip()]  # type: ignore
+        models = split_model_tokens(models)  # type: ignore
 
     if isinstance(tasks, str):
         tasks = [t.strip() for t in tasks.split(",") if t.strip()]  # type: ignore
@@ -843,16 +844,14 @@ def schedule_evals(
 
     df["eval_suite"] = df["eval_suite"].map(_lower_suite_only)
 
-    # The SLURM-side reader slices the CSV with bash `IFS=, read`, which cannot
-    # parse quoted fields — a comma/quote/newline in any value would be split
-    # into the wrong columns silently at eval time. Refuse early instead.
-    for _col in ("model_path", "task_path", "eval_suite"):
-        _bad = df[df[_col].astype(str).str.contains(r'[,"\n\r]', regex=True)]
-        if not _bad.empty:
+    # awk reads raw tab-separated fields. Only model options may contain
+    # commas: the runner joins task names with commas when batching them.
+    for col in ("model_path", "task_path", "n_shot", "eval_suite"):
+        invalid = r'["\t\n\r]' if col == "model_path" else r'[,"\t\n\r]'
+        bad = df[df[col].astype(str).str.contains(invalid)]
+        if not bad.empty:
             raise ValueError(
-                f"{_col} value {_bad.iloc[0][_col]!r} contains a comma, quote, or "
-                f"newline, which the SLURM job's CSV reader cannot parse. Model "
-                f"args like 'model,revision=...' are not supported."
+                f"{col} value {bad.iloc[0][col]!r} contains an unsupported delimiter"
             )
 
     if limit and df["eval_suite"].eq("evalchemy").any():
@@ -981,7 +980,9 @@ def schedule_evals(
 
     # Build a descriptive directory name: {models}_{task_groups}_{timestamp}
     timestamp = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
-    model_names = "+".join(m.split("/")[-1].lower() for m in (models or []))
+    model_names = "+".join(
+        m.partition(",")[0].split("/")[-1].lower() for m in (models or [])
+    )
     group_label = "+".join(g.lower() for g in (group_names or []))
     parts = [p for p in [model_names, group_label, timestamp] if p]
     evals_dir = _new_run_dir(Path(os.environ["EVAL_OUTPUT_DIR"]) / "_".join(parts))
@@ -1016,7 +1017,11 @@ def schedule_evals(
         "Shuffled evaluation jobs for even load distribution across array workers"
     )
 
+    # Keep jobs.csv for collect and existing consumers. The execution manifest
+    # uses tabs so a comma inside a model spec stays in its own field.
     df.to_csv(csv_path, index=False)
+    manifest_path = evals_dir / "jobs.tsv"
+    df.to_csv(manifest_path, sep="\t", index=False)
 
     sbatch_template = (files("elliot_eval.resources") / "template.sbatch").read_text()
 
@@ -1158,7 +1163,7 @@ def schedule_evals(
     logging.info(f"Run provenance: {evals_dir / 'provenance.json'}")
 
     sbatch_script = sbatch_template.format(
-        csv_path=csv_path,
+        csv_path=manifest_path,
         max_array_len=max_array_len,
         tasks_per_job=max(1, tasks_per_job),
         array_limit=actual_array_size - 1,  # Array is 0-indexed

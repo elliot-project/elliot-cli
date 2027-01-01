@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 
 from elliot_eval.env import cli_name
+from elliot_eval.utils import split_model_tokens
 
 
 @dataclass
@@ -187,11 +188,7 @@ class EvalConfig:
         CLI value override YAML even when it equals the class default
         (e.g. ``--no-dry-run`` against ``dry_run: true``).
         """
-        models_list = (
-            [m.strip() for m in models.split(",") if m.strip()]
-            if isinstance(models, str)
-            else None
-        )
+        models_list = split_model_tokens(models) if isinstance(models, str) else None
         tasks_list = (
             [t.strip() for t in tasks.split(",") if t.strip()]
             if isinstance(tasks, str)

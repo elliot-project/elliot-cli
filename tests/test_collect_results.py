@@ -874,6 +874,43 @@ class TestCheckModeMatching:
             return pd.DataFrame()
         return pd.read_csv(missing_path)
 
+    def test_check_keeps_revisions_separate(self, tmp_path):
+        jobs = [f'"a/b,revision={rev}",mmlu,5,lm_eval\n' for rev in ("x", "y", "z")]
+        payloads = [
+            {
+                "model_name": "a/b",
+                "config": {"model_args": args},
+                "results": {"mmlu": {"acc,none": score}},
+                "n-shot": {"mmlu": 5},
+            }
+            for args, score in [
+                ("pretrained=a/b,revision=x,trust_remote_code=True", 0.5),
+                ({"pretrained": "a/b", "revision": "y"}, 0.75),
+            ]
+        ]
+        missing = self._run_check(tmp_path, jobs, payloads)
+        assert list(missing["model_path"]) == ["a/b,revision=z"]
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {
+            "a/b,revision=x": 0.5,
+            "a/b,revision=y": 0.75,
+        }
+
+    def test_revision_suffix_cannot_complete_another_model(self, tmp_path):
+        missing = self._run_check(
+            tmp_path,
+            ['"a/b,revision=refs/pr/42",mmlu,5,lm_eval\n', "42,mmlu,5,lm_eval\n"],
+            [
+                {
+                    "model_name": "a/b",
+                    "config": {"model_args": {"revision": "refs/pr/42"}},
+                    "results": {"mmlu": {"acc,none": 0.5}},
+                    "n-shot": {"mmlu": 5},
+                }
+            ],
+        )
+        assert list(missing["model_path"].astype(str)) == ["42"]
+
     def test_shared_prefix_model_is_not_marked_complete(self, tmp_path):
         """A pythia-160m result must NOT complete the pythia-160m-deduped job."""
         missing = self._run_check(

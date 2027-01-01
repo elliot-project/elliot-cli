@@ -197,7 +197,7 @@ if [ "$START_INDEX" -gt "$END_INDEX" ]; then
     exit 0
 fi
 
-# Use `tail` and `head` to slice the CSV file for the tasks assigned to this job.
+# Use `tail` and `head` to slice the tab-separated manifest for the tasks assigned to this job.
 # The +1 on START_INDEX accounts for the header row.
 # Collapse adjacent rows that share a model, shot count and lm_eval suite into
 # a single row whose task field is a comma-separated list. lm_eval loads the
@@ -257,7 +257,7 @@ do
         continue
     fi
 
-    # Number of jobs.csv rows this line stands for; a batched lm_eval call lists several.
+    # Number of jobs.tsv rows this line stands for; a batched lm_eval call lists several.
     EVAL_TASKS=$(( $(echo "$task_path" | tr -cd ',' | wc -c) + 1 ))
     READ_ROWS=$((READ_ROWS + EVAL_TASKS))
 
@@ -872,13 +872,13 @@ do
     fi
 
 done < <(tail -n +$((START_INDEX + 1)) "$CSV_PATH" | head -n $((END_INDEX - START_INDEX + 1)) | \
-    awk -F, -v max_tasks="$TASKS_PER_JOB" -v OFS='\t' "$BATCH_ROWS_AWK")
+    awk -F '\t' -v max_tasks="$TASKS_PER_JOB" -v OFS='\t' "$BATCH_ROWS_AWK")
 
 # Drain any GPU-packed vLLM rows still running (a partial batch smaller than
 # VLLM_PACK_SIZE at the end of this array task's slice).
 _vllm_flush_batch
 
-# The loop simply ends when jobs.csv is gone or shorter than it was at submission.
+# The loop simply ends when jobs.tsv is gone or shorter than it was at submission.
 JOB_ROWS=$((END_INDEX - START_INDEX + 1))
 if [ "$READ_ROWS" -lt "$JOB_ROWS" ]; then
     FAILED_ROWS=$((FAILED_ROWS + JOB_ROWS - READ_ROWS))

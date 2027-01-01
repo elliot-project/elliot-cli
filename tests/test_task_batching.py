@@ -29,17 +29,23 @@ from elliot_eval.main import schedule_evals
 MODEL_A = "/scratch/checkpoints/iter_0002000"
 MODEL_B = "/scratch/checkpoints/iter_0004000"
 
+
+def _row(*fields: object) -> str:
+    """A jobs.tsv row: the job reads the tab-separated manifest, not jobs.csv."""
+    return "\t".join(str(f) for f in fields)
+
+
 SAMPLE_ROWS = [
-    f"{MODEL_A},sib200_eus_Latn,0,lm-eval-harness",
-    f"{MODEL_A},include_base_44_basque,0,lm-eval-harness",
-    f"{MODEL_A},xnli_spa_Latn,0,lm-eval-harness",
-    f"{MODEL_A},belebele_eus_Latn_cf,0,lighteval",
-    f"{MODEL_A},mmlu,5,lm-eval-harness",
-    f"{MODEL_B},sib200_eus_Latn,0,lm-eval-harness",
+    _row(MODEL_A, "sib200_eus_Latn", 0, "lm-eval-harness"),
+    _row(MODEL_A, "include_base_44_basque", 0, "lm-eval-harness"),
+    _row(MODEL_A, "xnli_spa_Latn", 0, "lm-eval-harness"),
+    _row(MODEL_A, "belebele_eus_Latn_cf", 0, "lighteval"),
+    _row(MODEL_A, "mmlu", 5, "lm-eval-harness"),
+    _row(MODEL_B, "sib200_eus_Latn", 0, "lm-eval-harness"),
 ]
 
 TEMPLATE_FIELDS = {
-    "csv_path": "/tmp/jobs.csv",
+    "csv_path": "/tmp/jobs.tsv",
     "max_array_len": 128,
     "array_limit": 0,
     "num_jobs": 1,
@@ -83,11 +89,11 @@ def _awk_program() -> str:
 
 
 def _batches(rows: list[str], tasks_per_job: int = 8) -> list[dict[str, str]]:
-    """Run the template's batching step over CSV rows, as the job would."""
+    """Run the template's batching step over jobs.tsv rows, as the job would."""
     result = subprocess.run(
         [
             "awk",
-            "-F,",
+            "-F\t",
             "-v",
             f"max_tasks={tasks_per_job}",
             "-v",
@@ -131,9 +137,7 @@ def test_no_evaluation_is_lost_or_duplicated() -> None:
     scheduled = [
         (b["model"], task, b["n_shot"]) for b in batches for task in b["tasks"].split(",")
     ]
-    expected = [
-        (row.split(",")[0], row.split(",")[1], row.split(",")[2]) for row in SAMPLE_ROWS
-    ]
+    expected = [tuple(row.split("\t")[:3]) for row in SAMPLE_ROWS]
 
     assert sorted(scheduled) == sorted(expected)
 
@@ -195,7 +199,10 @@ def test_scheduled_csv_keeps_a_batch_adjacent(tmp_path: Path) -> None:
 @requires_awk
 def test_lm_eval_spellings_share_a_call() -> None:
     """--tasks outside any group are scheduled as lm_eval, group tasks as lm-eval-harness."""
-    rows = [f"{MODEL_A},copa,0,lm-eval-harness", f"{MODEL_A},my_task,0,lm_eval"]
+    rows = [
+        _row(MODEL_A, "copa", 0, "lm-eval-harness"),
+        _row(MODEL_A, "my_task", 0, "lm_eval"),
+    ]
     assert [b["tasks"] for b in _batches(rows)] == ["copa,my_task"]
 
 
@@ -290,3 +297,42 @@ def test_the_job_runs_one_lm_eval_call_per_batch(tmp_path: Path) -> None:
     timeouts = [line.split()[1] for line in lines if line.startswith("timeout ")]
     assert tasks == ["copa,piqa", "arc_easy"]
     assert timeouts == ["1200", "10m"]
+
+
+@requires_awk
+def test_model_args_survive_the_manifest() -> None:
+    rows = [
+        _row("a/b,revision=x", "copa", 0, "lm_eval"),
+        _row("a/b,revision=x", "piqa", 0, "lm_eval"),
+        _row("a/b,revision=y", "copa", 0, "lm_eval"),
+    ]
+    assert [(b["model"], b["tasks"]) for b in _batches(rows)] == [
+        ("a/b,revision=x", "copa,piqa"),
+        ("a/b,revision=y", "copa"),
+    ]
+
+
+@requires_awk
+def test_scheduled_model_args_reach_the_job(tmp_path: Path) -> None:
+    """--models keeps revision=... with its model, jobs.csv and the
+    jobs.tsv manifest both record it, and the job's batching step reads it back."""
+    with (
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
+    ):
+        schedule_evals(
+            models="EleutherAI/pythia-70m,revision=step3000,EleutherAI/pythia-160m",
+            task_groups="sib200-eu[eus_Latn|spa_Latn]",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+
+    expected = {"EleutherAI/pythia-70m,revision=step3000", "EleutherAI/pythia-160m"}
+    jobs_csv = next(iter(tmp_path.glob("**/jobs.csv")))
+    assert set(pd.read_csv(jobs_csv)["model_path"]) == expected
+    jobs_tsv = jobs_csv.with_suffix(".tsv")
+    assert set(pd.read_csv(jobs_tsv, sep="\t")["model_path"]) == expected
+    batches = _batches(jobs_tsv.read_text().splitlines()[1:])
+    assert {b["model"] for b in batches} == expected

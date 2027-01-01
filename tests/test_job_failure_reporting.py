@@ -159,17 +159,17 @@ def test_failure_count_survives_the_read_loop(tmp_path):
 
 @pytest.mark.parametrize("left", [None, 0], ids=["file-gone", "row-gone"])
 def test_a_job_that_lost_its_rows_fails(tmp_path, left):
-    """Reading nothing from jobs.csv must not look like a finished job."""
+    """Reading nothing from jobs.tsv must not look like a finished job."""
     script = _render(tmp_path, _fake_venv(tmp_path, HARNESS_OK))
-    jobs_csv = script.with_name("jobs.csv")
+    manifest = script.with_name("jobs.tsv")
     if left is None:
-        jobs_csv.unlink()
+        manifest.unlink()
     else:
-        jobs_csv.write_text(jobs_csv.read_text().splitlines()[0] + "\n")
+        manifest.write_text(manifest.read_text().splitlines()[0] + "\n")
     result = _run(script)
 
     assert result.returncode == 1
-    assert f"found 0 of this job's 1 evaluation(s) in {jobs_csv}" in result.stdout
+    assert f"found 0 of this job's 1 evaluation(s) in {manifest}" in result.stdout
 
 
 @pytest.mark.parametrize(
