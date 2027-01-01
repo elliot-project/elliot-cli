@@ -51,7 +51,7 @@ Add `AUDIOBENCH_DIR` to your cluster block in
 
 ```yaml
 leonardo:
-  ...
+  # Keep the existing cluster settings.
   AUDIOBENCH_DIR: "/path/to/AudioBench"
 ```
 

@@ -165,7 +165,7 @@ Add the following to your cluster entry in `elliot_eval/resources/clusters.yaml`
 
 ```yaml
 my-cluster:
-  ...
+  # Keep the existing cluster settings.
   HF_HOME: "/path/to/large/filesystem/huggingface"     # checkpoints + data
   TERRASCOPE_DIR: "/path/to/Earth-Observation-VLMs/TerraScope"  # TerraScope models only
   GPUS_PER_NODE: 4                                     # one inference process per GPU

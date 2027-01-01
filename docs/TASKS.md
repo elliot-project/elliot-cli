@@ -2,7 +2,9 @@
 
 ## Overview
 
-Tasks are defined in `elliot_eval/resources/task-groups.yaml`. Only tasks in this file are tested and guaranteed to work. The CLI parses this via `task_groups.py` and expands groups into `(task, n_shot, suite)` tuples for scheduling.
+Core task groups live in [task-groups.yaml](../elliot_eval/resources/task-groups.yaml).
+The CLI expands them into `(task, n_shot, suite)` tuples for scheduling.
+[Plugins](../elliot_eval/contrib/CONTRIBUTING.md) can also register groups.
 
 Supported evaluation suites:
 
@@ -12,6 +14,7 @@ Supported evaluation suites:
 | `lighteval` | [lighteval](https://github.com/huggingface/lighteval) | Translation / multilingual |
 | `lmms_eval` | [lmms-eval](https://github.com/EvolvingLMMs-Lab/lmms-eval) | Image / video / audio benchmarks |
 | `evalchemy` | [evalchemy](https://github.com/mlfoundations/evalchemy) (fork) | Free-form reasoning (GPQA, MATH500, LiveCodeBench) — needs its own venv, see [VENV.md](VENV.md) |
+| `judgearena` | [JudgeArena](RUNNING.md#llm-judge-benchmarks-judgearena) | Judge-based evaluation, including Arena-Hard and MT-Bench |
 | `<contrib name>` | a contrib plugin | Custom benchmarks — see [CONTRIBUTING.md](../elliot_eval/contrib/CONTRIBUTING.md) |
 
 `suite` is set at the group level and can be overridden per task — the

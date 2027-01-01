@@ -3,24 +3,20 @@
 This is the reference for how ELLIOT Eval is versioned and released: which number to bump,
 how to bump it, and every step of cutting a release.
 
-Versions follow [PEP 440](https://peps.python.org/pep-0440/). `main` always carries the
-next release as a beta (`0.4.0b1`, `0.4.0b2`, ...). Releases are tags on `main`
-(`v0.3.0`), and the `stable` branch points at the latest release. Nobody commits to
-`stable`; it only moves forward to the next release tag.
+The CLI uses [PEP 440](https://peps.python.org/pep-0440/) versions. The README
+installs the development version from `main`. For reproducible runs before
+the first tagged release, pin a commit and record `elliot-eval --version`.
 
-The old `v0.01` and `v0.02` tags are evaluation-protocol snapshots on a side branch, not
-releases. PEP 440 reads them as 0.1 and 0.2, which is why the release line starts at 0.3.
+When publishing a release, tag its commit on `main` and create or advance
+`stable` to that tag. Keep commits on `main` and move `stable` only at release time.
 
 ## Channels
 
 | Ref | Version | Use it for |
 |---|---|---|
 | `main` | next release as a beta, e.g. `0.4.0b1` | Development, and fixes or benchmarks not yet released. Any commit may change results. |
-| `stable` | latest release, e.g. `0.3.0` | The default install in the README. |
+| `stable` | latest release, e.g. `0.3.0` | Available after the first stable release. |
 | `vX.Y.Z` tags | fixed | Evaluation campaigns and papers: pin one so every run measures the same thing. |
-
-Pull requests always target `main`. Releasing never holds `main` back; it marks a commit
-on `main` and moves `stable` to it.
 
 ## Which number goes up
 
@@ -75,10 +71,10 @@ When testers need a fixed point to pin, open a PR that only runs:
 uv version --bump beta --frozen        # 0.4.0b1 -> 0.4.0b2
 ```
 
-After it merges, tag the merge commit:
+After it merges, set `MERGE_SHA` to the merge commit ID and tag it.
 
 ```bash
-git tag v0.4.0b2 <merge commit> && git push origin v0.4.0b2
+git tag v0.4.0b2 "${MERGE_SHA:?Set MERGE_SHA to the merge commit ID}" && git push origin v0.4.0b2
 ```
 
 The changelog stays as it is: at the beta's tag, `## [Unreleased]` lists exactly what the
@@ -95,11 +91,11 @@ beta contains.
 
    PRs still open at that point will add their line under the old section when they
    rebase; move it up before merging them.
-2. **Tag and move `stable`.** After the release PR merges:
+2. **Tag and move `stable`.** Set `MERGE_SHA` to the release PR’s merge commit ID.
 
    ```bash
    git fetch origin
-   git tag v0.4.0 <merge commit>
+   git tag v0.4.0 "${MERGE_SHA:?Set MERGE_SHA to the merge commit ID}"
    git push origin v0.4.0
    git push origin 'v0.4.0^{commit}:refs/heads/stable'
    ```

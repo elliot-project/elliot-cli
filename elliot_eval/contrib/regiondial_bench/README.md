@@ -35,7 +35,7 @@ Add the following to your cluster entry in `elliot_eval/resources/clusters.yaml`
 
 ```yaml
 my-cluster:
-  ...
+  # Keep the existing cluster settings.
   HF_HOME: "/path/to/large/filesystem/huggingface"   # must have ~30 GB free
   REGION_REASONER_DIR: "/path/to/RegionReasoner"
   GPUS_PER_NODE: 4                                   # controls SLURM --gres and shard count
