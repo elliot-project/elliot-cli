@@ -3,7 +3,7 @@ not leak onto air-gapped SLURM workers."""
 
 import pytest
 
-from oellm.scheduler import _resolve_hf_hub_offline
+from elliot_eval.scheduler import _resolve_hf_hub_offline
 
 
 @pytest.fixture(autouse=True)

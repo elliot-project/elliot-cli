@@ -22,7 +22,7 @@ import pytest
 def _load_task_utils(task_dir: str):
     """Import a custom task's utils.py under a unique module name — a bare
     ``import utils`` would collide across task dirs in sys.modules."""
-    path = f"oellm/resources/custom_lm_eval_tasks/{task_dir}/utils.py"
+    path = f"elliot_eval/resources/custom_lm_eval_tasks/{task_dir}/utils.py"
     spec = importlib.util.spec_from_file_location(f"{task_dir}_task_utils", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -32,7 +32,7 @@ def _load_task_utils(task_dir: str):
 SUITE_SRC = """
 from pathlib import Path
 
-from oellm.core import BaseMetric, BaseModelAdapter, BaseTask
+from elliot_eval.core import BaseMetric, BaseModelAdapter, BaseTask
 
 SUITE_NAME = "toy_suite"
 CLUSTER_ENV_VARS: list[str] = []
@@ -126,8 +126,8 @@ def parse_results(data):
 
 @pytest.fixture
 def toy_plugin(tmp_path, monkeypatch):
-    import oellm.contrib as contrib_pkg
-    from oellm import registry
+    import elliot_eval.contrib as contrib_pkg
+    from elliot_eval import registry
 
     plug = tmp_path / "toyplug"
     plug.mkdir()
@@ -139,13 +139,13 @@ def toy_plugin(tmp_path, monkeypatch):
     registry._discover.cache_clear()
     yield
     registry._discover.cache_clear()
-    sys.modules.pop("oellm.contrib.toyplug.suite", None)
-    sys.modules.pop("oellm.contrib.toyplug", None)
+    sys.modules.pop("elliot_eval.contrib.toyplug.suite", None)
+    sys.modules.pop("elliot_eval.contrib.toyplug", None)
 
 
 class TestPluginProtocolConformance:
     def test_discovery_and_engine_task_name(self, toy_plugin):
-        from oellm.registry import get_all_task_groups, get_suite
+        from elliot_eval.registry import get_all_task_groups, get_suite
 
         assert get_suite("toy_suite").SUITE_NAME == "toy_suite"
         merged = get_all_task_groups()
@@ -156,13 +156,13 @@ class TestPluginProtocolConformance:
         assert merged["task_metrics"]["toy_task_engine"] == "toy_score"
 
     def test_lmms_adapter_override_consulted_first(self, toy_plugin):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("org/Toy-VLM-7B") == "toy_adapter"
 
     def test_model_flags_via_adapter_in_runner(self, toy_plugin):
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         job = EvaluationJob(
             model_path="ToyModel-1B",
@@ -173,8 +173,8 @@ class TestPluginProtocolConformance:
         assert EvalRunner().resolve_suite(job) == "toy_suite:toy_backend"
 
     def test_run_output_collected_via_parse_results(self, toy_plugin, tmp_path):
-        from oellm.registry import get_suite
-        from oellm.results import collect_results
+        from elliot_eval.registry import get_suite
+        from elliot_eval.results import collect_results
 
         results_dir = tmp_path / "run" / "results"
         results_dir.mkdir(parents=True)
@@ -194,15 +194,15 @@ class TestPluginProtocolConformance:
         ]
 
     def test_core_api_version_marker(self):
-        from oellm.core import CORE_API_VERSION
+        from elliot_eval.core import CORE_API_VERSION
 
         assert CORE_API_VERSION == "1.0"
 
 
 class TestTabFactTask:
     def test_group_wired_and_metric_mapped(self):
-        from oellm.results import _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         expanded = _expand_task_groups(["tabular-tabfact"])
         assert [(r.task, r.n_shot, r.suite) for r in expanded] == [
@@ -228,8 +228,8 @@ class TestTabFactTask:
 
 class TestTimeSeriesExamTask:
     def test_group_wired_and_metric_mapped(self):
-        from oellm.results import _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         expanded = _expand_task_groups(["timeseries-tsexam"])
         assert [(r.task, r.n_shot, r.suite) for r in expanded] == [
@@ -262,8 +262,8 @@ class TestSpuriousRobustnessSuite:
     """Conformance for the OpenCLIP spurious-robustness contrib suite."""
 
     def test_groups_wired_and_metrics_mapped(self):
-        from oellm.results import _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         metrics = _load_task_metrics()
         assert metrics["spurious_imagenet"] == "top1_accuracy"
@@ -287,14 +287,14 @@ class TestSpuriousRobustnessSuite:
 
     def test_pinned_metrics_have_a_native_scale(self):
         """A pinned metric with no scale entry renders a blank normalized column."""
-        from oellm.results import METRIC_NATIVE_SCALE
+        from elliot_eval.results import METRIC_NATIVE_SCALE
 
         for metric in ("top1_accuracy", "worst_group_accuracy", "avg_accuracy"):
             assert METRIC_NATIVE_SCALE[metric] == 1.0
 
     def test_prompt_construction_on_synthetic_doc(self):
         """The class prompt sets are frozen: scores move if this test is edited."""
-        from oellm.contrib.spurious_robustness.prompts import (
+        from elliot_eval.contrib.spurious_robustness.prompts import (
             CELEBA_PROMPTS,
             URBANCARS_PROMPTS,
         )
@@ -311,7 +311,7 @@ class TestSpuriousRobustnessSuite:
             assert "urban" not in prompts[0] and "country" not in prompts[0]
 
     def test_parse_results_claims_own_and_rejects_foreign(self):
-        from oellm.contrib.spurious_robustness import suite
+        from elliot_eval.contrib.spurious_robustness import suite
 
         mine = {
             "model_name_or_path": "hf-hub:laion/CLIP-ViT-B-32",
@@ -331,8 +331,8 @@ class TestPolarityBlindnessSuite:
     """Conformance for the Polarity Blindness contrib suite."""
 
     def test_groups_wired_and_metric_mapped(self):
-        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         expanded = _expand_task_groups(["polarity-blindness-en"])
         assert len(expanded) == 8
@@ -341,7 +341,7 @@ class TestPolarityBlindnessSuite:
         assert METRIC_NATIVE_SCALE["mean_harm"] == 5.0
 
     def test_parse_results_claims_own_and_rejects_foreign(self):
-        from oellm.contrib.polarity_blindness import suite
+        from elliot_eval.contrib.polarity_blindness import suite
 
         mine = {
             "model_name_or_path": "org/model",
@@ -361,8 +361,8 @@ class TestTimeSageEVSuite:
     """Conformance for the TimeSage-EV contrib suite."""
 
     def test_groups_wired_and_metric_mapped(self):
-        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         expanded = _expand_task_groups(["timeseries-timesage-ev"])
         assert len(expanded) == 20
@@ -373,7 +373,7 @@ class TestTimeSageEVSuite:
         assert METRIC_NATIVE_SCALE["mean_aggregate"] == 100.0
 
     def test_parse_results_claims_own_and_rejects_foreign(self):
-        from oellm.contrib.timesage_ev import suite
+        from elliot_eval.contrib.timesage_ev import suite
 
         mine = {
             "model_name_or_path": "org/model",
@@ -397,8 +397,8 @@ class TestClipBenchmarkSuites:
     """Conformance for the CLIP_benchmark image and audio contrib suites."""
 
     def test_groups_wired_and_metrics_mapped(self):
-        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         metrics = _load_task_metrics()
         assert metrics["clip_benchmark_image_vtab_cifar10"] == "acc1"
@@ -430,8 +430,8 @@ class TestClipBenchmarkSuites:
         assert len(_expand_task_groups(["audio-clip-benchmark"])) == 104
 
     def test_parse_results_isolates_suites(self):
-        from oellm.contrib.clip_benchmark_audio import suite as audio_suite
-        from oellm.contrib.clip_benchmark_image import suite as img_suite
+        from elliot_eval.contrib.clip_benchmark_audio import suite as audio_suite
+        from elliot_eval.contrib.clip_benchmark_image import suite as img_suite
 
         img = {
             "model_name_or_path": "laion/CLIP-ViT-B-32-laion2B-s34B-b79K",

@@ -7,16 +7,16 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.scheduler import _parse_settings
+from elliot_eval.scheduler import _parse_settings
 
 
 def _schedule(tmp_path, monkeypatch, **kw):
-    from oellm.scheduler import schedule_evals
+    from elliot_eval.scheduler import schedule_evals
 
     monkeypatch.setenv("EVAL_OUTPUT_DIR", str(tmp_path))
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
     ):
         schedule_evals(dry_run=True, skip_checks=True, **kw)
     sbatch = next(tmp_path.glob("**/submit_evals.sbatch")).read_text()
@@ -179,7 +179,10 @@ class TestChatTemplateScheduling:
     def test_warns_when_thinking_has_no_output_limit(
         self, tmp_path, monkeypatch, caplog, models, chat, gen, warned
     ):
-        with patch("oellm.scheduler._setup_logging"), caplog.at_level(logging.WARNING):
+        with (
+            patch("elliot_eval.scheduler._setup_logging"),
+            caplog.at_level(logging.WARNING),
+        ):
             _schedule(
                 tmp_path,
                 monkeypatch,

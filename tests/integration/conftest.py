@@ -29,7 +29,7 @@ def eval_base_dir(tmp_path_factory):
         base_dir = Path(env_base_dir)
         base_dir.mkdir(parents=True, exist_ok=True)
     else:
-        base_dir = tmp_path_factory.mktemp("oellm-test")
+        base_dir = tmp_path_factory.mktemp("elliot-test")
 
     hf_home = base_dir / "hf_data"
     hf_home.mkdir(exist_ok=True)

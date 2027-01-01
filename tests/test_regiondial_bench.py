@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.core.base_metric import BaseMetric
-from oellm.core.base_task import BaseTask
-from oellm.task_groups import (
+from elliot_eval.core.base_metric import BaseMetric
+from elliot_eval.core.base_task import BaseTask
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _collect_hf_dataset_files,
     _expand_task_groups,
@@ -55,7 +55,7 @@ class TestRegionDialBenchTaskGroup:
         assert specs == []
 
     def test_hf_dataset_files_declared(self):
-        import oellm.contrib.regiondial_bench.suite as s
+        import elliot_eval.contrib.regiondial_bench.suite as s
 
         tasks = s.TASK_GROUPS["task_groups"][RD_TASK_GROUP]["tasks"]
         repo_ids = [
@@ -71,7 +71,7 @@ class TestRegionDialBenchTaskGroup:
         assert specs[0]["repo_id"] == RD_TEST_DATA_REPO
 
     def test_task_groups_contains_both_task_metrics(self):
-        import oellm.contrib.regiondial_bench.suite as s
+        import elliot_eval.contrib.regiondial_bench.suite as s
 
         assert RD_TASK_REFCOCOG in s.TASK_GROUPS["task_metrics"]
         assert RD_TASK_REFCOCOPLUS in s.TASK_GROUPS["task_metrics"]
@@ -85,7 +85,7 @@ class TestRegionDialBenchTaskGroup:
 class TestRegionDialRefCOCOgTask:
     @pytest.fixture
     def task(self):
-        from oellm.contrib.regiondial_bench.task import RegionDialRefCOCOgTask
+        from elliot_eval.contrib.regiondial_bench.task import RegionDialRefCOCOgTask
 
         return RegionDialRefCOCOgTask()
 
@@ -135,7 +135,7 @@ class TestRegionDialRefCOCOgTask:
 class TestRegionDialRefCOCOplusTask:
     @pytest.fixture
     def task(self):
-        from oellm.contrib.regiondial_bench.task import RegionDialRefCOCOplusTask
+        from elliot_eval.contrib.regiondial_bench.task import RegionDialRefCOCOplusTask
 
         return RegionDialRefCOCOplusTask()
 
@@ -199,7 +199,7 @@ def _sample(
 class TestGIoU:
     @pytest.fixture
     def metric(self):
-        from oellm.contrib.regiondial_bench.metrics import GIoU
+        from elliot_eval.contrib.regiondial_bench.metrics import GIoU
 
         return GIoU()
 
@@ -238,7 +238,7 @@ class TestGIoU:
 class TestCIoU:
     @pytest.fixture
     def metric(self):
-        from oellm.contrib.regiondial_bench.metrics import CIoU
+        from elliot_eval.contrib.regiondial_bench.metrics import CIoU
 
         return CIoU()
 
@@ -257,7 +257,7 @@ class TestCIoU:
         assert metric.compute([s]) == pytest.approx(0.0)
 
     def test_cumulative_formula_differs_from_giou(self, metric):
-        from oellm.contrib.regiondial_bench.metrics import GIoU
+        from elliot_eval.contrib.regiondial_bench.metrics import GIoU
 
         giou = GIoU()
         s1 = _sample(100, 100)
@@ -276,7 +276,7 @@ class TestCIoU:
 class TestBboxAP:
     @pytest.fixture
     def metric(self):
-        from oellm.contrib.regiondial_bench.metrics import BboxAP
+        from elliot_eval.contrib.regiondial_bench.metrics import BboxAP
 
         return BboxAP()
 
@@ -309,32 +309,32 @@ class TestPassRate:
         return request.param
 
     def test_name_includes_threshold(self, threshold):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         pr = PassRate(threshold)
         assert pr.name == f"pass_rate_{threshold}"
 
     def test_is_base_metric(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         assert isinstance(PassRate(0.5), BaseMetric)
 
     def test_all_pass(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         s = _sample(100, 100)
         pr = PassRate(0.5)
         assert pr.compute([s, s]) == pytest.approx(1.0)
 
     def test_none_pass(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         s = _sample(0, 100)
         pr = PassRate(0.3)
         assert pr.compute([s]) == pytest.approx(0.0)
 
     def test_half_pass(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         perfect = _sample(100, 100)
         zero = _sample(0, 100)
@@ -343,7 +343,7 @@ class TestPassRate:
         assert score == pytest.approx(0.5)
 
     def test_invalid_threshold_raises(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         with pytest.raises(ValueError):
             PassRate(0.0)
@@ -353,7 +353,7 @@ class TestPassRate:
             PassRate(-0.1)
 
     def test_empty_input(self):
-        from oellm.contrib.regiondial_bench.metrics import PassRate
+        from elliot_eval.contrib.regiondial_bench.metrics import PassRate
 
         assert PassRate(0.5).compute([]) == pytest.approx(0.0)
 
@@ -366,7 +366,7 @@ class TestPassRate:
 class TestSuiteProtocol:
     @pytest.fixture
     def suite(self):
-        import oellm.contrib.regiondial_bench.suite as s
+        import elliot_eval.contrib.regiondial_bench.suite as s
 
         return s
 
@@ -460,8 +460,8 @@ class TestSuiteProtocol:
 class TestRegionDialModelAdapter:
     @pytest.fixture
     def adapter_cls(self):
-        from oellm.contrib.regiondial_bench.adapter import RegionDialModelAdapter
-        from oellm.core.base_model_adapter import BaseModelAdapter
+        from elliot_eval.contrib.regiondial_bench.adapter import RegionDialModelAdapter
+        from elliot_eval.core.base_model_adapter import BaseModelAdapter
 
         return RegionDialModelAdapter, BaseModelAdapter
 
@@ -486,7 +486,7 @@ class TestRegionDialModelAdapter:
         assert cls("some/unknown-model").to_contrib_flags() == "vision_reasoner"
 
     def test_detect_model_flags_delegates_to_adapter(self):
-        import oellm.contrib.regiondial_bench.suite as s
+        import elliot_eval.contrib.regiondial_bench.suite as s
 
         assert s.detect_model_flags("lmsdss/RegionReasoner-7B") == "vision_reasoner"
         assert s.detect_model_flags("Qwen/Qwen2.5-VL-7B") == "qwen2.5"
@@ -499,11 +499,11 @@ class TestRegionDialModelAdapter:
 
 class TestRegionDialSchedule:
     def test_schedule_evals_dry_run(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -517,16 +517,16 @@ class TestRegionDialSchedule:
         sbatch_files = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch_files) == 1
         sbatch_content = sbatch_files[0].read_text()
-        assert "oellm.contrib.dispatch" in sbatch_content
+        assert "elliot_eval.contrib.dispatch" in sbatch_content
 
     def test_jobs_csv_has_regiondial_bench_suite(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -557,7 +557,7 @@ class TestAggregateShards:
         path.write_text(json.dumps(samples))
 
     def test_perfect_overlap(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -572,7 +572,7 @@ class TestAggregateShards:
         assert m["pass_rate_0.9"] == pytest.approx(1.0)
 
     def test_zero_overlap(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -586,7 +586,7 @@ class TestAggregateShards:
         assert m["pass_rate_0.3"] == pytest.approx(0.0)
 
     def test_pass_rates_differ_across_thresholds(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -603,7 +603,7 @@ class TestAggregateShards:
         assert m["pass_rate_0.9"] == pytest.approx(0.5)
 
     def test_pass_rates_actually_differ(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -620,7 +620,7 @@ class TestAggregateShards:
         assert m["pass_rate_0.9"] == pytest.approx(0.5)
 
     def test_multiple_shards_aggregated(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -637,13 +637,13 @@ class TestAggregateShards:
         assert m["cIoU"] == pytest.approx(0.5)
 
     def test_no_shard_files_raises(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         with pytest.raises(RuntimeError, match="No shard output files"):
             _aggregate_shards(str(tmp_path))
 
     def test_empty_shard_raises(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(tmp_path, 0, [])
         with pytest.raises(RuntimeError, match="No samples found"):
@@ -651,7 +651,7 @@ class TestAggregateShards:
 
     def test_per_round_metrics_present(self, tmp_path):
         """Two images with two turns each produce per-round gIoU and bbox_AP keys."""
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         # Turns are consecutive per image (img1 T1, img1 T2, img2 T1, img2 T2).
         # The turn counter assigns: first occurrence of each image_id → R1,
@@ -683,7 +683,7 @@ class TestAggregateShards:
 
     def test_per_round_metrics_always_present(self, tmp_path):
         """Per-round keys are always produced — turns are inferred from image_id order."""
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         self._write_shard(
             tmp_path,
@@ -696,7 +696,7 @@ class TestAggregateShards:
 
     def test_per_round_metrics_seven_rounds(self, tmp_path):
         """All 7 rounds produce per-round metrics when present."""
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         samples = []
         for rnd in range(1, 8):
@@ -726,7 +726,7 @@ class TestCollectResultsCompatibility:
     def test_collect_results_parses_refcocog_json(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import collect_results
+        from elliot_eval.main import collect_results
 
         results_dir = tmp_path / "results"
         results_dir.mkdir()
@@ -761,7 +761,7 @@ class TestCollectResultsCompatibility:
     def test_collect_results_parses_refcocoplus_json(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import collect_results
+        from elliot_eval.main import collect_results
 
         results_dir = tmp_path / "results"
         results_dir.mkdir()
@@ -880,7 +880,7 @@ class TestMultiGpuSharding:
         yield
 
     def _run(self, rr_env, tmp_path):
-        from oellm.contrib.regiondial_bench import suite
+        from elliot_eval.contrib.regiondial_bench import suite
 
         output_path = tmp_path / "result.json"
         with patch.object(suite.subprocess, "Popen", _FakeInferencePopen):
@@ -895,7 +895,7 @@ class TestMultiGpuSharding:
         return output_path
 
     def test_stream_preshard_counts_turns(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _stream_preshard
+        from elliot_eval.contrib.regiondial_bench.suite import _stream_preshard
 
         src = tmp_path / "src.json"
         src.write_text(
@@ -963,7 +963,7 @@ class TestPerRoundBreakdown:
         (tmp_path / "output_0.json").write_text(json.dumps(samples))
 
     def test_all_metrics_reported_per_round(self, tmp_path):
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         # One image, three turns, degrading: iou 1.0 -> 0.6 -> 0.2
         self._write(
@@ -995,7 +995,7 @@ class TestPerRoundBreakdown:
 
     def test_overall_hides_what_per_round_shows(self, tmp_path):
         """The reason this breakdown exists, as an executable example."""
-        from oellm.contrib.regiondial_bench.suite import _aggregate_shards
+        from elliot_eval.contrib.regiondial_bench.suite import _aggregate_shards
 
         # Round 1 has 4 samples (all pass), round 2 has 1 (fails). The overall
         # pass rate is 0.8 and looks healthy; round 2 is a total failure.

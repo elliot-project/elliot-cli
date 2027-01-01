@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from oellm.main import collect_results
+from elliot_eval.main import collect_results
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -842,7 +842,7 @@ class TestCorruptResultFiles:
     def test_rerun_command_quotes_a_bracketed_run_dir(
         self, tmp_path, caplog, monkeypatch
     ):
-        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
         run = tmp_path / "m_sib200-eu[deu_latn|fra_latn]_t"
         (run / "results").mkdir(parents=True)
         (run / "jobs.csv").write_text(
@@ -1149,7 +1149,7 @@ class TestCheckTellsSettingsApart:
 
     def _check(self, tmp_path, caplog, monkeypatch):
         """The missing tasks and the log of `collect --check` over all runs."""
-        monkeypatch.setattr("oellm.results._setup_logging", lambda *a, **k: None)
+        monkeypatch.setattr("elliot_eval.results._setup_logging", lambda *a, **k: None)
         caplog.clear()
         with caplog.at_level("INFO"):
             collect_results(
@@ -1163,12 +1163,12 @@ class TestCheckTellsSettingsApart:
         [
             (
                 THINKING,
-                "oellm-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
+                "elliot-eval schedule --chat-template-args '{\"enable_thinking\": true}'",
             ),
-            ({"quantization": "4bit"}, "oellm-eval schedule --load-in-4bit"),
+            ({"quantization": "4bit"}, "elliot-eval schedule --load-in-4bit"),
             (
                 {"gen_kwargs": "temperature=0.6"},
-                "oellm-eval schedule --gen-kwargs temperature=0.6",
+                "elliot-eval schedule --gen-kwargs temperature=0.6",
             ),
             (
                 {
@@ -1176,7 +1176,7 @@ class TestCheckTellsSettingsApart:
                     "eval_suites": ["lmms_eval:qwen3_vl"],
                     "lmms_model_args": "max_pixels=1,enable_thinking=True",
                 },
-                "LMMS_MODEL_ARGS=max_pixels=1,enable_thinking=True oellm-eval schedule",
+                "LMMS_MODEL_ARGS=max_pixels=1,enable_thinking=True elliot-eval schedule",
             ),
             (
                 {
@@ -1184,7 +1184,7 @@ class TestCheckTellsSettingsApart:
                     "eval_suites": ["lmms_eval:qwen3_vl"],
                     "lmms_model_args": "load_in_4bit=True",
                 },
-                "LMMS_MODEL_ARGS=load_in_4bit=True oellm-eval schedule",
+                "LMMS_MODEL_ARGS=load_in_4bit=True elliot-eval schedule",
             ),
         ],
         ids=["thinking", "4bit", "sampling", "lmms-eval-thinking", "lmms-eval-4bit"],
@@ -1211,8 +1211,8 @@ class TestCheckTellsSettingsApart:
 
         assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]  # one row for both
         assert "Missing jobs: 2" in caplog.text
-        assert "1 job(s): oellm-eval schedule\n" in caplog.text
-        assert "1 job(s): oellm-eval schedule --chat-template-args" in caplog.text
+        assert "1 job(s): elliot-eval schedule\n" in caplog.text
+        assert "1 job(s): elliot-eval schedule --chat-template-args" in caplog.text
 
     @pytest.mark.parametrize("suites", [["lm_eval"], ["lm_eval", "lmms_eval:llava"]])
     def test_lmms_settings_dont_count_for_the_tasks_of_other_engines(
@@ -1311,7 +1311,7 @@ class TestCheckTellsSettingsApart:
         self._run(tmp_path / "runs", "smoke", done=False, limit=4)
 
         assert self._check(tmp_path, caplog, monkeypatch) == ["copa"]
-        assert "oellm-eval schedule --limit 4 --eval-csv-path" in caplog.text
+        assert "elliot-eval schedule --limit 4 --eval-csv-path" in caplog.text
 
     def test_a_run_without_provenance_adds_no_job(self, tmp_path, caplog, monkeypatch):
         _make_run(tmp_path / "runs", "old", None, jobs=True, provenance=False)

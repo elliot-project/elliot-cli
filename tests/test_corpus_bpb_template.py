@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 TEMPLATE = (
-    files("oellm.resources")
+    files("elliot_eval.resources")
     / "custom_lm_eval_tasks"
     / "corpus_bpb"
     / "_corpus_bpb_template"

@@ -7,14 +7,14 @@ from unittest.mock import patch
 
 from rich.console import Console
 
-from oellm.main import list_tasks
+from elliot_eval.main import list_tasks
 
 
 def _capture_list_tasks(**kwargs) -> str:
     """Run list_tasks() and return printed output as a string."""
     buf = io.StringIO()
     console = Console(file=buf, highlight=False, markup=False)
-    with patch("oellm.utils._RICH_CONSOLE", console):
+    with patch("elliot_eval.utils._RICH_CONSOLE", console):
         list_tasks(**kwargs)
     return buf.getvalue()
 

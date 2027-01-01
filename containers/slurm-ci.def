@@ -5,7 +5,7 @@ From: nvcr.io/nvidia/pytorch:25.10-py3
     JUDGEARENA_GIT_REF=45e3b80705f54463f7b67bdeecd8245413eb7457
 
 %labels
-    Author      oellm-cli
+    Author      ELLIOT Eval
     Description Apptainer image for CI integration tests
     JudgeArenaRef {{ JUDGEARENA_GIT_REF }}
 

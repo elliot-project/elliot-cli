@@ -1,6 +1,6 @@
 # Releasing
 
-This is the reference for how oellm-eval is versioned and released: which number to bump,
+This is the reference for how ELLIOT Eval is versioned and released: which number to bump,
 how to bump it, and every step of cutting a release.
 
 Versions follow [PEP 440](https://peps.python.org/pep-0440/). `main` always carries the
@@ -34,7 +34,7 @@ that used to work:
 New task groups, new clusters, fixes that leave every number unchanged, and docs only
 need a patch release.
 
-Pull requests do not edit the version. `oellm-eval --version` reports the commit a beta
+Pull requests do not edit the version. `elliot-eval --version` reports the commit a beta
 was installed from, so a per-PR bump would add nothing, and every PR editing the same line
 would conflict.
 

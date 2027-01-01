@@ -9,10 +9,17 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.contrib.boundingdocs import datasets, metrics, prompts, runner, subset, suite
-from oellm.contrib.boundingdocs.adapter import BoundingDocsAdapter
-from oellm.contrib.boundingdocs.subset import Manifest, QuestionRef
-from oellm.contrib.boundingdocs.task import BoundingDocsTask
+from elliot_eval.contrib.boundingdocs import (
+    datasets,
+    metrics,
+    prompts,
+    runner,
+    subset,
+    suite,
+)
+from elliot_eval.contrib.boundingdocs.adapter import BoundingDocsAdapter
+from elliot_eval.contrib.boundingdocs.subset import Manifest, QuestionRef
+from elliot_eval.contrib.boundingdocs.task import BoundingDocsTask
 
 GROUP = "image-boundingdocs"
 TASK = "boundingdocs_v2_test"
@@ -42,7 +49,7 @@ def _record(source: str, anls: float, iou: float, valid: bool = True) -> dict:
 
 def test_expand_task_groups():
     # Given
-    from oellm.task_groups import _expand_task_groups
+    from elliot_eval.task_groups import _expand_task_groups
 
     # When
     rows = _expand_task_groups([GROUP])
@@ -53,7 +60,7 @@ def test_expand_task_groups():
 
 def test_load_task_metrics():
     # Given
-    from oellm.results import _load_task_metrics
+    from elliot_eval.results import _load_task_metrics
 
     # When
     task_metrics = _load_task_metrics()
@@ -64,7 +71,7 @@ def test_load_task_metrics():
 
 def test_collect_hf_dataset_files__pins_the_revision():
     # Given
-    from oellm.task_groups import _collect_hf_dataset_files
+    from elliot_eval.task_groups import _collect_hf_dataset_files
 
     # When
     specs = _collect_hf_dataset_files([GROUP])
@@ -77,7 +84,7 @@ def test_collect_hf_dataset_files__pins_the_revision():
 
 def test_collect_hf_dataset_files__stages_only_the_subset_shards():
     # Given
-    from oellm.task_groups import _collect_hf_dataset_files
+    from elliot_eval.task_groups import _collect_hf_dataset_files
 
     manifest = subset.load_manifest()
 
@@ -90,7 +97,7 @@ def test_collect_hf_dataset_files__stages_only_the_subset_shards():
 
 def test_collect_dataset_specs__no_load_dataset_staging():
     # Given
-    from oellm.task_groups import _collect_dataset_specs
+    from elliot_eval.task_groups import _collect_dataset_specs
 
     # When
     specs = _collect_dataset_specs([GROUP])
@@ -211,12 +218,12 @@ def test_parse_results__own_task_without_iou():
 
 def test_schedule_evals__dry_run_dispatches_to_contrib(tmp_path):
     # Given
-    from oellm.main import schedule_evals
+    from elliot_eval.main import schedule_evals
 
     # When
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
         schedule_evals(
@@ -230,7 +237,7 @@ def test_schedule_evals__dry_run_dispatches_to_contrib(tmp_path):
     # Then
     sbatch_files = list(tmp_path.glob("**/submit_evals.sbatch"))
     assert len(sbatch_files) == 1
-    assert "oellm.contrib.dispatch" in sbatch_files[0].read_text()
+    assert "elliot_eval.contrib.dispatch" in sbatch_files[0].read_text()
 
 
 # ---------------------------------------------------------------------------

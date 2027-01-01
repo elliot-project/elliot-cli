@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to oellm-eval, newest first. The format follows
+Notable changes to ELLIOT Eval (called oellm-eval before), newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [PEP 440](https://peps.python.org/pep-0440/) as described in
 [docs/RELEASING.md](docs/RELEASING.md). Changes before 0.3.0b1 are recorded only in the
@@ -44,6 +44,7 @@ it before comparing runs made with different versions.
 
 ### Changed
 
+- The project is now called ELLIOT Eval. The command is `elliot-eval`, the Python package `elliot_eval`, its environment variables start with `ELLIOT_`, the dashboard token belongs in `~/.config/elliot-eval/dash_token`, and `--local` runs write to `./elliot-output`. The old names still work and say what to use instead. `uv tool upgrade oellm-eval` doesn't work across the rename: run `uv tool uninstall oellm-eval` (in a venv `uv pip uninstall oellm-eval`) and install again. Let queued jobs finish first: their scripts name files of the old version.
 - lmms-eval 0.7.4 comes from PyPI, in one command with our extras; the clone is no longer needed. Existing venvs have to be updated, `schedule` refuses an older lmms-eval ([docs/VENV.md](docs/VENV.md#updating-lmms-eval)).
 - 32 image, video and audio datasets have new names on the Hub (`lmms-lab/VQAv2` is now `lmms-lab-encoder/VQAv2`), and `schedule` downloads them under the new name. [docs/VENV.md](docs/VENV.md#updating-lmms-eval) shows how to keep using the copies you have.
 - The `image` and `video` extras install on ARM (JUPITER, Macs) with `decord2` as the video reader. The venv for newer Qwen models gets `decord2` too; it had no video reader, so video groups failed there.

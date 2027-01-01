@@ -17,24 +17,24 @@ suites have hard dependency conflicts and need their own venv:
 | `reasoning` (GPQA/MATH500/AIME/MBPP/etc.) | `evalchemy` + forked lm-eval | **evalchemy** | [Evalchemy](#evalchemy-reasoning) |
 
 Custom contrib benchmarks bring their own dependency stacks and are
-documented in `oellm/contrib/<name>/README.md`:
+documented in `elliot_eval/contrib/<name>/README.md`:
 
 | Task group(s) | Contrib | README |
 |---|---|---|
-| `audio-audiobench*` | `audiobench` | [`oellm/contrib/audiobench/README.md`](../oellm/contrib/audiobench/README.md) |
-| `regiondial-*` | `regiondial_bench` | [`oellm/contrib/regiondial_bench/README.md`](../oellm/contrib/regiondial_bench/README.md) |
-| `image-docvqa2026` | `docvqa2026` | [`oellm/contrib/docvqa2026/README.md`](../oellm/contrib/docvqa2026/README.md) |
-| `image-boundingdocs` | `boundingdocs` | [`oellm/contrib/boundingdocs/README.md`](../oellm/contrib/boundingdocs/README.md) |
-| `image-terrascope-bench` | `terrascope_bench` | [`oellm/contrib/terrascope_bench/README.md`](../oellm/contrib/terrascope_bench/README.md) |
-| `spurious-robustness`, `spurious-imagenet`, `spurious-celeba` | `spurious_robustness` | [`oellm/contrib/spurious_robustness/README.md`](../oellm/contrib/spurious_robustness/README.md) |
-| `spurious-urbancars` | `spurious_urbancars` | [`oellm/contrib/spurious_urbancars/README.md`](../oellm/contrib/spurious_urbancars/README.md) |
-| `polarity-blindness*` | `polarity_blindness` | [`oellm/contrib/polarity_blindness/README.md`](../oellm/contrib/polarity_blindness/README.md) |
-| `timeseries-timesage-ev` | `timesage_ev` | [`oellm/contrib/timesage_ev/README.md`](../oellm/contrib/timesage_ev/README.md) |
-| `image-clip-benchmark*` | `clip_benchmark_image` | [`oellm/contrib/clip_benchmark_image/README.md`](../oellm/contrib/clip_benchmark_image/README.md) |
-| `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`oellm/contrib/clip_benchmark_audio/README.md`](../oellm/contrib/clip_benchmark_audio/README.md) |
+| `audio-audiobench*` | `audiobench` | [`elliot_eval/contrib/audiobench/README.md`](../elliot_eval/contrib/audiobench/README.md) |
+| `regiondial-*` | `regiondial_bench` | [`elliot_eval/contrib/regiondial_bench/README.md`](../elliot_eval/contrib/regiondial_bench/README.md) |
+| `image-docvqa2026` | `docvqa2026` | [`elliot_eval/contrib/docvqa2026/README.md`](../elliot_eval/contrib/docvqa2026/README.md) |
+| `image-boundingdocs` | `boundingdocs` | [`elliot_eval/contrib/boundingdocs/README.md`](../elliot_eval/contrib/boundingdocs/README.md) |
+| `image-terrascope-bench` | `terrascope_bench` | [`elliot_eval/contrib/terrascope_bench/README.md`](../elliot_eval/contrib/terrascope_bench/README.md) |
+| `spurious-robustness`, `spurious-imagenet`, `spurious-celeba` | `spurious_robustness` | [`elliot_eval/contrib/spurious_robustness/README.md`](../elliot_eval/contrib/spurious_robustness/README.md) |
+| `spurious-urbancars` | `spurious_urbancars` | [`elliot_eval/contrib/spurious_urbancars/README.md`](../elliot_eval/contrib/spurious_urbancars/README.md) |
+| `polarity-blindness*` | `polarity_blindness` | [`elliot_eval/contrib/polarity_blindness/README.md`](../elliot_eval/contrib/polarity_blindness/README.md) |
+| `timeseries-timesage-ev` | `timesage_ev` | [`elliot_eval/contrib/timesage_ev/README.md`](../elliot_eval/contrib/timesage_ev/README.md) |
+| `image-clip-benchmark*` | `clip_benchmark_image` | [`elliot_eval/contrib/clip_benchmark_image/README.md`](../elliot_eval/contrib/clip_benchmark_image/README.md) |
+| `audio-clip-benchmark*`, `audio-clip-benchmark-{maeb,mseb,hear}` | `clip_benchmark_audio` | [`elliot_eval/contrib/clip_benchmark_audio/README.md`](../elliot_eval/contrib/clip_benchmark_audio/README.md) |
 
-Use `oellm-eval list-tasks` to see which suite a given task group routes to,
-and `oellm-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
+Use `elliot-eval list-tasks` to see which suite a given task group routes to,
+and `elliot-eval doctor --venv-path <venv> --task-groups <groups>` to verify a
 venv against the groups you plan to run.
 
 Newer Qwen models (Qwen3-VL, Qwen3.5 and later) need a venv of their own
@@ -46,7 +46,7 @@ whatever the task group: see [Newer Qwen models](#newer-qwen-models).
 # 1. Create venv
 uv venv --python 3.12 /path/to/.venv
 
-# 2. Install lmms-eval and oellm-cli with engine extras. One command, so uv picks
+# 2. Install lmms-eval and ELLIOT Eval with engine extras. One command, so uv picks
 #    versions that fit together. Keep lmms-eval at this version, so venvs created
 #    on different days run the same engine.
 uv pip install --python /path/to/.venv/bin/python "lmms-eval==0.7.4" -e '.[text,image,audio]'
@@ -65,7 +65,7 @@ UV_TOOL_DIR=/path/to/.uv-tools UV_TOOL_BIN_DIR=/path/to/.venv/bin \
 
 Verify with:
 ```bash
-oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-vqa"
+elliot-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-vqa"
 ```
 (or manually: `/path/to/.venv/bin/python -c 'from lmms_eval.tasks import TaskManager; TaskManager("INFO"); print("OK")'`)
 
@@ -73,13 +73,13 @@ oellm-eval doctor --venv-path /path/to/.venv --task-groups "open-sci-0.01,image-
 
 ```bash
 # Text evaluation
-oellm-eval schedule \
+elliot-eval schedule \
     --models HuggingFaceTB/SmolLM2-135M-Instruct \
     --task-groups open-sci-0.01 \
     --venv-path /path/to/.venv
 
 # Image evaluation (lmms-eval)
-oellm-eval schedule \
+elliot-eval schedule \
     --models path/to/vlm \
     --task-groups image-vqa \
     --venv-path /path/to/.venv
@@ -93,7 +93,7 @@ script targets MPS automatically (`device=mps,device_map=mps`). On any host,
 `--model_args` and takes precedence, for example:
 
 ```bash
-LMMS_MODEL_ARGS="device=cpu,device_map=cpu" oellm-eval schedule … --local
+LMMS_MODEL_ARGS="device=cpu,device_map=cpu" elliot-eval schedule … --local
 ```
 
 Idefics3-architecture models (SmolVLM, Idefics3) cannot be evaluated with the
@@ -128,8 +128,8 @@ from other repositories than the ones `schedule` pre-downloads, so those tasks
 fail on a node without internet.
 
 ```bash
-oellm-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
-oellm-eval schedule \
+elliot-eval doctor --venv-path /path/to/qwen-venv --task-groups image-realworldqa
+elliot-eval schedule \
     --models Qwen/Qwen3.5-0.8B \
     --task-groups image-realworldqa \
     --venv-path /path/to/qwen-venv
@@ -225,7 +225,7 @@ PY
 ```
 
 ```bash
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen3-0.6B-Base \
     --task-groups dclm-core-22 \
     --venv-path dclm-core-venv \
@@ -259,7 +259,7 @@ We use [Ali's fork](https://github.com/Ali-Elganzory/evalchemy) which includes a
 3. Run with `EVALCHEMY_DIR` pointing to the cloned repo:
    ```bash
    export HF_ALLOW_CODE_EVAL=1  # required by MBPP
-   EVALCHEMY_DIR=$(pwd)/evalchemy oellm-eval schedule \
+   EVALCHEMY_DIR=$(pwd)/evalchemy elliot-eval schedule \
        --models HuggingFaceTB/SmolLM2-135M \
        --task-groups reasoning \
        --venv-path evalchemy-venv \
@@ -276,7 +276,7 @@ To run `lmms-eval` multimodal tasks with vLLM instead of the default HuggingFace
 LMMS_BACKEND=vllm \
 VLLM_TENSOR_PARALLEL_SIZE=1 \
 VLLM_ENFORCE_EAGER=1 \
-oellm-eval schedule \
+elliot-eval schedule \
     --models Qwen/Qwen3.5-2B \
     --task-groups image-vqa \
     --venv-path /path/to/vllm-venv
@@ -307,7 +307,7 @@ For large models that span multiple nodes, set `NODES` and `VLLM_TENSOR_PARALLEL
 ```bash
 LMMS_BACKEND=vllm \
 NODES=2 GPUS_PER_NODE=4 VLLM_TENSOR_PARALLEL_SIZE=8 \
-oellm-eval schedule \
+elliot-eval schedule \
     --models /path/to/large-vlm \
     --task-groups image-realworldqa \
     --venv-path /path/to/vllm-venv

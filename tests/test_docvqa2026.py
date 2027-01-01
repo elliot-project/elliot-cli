@@ -5,14 +5,17 @@ import pytest
 
 @pytest.fixture(scope="module")
 def scorer():
-    from oellm.contrib.docvqa2026 import _vendor_eval_utils
+    from elliot_eval.contrib.docvqa2026 import _vendor_eval_utils
 
     return _vendor_eval_utils
 
 
 class TestSuiteWiring:
     def test_staging_flows_through_the_scheduler_path(self):
-        from oellm.task_groups import _collect_dataset_specs, _collect_hf_dataset_files
+        from elliot_eval.task_groups import (
+            _collect_dataset_specs,
+            _collect_hf_dataset_files,
+        )
 
         assert _collect_dataset_specs(["image-docvqa2026"]) == []
         assert _collect_hf_dataset_files(["image-docvqa2026"]) == [
@@ -20,8 +23,8 @@ class TestSuiteWiring:
         ]
 
     def test_group_and_metric_registered(self):
-        from oellm.results import _load_task_metrics
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.results import _load_task_metrics
+        from elliot_eval.task_groups import _expand_task_groups
 
         assert _load_task_metrics()["docvqa2026_val"] == "accuracy"
         assert [
@@ -30,7 +33,7 @@ class TestSuiteWiring:
 
     def test_group_name_follows_the_core_docvqa_pairing(self):
         """image-docvqa/docvqa_val already exists; 2026 must not collide."""
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.task_groups import _expand_task_groups
 
         core = _expand_task_groups(["image-docvqa"])
         ours = _expand_task_groups(["image-docvqa2026"])
@@ -39,7 +42,7 @@ class TestSuiteWiring:
         assert {r.suite for r in core} != {r.suite for r in ours}
 
     def test_unknown_task_is_rejected(self, tmp_path):
-        from oellm.contrib.docvqa2026 import suite
+        from elliot_eval.contrib.docvqa2026 import suite
 
         with pytest.raises(ValueError, match="Unknown task"):
             suite.run(
@@ -52,7 +55,7 @@ class TestSuiteWiring:
             )
 
     def test_parse_results_claims_own_and_rejects_foreign(self):
-        from oellm.contrib.docvqa2026 import suite
+        from elliot_eval.contrib.docvqa2026 import suite
 
         mine = {
             "model_name_or_path": "HuggingFaceTB/SmolVLM-256M-Instruct",
@@ -70,7 +73,7 @@ class TestSuiteWiring:
 
 class TestAggregation:
     def test_reports_both_averages_and_per_category(self):
-        from oellm.contrib.docvqa2026.metrics import aggregate
+        from elliot_eval.contrib.docvqa2026.metrics import aggregate
 
         records = [
             {"correct": True, "doc_category": "maps"},
@@ -88,7 +91,7 @@ class TestAggregation:
 
     def test_averages_agree_when_categories_are_balanced(self):
         """The val split has 10 questions per category, so both must coincide."""
-        from oellm.contrib.docvqa2026.metrics import aggregate
+        from elliot_eval.contrib.docvqa2026.metrics import aggregate
 
         records = [
             {"correct": i < 4, "doc_category": c}
@@ -99,7 +102,7 @@ class TestAggregation:
         assert m["accuracy"] == pytest.approx(m["macro_accuracy"])
 
     def test_empty_run_is_an_error_not_a_zero(self):
-        from oellm.contrib.docvqa2026.metrics import aggregate
+        from elliot_eval.contrib.docvqa2026.metrics import aggregate
 
         with pytest.raises(RuntimeError, match="no samples"):
             aggregate([])
@@ -108,18 +111,18 @@ class TestAggregation:
 class TestPageCap:
     @pytest.mark.parametrize("raw,expected", [("", None), ("4", 4), ("  8 ", 8)])
     def test_read_max_pages(self, raw, expected):
-        from oellm.contrib.docvqa2026.datasets import read_max_pages
+        from elliot_eval.contrib.docvqa2026.datasets import read_max_pages
 
         assert read_max_pages({"DOCVQA2026_MAX_PAGES": raw}) == expected
 
     def test_zero_is_rejected(self):
-        from oellm.contrib.docvqa2026.datasets import read_max_pages
+        from elliot_eval.contrib.docvqa2026.datasets import read_max_pages
 
         with pytest.raises(ValueError, match=">= 1"):
             read_max_pages({"DOCVQA2026_MAX_PAGES": "0"})
 
     def test_truncation_is_visible_on_the_sample(self):
-        from oellm.contrib.docvqa2026.datasets import Sample
+        from elliot_eval.contrib.docvqa2026.datasets import Sample
 
         s = Sample("q1", "d1", "maps", "q?", "a", encoded_pages=[1, 2], n_pages_total=36)
         assert s.pages_truncated is True
@@ -129,19 +132,19 @@ class TestPageCap:
 class TestGenerationSettings:
     @pytest.mark.parametrize("raw,expected", [("", 2048), ("512", 512), (" 4096 ", 4096)])
     def test_read_max_new_tokens(self, raw, expected):
-        from oellm.contrib.docvqa2026.runner import read_max_new_tokens
+        from elliot_eval.contrib.docvqa2026.runner import read_max_new_tokens
 
         assert read_max_new_tokens({"DOCVQA2026_MAX_NEW_TOKENS": raw}) == expected
 
     @pytest.mark.parametrize("raw", ["0", "-1", "many"])
     def test_bad_max_new_tokens_names_the_variable(self, raw):
-        from oellm.contrib.docvqa2026.runner import read_max_new_tokens
+        from elliot_eval.contrib.docvqa2026.runner import read_max_new_tokens
 
         with pytest.raises(ValueError, match="DOCVQA2026_MAX_NEW_TOKENS"):
             read_max_new_tokens({"DOCVQA2026_MAX_NEW_TOKENS": raw})
 
     def test_no_pages_means_no_image_slots(self):
-        from oellm.contrib.docvqa2026.runner import build_messages
+        from elliot_eval.contrib.docvqa2026.runner import build_messages
 
         content = build_messages("q?", 0, "PROMPT")[0]["content"]
         assert [c["type"] for c in content] == ["text"]
@@ -155,7 +158,7 @@ class TestGenerationSettings:
 
 class TestPrompt:
     def test_prompt_demands_the_marker_the_scorer_requires(self):
-        from oellm.contrib.docvqa2026.prompts import MASTER_PROMPT
+        from elliot_eval.contrib.docvqa2026.prompts import MASTER_PROMPT
 
         assert "FINAL ANSWER:" in MASTER_PROMPT
 
@@ -165,9 +168,9 @@ class TestRunEndToEnd:
 
     @pytest.fixture
     def stub_run(self, monkeypatch):
-        from oellm.contrib.docvqa2026 import datasets as ds_mod
-        from oellm.contrib.docvqa2026 import runner as run_mod
-        from oellm.contrib.docvqa2026 import suite
+        from elliot_eval.contrib.docvqa2026 import datasets as ds_mod
+        from elliot_eval.contrib.docvqa2026 import runner as run_mod
+        from elliot_eval.contrib.docvqa2026 import suite
 
         samples = [
             ds_mod.Sample("q1", "d1", "maps", "how many?", "4", ["enc"], 36),
@@ -223,7 +226,7 @@ class TestRunEndToEnd:
     def test_results_round_trip_through_the_collector(self, stub_run, tmp_path):
         import csv
 
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         run_dir = tmp_path / "run"
         stub_run.run(
@@ -248,7 +251,7 @@ def _cached_val_parquet():
     try:
         from huggingface_hub import hf_hub_download
 
-        from oellm.contrib.docvqa2026.datasets import HF_REPO, SPLIT
+        from elliot_eval.contrib.docvqa2026.datasets import HF_REPO, SPLIT
 
         return hf_hub_download(
             HF_REPO, f"{SPLIT}.parquet", repo_type="dataset", local_files_only=True
@@ -282,7 +285,7 @@ class TestOracleOnRealData:
     def test_ground_truth_scores_perfectly(self):
         import ast
 
-        from oellm.contrib.docvqa2026.metrics import aggregate, score_prediction
+        from elliot_eval.contrib.docvqa2026.metrics import aggregate, score_prediction
 
         records = []
         for category, gt in self._real_answers():
@@ -304,7 +307,7 @@ class TestOracleOnRealData:
 
     def test_dropping_the_marker_zeroes_the_same_answers(self):
         """The 0.0 a non-compliant model earns is the scorer's first rule."""
-        from oellm.contrib.docvqa2026.metrics import aggregate, score_prediction
+        from elliot_eval.contrib.docvqa2026.metrics import aggregate, score_prediction
 
         records = [
             {

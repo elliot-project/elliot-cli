@@ -17,7 +17,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from oellm.scheduler import schedule_evals
+from elliot_eval.scheduler import schedule_evals
 
 # stub for `python -m lmms_eval`: logs class, model args, task and the key it
 # sees, then writes a result where lmms-eval would
@@ -79,8 +79,8 @@ def _run(
         ]
     ).to_csv(jobs, index=False)
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         # keep the rows in the given order (the scheduler shuffles them), so
         # each test decides which row follows which
         patch.object(pd.DataFrame, "sample", lambda df, **kw: df),

@@ -12,10 +12,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from oellm.core.base_metric import BaseMetric
-from oellm.core.base_model_adapter import BaseModelAdapter
-from oellm.core.base_task import BaseTask
-from oellm.task_groups import (
+from elliot_eval.core.base_metric import BaseMetric
+from elliot_eval.core.base_model_adapter import BaseModelAdapter
+from elliot_eval.core.base_task import BaseTask
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _collect_hf_dataset_files,
     _expand_task_groups,
@@ -58,13 +58,13 @@ class TestTaskGroup:
         assert _collect_dataset_specs([TS_GROUP]) == []
 
     def test_primary_metric_mapped(self):
-        from oellm.results import _load_task_metrics
+        from elliot_eval.results import _load_task_metrics
 
         assert _load_task_metrics()[TS_TASK] == "avg_accuracy"
 
     def test_reported_accuracies_have_a_native_scale(self):
         """A metric without a scale entry renders a blank normalized column."""
-        from oellm.results import METRIC_NATIVE_SCALE
+        from elliot_eval.results import METRIC_NATIVE_SCALE
 
         assert METRIC_NATIVE_SCALE["avg_accuracy"] == 1.0
         assert METRIC_NATIVE_SCALE["accuracy"] == 1.0
@@ -78,7 +78,7 @@ class TestTaskGroup:
 class TestTerraScopeBenchTask:
     @pytest.fixture
     def task(self):
-        from oellm.contrib.terrascope_bench.task import TerraScopeBenchTask
+        from elliot_eval.contrib.terrascope_bench.task import TerraScopeBenchTask
 
         return TerraScopeBenchTask()
 
@@ -120,7 +120,7 @@ class TestTerraScopeBenchTask:
         ]
 
     def test_to_task_groups_dict_structure(self):
-        from oellm.contrib.terrascope_bench.task import TerraScopeBenchTask
+        from elliot_eval.contrib.terrascope_bench.task import TerraScopeBenchTask
 
         d = TerraScopeBenchTask.to_task_groups_dict()
         group = d["task_groups"][TS_GROUP]
@@ -190,7 +190,7 @@ class TestAnswerNormalisation:
         ],
     )
     def test_norm_ans(self, value, expected):
-        from oellm.contrib.terrascope_bench.metrics import norm_ans
+        from elliot_eval.contrib.terrascope_bench.metrics import norm_ans
 
         assert norm_ans(value) == expected
 
@@ -206,39 +206,39 @@ class TestAnswerNormalisation:
         ],
     )
     def test_maybe_parse_from_response(self, response, expected):
-        from oellm.contrib.terrascope_bench.metrics import maybe_parse_from_response
+        from elliot_eval.contrib.terrascope_bench.metrics import maybe_parse_from_response
 
         assert maybe_parse_from_response({"response": response}) == expected
 
 
 class TestIsCorrect:
     def test_correct_letter(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert is_correct(_record("C"))
 
     def test_wrong_letter(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert not is_correct(_record("C", response="<answer>A</answer>"))
 
     def test_case_and_punctuation_are_normalised(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert is_correct(_record("C", predicted="c. 40%"))
 
     def test_missing_prediction_falls_back_to_answer_tag(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert is_correct(_record("B", response="<answer>B</answer>", predicted=None))
 
     def test_empty_response_is_wrong(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert not is_correct(_record("A", response=""))
 
     def test_unparsable_response_is_wrong(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         rec = _record("A", response="The answer is probably A")
         assert rec["predicted_answer"] == "The answer is probably A"
@@ -246,17 +246,17 @@ class TestIsCorrect:
 
     def test_option_text_instead_of_letter_is_wrong(self):
         """The original scorer compares letters: answering 'Yes' for 'A. Yes' is wrong."""
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert not is_correct(_record("A", response="<answer>Yes</answer>"))
 
     def test_missing_ground_truth_is_wrong(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert not is_correct(_record("", response="<answer></answer>", predicted=""))
 
     def test_non_dict_is_wrong(self):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         assert not is_correct(None)
 
@@ -273,7 +273,7 @@ class TestAccuracyMetrics:
         ]
 
     def test_metric_classes_are_base_metrics(self):
-        from oellm.contrib.terrascope_bench.metrics import (
+        from elliot_eval.contrib.terrascope_bench.metrics import (
             Accuracy,
             AvgAccuracy,
             TaskAccuracy,
@@ -283,7 +283,7 @@ class TestAccuracyMetrics:
             assert isinstance(metric, BaseMetric)
 
     def test_names(self):
-        from oellm.contrib.terrascope_bench.metrics import (
+        from elliot_eval.contrib.terrascope_bench.metrics import (
             Accuracy,
             AvgAccuracy,
             TaskAccuracy,
@@ -299,17 +299,17 @@ class TestAccuracyMetrics:
         assert TaskAccuracy("building_change").name == "acc_building_change"
 
     def test_accuracy_is_micro(self, samples):
-        from oellm.contrib.terrascope_bench.metrics import Accuracy
+        from elliot_eval.contrib.terrascope_bench.metrics import Accuracy
 
         assert Accuracy().compute(samples) == pytest.approx(2 / 4)
 
     def test_avg_accuracy_is_macro(self, samples):
-        from oellm.contrib.terrascope_bench.metrics import AvgAccuracy
+        from elliot_eval.contrib.terrascope_bench.metrics import AvgAccuracy
 
         assert AvgAccuracy().compute(samples) == pytest.approx((1 + 1 / 3) / 2)
 
     def test_task_accuracy_selects_its_task(self, samples):
-        from oellm.contrib.terrascope_bench.metrics import TaskAccuracy
+        from elliot_eval.contrib.terrascope_bench.metrics import TaskAccuracy
 
         assert TaskAccuracy("coverage_percentage").compute(samples) == pytest.approx(
             1 / 3
@@ -318,18 +318,18 @@ class TestAccuracyMetrics:
         assert TaskAccuracy("absolute_area").compute(samples) == 0.0
 
     def test_empty_input_scores_zero(self):
-        from oellm.contrib.terrascope_bench.metrics import Accuracy, AvgAccuracy
+        from elliot_eval.contrib.terrascope_bench.metrics import Accuracy, AvgAccuracy
 
         assert Accuracy().compute([]) == 0.0
         assert AvgAccuracy().compute([]) == 0.0
 
     def test_null_samples_count_as_wrong(self):
-        from oellm.contrib.terrascope_bench.metrics import Accuracy
+        from elliot_eval.contrib.terrascope_bench.metrics import Accuracy
 
         assert Accuracy().compute([_record("A"), None]) == pytest.approx(0.5)
 
     def test_aggregate(self, samples):
-        from oellm.contrib.terrascope_bench.metrics import aggregate
+        from elliot_eval.contrib.terrascope_bench.metrics import aggregate
 
         metrics = aggregate(samples)
         assert list(metrics)[:2] == ["avg_accuracy", "accuracy"]
@@ -347,12 +347,12 @@ class TestAccuracyMetrics:
         assert "acc_AQ" not in metrics
 
     def test_aggregate_never_reports_iou(self, samples):
-        from oellm.contrib.terrascope_bench.metrics import aggregate
+        from elliot_eval.contrib.terrascope_bench.metrics import aggregate
 
         assert not any("iou" in key.lower() for key in aggregate(samples))
 
     def test_task_columns_follow_paper_order(self):
-        from oellm.contrib.terrascope_bench.metrics import aggregate
+        from elliot_eval.contrib.terrascope_bench.metrics import aggregate
 
         samples = [
             _record("A", task_type=t)
@@ -376,7 +376,9 @@ class TestAccuracyMetrics:
 class TestModelAdapter:
     @pytest.fixture
     def adapter_cls(self):
-        from oellm.contrib.terrascope_bench.adapter import TerraScopeBenchModelAdapter
+        from elliot_eval.contrib.terrascope_bench.adapter import (
+            TerraScopeBenchModelAdapter,
+        )
 
         return TerraScopeBenchModelAdapter
 
@@ -415,7 +417,7 @@ class TestModelAdapter:
         assert adapter_cls(str(ckpt)).to_contrib_flags() == "vlm"
 
     def test_detect_model_flags_delegates_to_adapter(self):
-        from oellm.contrib.terrascope_bench.suite import detect_model_flags
+        from elliot_eval.contrib.terrascope_bench.suite import detect_model_flags
 
         assert detect_model_flags(TS_MODEL) == "terrascope"
         assert detect_model_flags("OpenGVLab/InternVL3-2B") == "vlm"
@@ -428,8 +430,8 @@ class TestModelAdapter:
         ],
     )
     def test_runner_resolves_suite(self, model_path, expected_suite):
-        from oellm.constants import EvaluationJob
-        from oellm.runner import EvalRunner
+        from elliot_eval.constants import EvaluationJob
+        from elliot_eval.runner import EvalRunner
 
         job = EvaluationJob(
             model_path=model_path, task_path=TS_TASK, n_shot=0, eval_suite=TS_SUITE
@@ -445,12 +447,12 @@ class TestModelAdapter:
 class TestSuiteProtocol:
     @pytest.fixture
     def suite(self):
-        from oellm.contrib.terrascope_bench import suite
+        from elliot_eval.contrib.terrascope_bench import suite
 
         return suite
 
     def test_discovered_by_registry(self, suite):
-        from oellm import registry
+        from elliot_eval import registry
 
         assert registry.get_suite(TS_SUITE) is suite
 
@@ -638,7 +640,7 @@ class TestRun:
         }
 
     def _run(self, env, output_path, model_flags="terrascope", task=TS_TASK):
-        from oellm.contrib.terrascope_bench import suite
+        from elliot_eval.contrib.terrascope_bench import suite
 
         with patch.object(suite.subprocess, "Popen", _FakeInferencePopen):
             suite.run(
@@ -799,7 +801,11 @@ class TestRun:
         assert len(_FakeInferencePopen.calls) == 2
         for call in _FakeInferencePopen.calls:
             cmd = call["cmd"]
-            assert cmd[:3] == [sys.executable, "-m", "oellm.contrib.terrascope_bench.vlm"]
+            assert cmd[:3] == [
+                sys.executable,
+                "-m",
+                "elliot_eval.contrib.terrascope_bench.vlm",
+            ]
             assert cmd[cmd.index("--model-path") + 1] == TS_MODEL
             assert cmd[cmd.index("--max-new-tokens") + 1] == "4096"
             assert call["cwd"] is None
@@ -869,7 +875,7 @@ class TestRun:
 
     def test_output_collected_with_primary_metric(self, ts_env, tmp_path):
         """run() output → collect_results(): one row, avg_accuracy, sidecars ignored."""
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         run_dir = tmp_path / "run"
         self._run(ts_env, run_dir / "results" / "abc.json")
@@ -892,8 +898,8 @@ class TestRun:
 
 class TestDispatch:
     def test_vlm_model_needs_no_terrascope_dir(self, tmp_path):
-        from oellm.contrib import dispatch
-        from oellm.contrib.terrascope_bench import suite
+        from elliot_eval.contrib import dispatch
+        from elliot_eval.contrib.terrascope_bench import suite
 
         env = {k: v for k, v in os.environ.items() if k != "TERRASCOPE_DIR"}
         with (
@@ -917,8 +923,8 @@ class TestDispatch:
         assert run.call_args.kwargs["model_flags"] == "vlm"
 
     def test_model_flags_reach_run(self, tmp_path):
-        from oellm.contrib import dispatch
-        from oellm.contrib.terrascope_bench import suite
+        from elliot_eval.contrib import dispatch
+        from elliot_eval.contrib.terrascope_bench import suite
 
         with (
             patch.dict(os.environ, {"TERRASCOPE_DIR": str(tmp_path)}),
@@ -946,11 +952,11 @@ class TestDispatch:
 
 class TestSchedule:
     def _schedule(self, tmp_path, models=TS_MODEL):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         ):
             schedule_evals(
@@ -966,7 +972,7 @@ class TestSchedule:
 
         sbatch_files = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch_files) == 1
-        assert "oellm.contrib.dispatch" in sbatch_files[0].read_text()
+        assert "elliot_eval.contrib.dispatch" in sbatch_files[0].read_text()
 
     def test_jobs_csv_rows(self, tmp_path):
         import pandas as pd
@@ -990,7 +996,7 @@ class TestSchedule:
 class TestVlmBackend:
     @pytest.fixture
     def vlm(self):
-        from oellm.contrib.terrascope_bench import vlm
+        from elliot_eval.contrib.terrascope_bench import vlm
 
         return vlm
 
@@ -1041,7 +1047,7 @@ class TestVlmBackend:
             vlm.decode_image({"bytes": b"", "path": "x.png"})
 
     def test_main_writes_script_compatible_records(self, vlm, tmp_path):
-        from oellm.contrib.terrascope_bench.metrics import is_correct
+        from elliot_eval.contrib.terrascope_bench.metrics import is_correct
 
         bench = _write_bench(tmp_path / "bench.parquet")
         out = tmp_path / "results.json"

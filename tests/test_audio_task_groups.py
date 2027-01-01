@@ -7,9 +7,9 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from oellm.constants import JUDGE_REQUIRED_TASKS
-from oellm.results import TASK_METRIC_SCALE_OVERRIDES, _normalize_to_100
-from oellm.task_groups import (
+from elliot_eval.constants import JUDGE_REQUIRED_TASKS
+from elliot_eval.results import TASK_METRIC_SCALE_OVERRIDES, _normalize_to_100
+from elliot_eval.task_groups import (
     _collect_dataset_specs,
     _expand_task_groups,
     get_all_task_group_names,
@@ -87,12 +87,16 @@ class TestAudioTaskGroupInRegistry:
         assert AUDIO_TASK_GROUP in all_groups
 
     def test_audio_understanding_suite_is_lmms_eval(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         suite = data["task_groups"][AUDIO_TASK_GROUP]["suite"]
         assert suite == "lmms_eval"
 
     def test_audio_understanding_has_eight_tasks(self):
-        data = yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text())
+        data = yaml.safe_load(
+            (files("elliot_eval.resources") / "task-groups.yaml").read_text()
+        )
         tasks = data["task_groups"][AUDIO_TASK_GROUP]["tasks"]
         assert len(tasks) == 8
 
@@ -314,13 +318,13 @@ class TestAudioTaskGroupScheduleEvals:
     """Verify audio-understanding integrates with the schedule_evals dry-run path."""
 
     def test_schedule_evals_dry_run_audio(self, tmp_path):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch(
-                "oellm.runner.detect_lmms_model_type",
+                "elliot_eval.runner.detect_lmms_model_type",
                 return_value="qwen2_audio",
             ),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
@@ -341,13 +345,13 @@ class TestAudioTaskGroupScheduleEvals:
     def test_schedule_evals_jobs_csv_has_lmms_eval_suite(self, tmp_path):
         import pandas as pd
 
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch(
-                "oellm.runner.detect_lmms_model_type",
+                "elliot_eval.runner.detect_lmms_model_type",
                 return_value="qwen2_audio",
             ),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
@@ -371,36 +375,36 @@ class TestAudioModelAdapters:
     """Verify audio-specific model adapter detection."""
 
     def test_qwen2_audio_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("Qwen/Qwen2-Audio-7B-Instruct") == "qwen2_audio"
 
     def test_qwen2_5_omni_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("Qwen/Qwen2.5-Omni-7B") == "qwen2_5_omni"
 
     def test_video_salmonn_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("tsinghua-ee/video-SALMONN-2") == "video_salmonn_2"
 
     def test_audio_flamingo_3_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("nvidia/audio-flamingo-3") == "audio_flamingo_3"
 
     def test_families_without_an_lmms_adapter_raise(self):
         """lmms-eval has no adapter for Ultravox or Audio Flamingo 2; failing at
         schedule time beats loading the wrong adapter on the node."""
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         for model in ("fixie-ai/ultravox-v0_4", "nvidia/audio-flamingo-2"):
             with pytest.raises(ValueError):
                 detect_lmms_model_type(model)
 
     def test_phi4_multimodal_detected(self):
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert (
             detect_lmms_model_type("microsoft/Phi-4-multimodal-instruct")
@@ -410,13 +414,13 @@ class TestAudioModelAdapters:
     def test_qwen2_audio_does_not_route_to_qwen_vl(self):
         """qwen2-audio must resolve to the audio adapter, not the generic qwen_vl
         catch-all. This guards against ordering regressions in LMMS_MODEL_ADAPTERS."""
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("Qwen/Qwen2-Audio-7B") == "qwen2_audio"
 
     def test_vision_adapters_still_work(self):
         """Adding audio patterns must not regress existing vision adapter detection."""
-        from oellm.constants import detect_lmms_model_type
+        from elliot_eval.constants import detect_lmms_model_type
 
         assert detect_lmms_model_type("Qwen/Qwen2.5-VL-7B-Instruct") == "qwen2_5_vl"
         assert detect_lmms_model_type("llava-hf/llava-1.5-7b-hf") == "llava_hf"

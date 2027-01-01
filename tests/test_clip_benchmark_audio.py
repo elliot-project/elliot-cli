@@ -12,9 +12,9 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from oellm.contrib.clip_benchmark_audio import suite as audio_suite
-from oellm.contrib.clip_benchmark_audio.adapter import ClipBenchmarkAudioAdapter
-from oellm.contrib.clip_benchmark_audio.task import (
+from elliot_eval.contrib.clip_benchmark_audio import suite as audio_suite
+from elliot_eval.contrib.clip_benchmark_audio.adapter import ClipBenchmarkAudioAdapter
+from elliot_eval.contrib.clip_benchmark_audio.task import (
     AUX_HF_MODELS,
     CLAP_BENCHMARK_REVISION,
     CLIP_BENCHMARK_AUDIO_TASKS,
@@ -22,11 +22,11 @@ from oellm.contrib.clip_benchmark_audio.task import (
     SUITE_NAME,
     get_task_spec,
 )
-from oellm.contrib.clip_benchmark_image.suite import write_result_json
-from oellm.main import collect_results, schedule_evals
-from oellm.registry import get_all_task_groups, get_suite
-from oellm.results import _normalize_to_100
-from oellm.task_groups import (
+from elliot_eval.contrib.clip_benchmark_image.suite import write_result_json
+from elliot_eval.main import collect_results, schedule_evals
+from elliot_eval.registry import get_all_task_groups, get_suite
+from elliot_eval.results import _normalize_to_100
+from elliot_eval.task_groups import (
     _collect_hf_dataset_files,
     _collect_hf_model_repos,
     _expand_task_groups,
@@ -323,8 +323,8 @@ class TestAudioSubprocessParseCollectSchedule:
 
         sched_dir = tmp_path / "sched"
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(sched_dir)}),
         ):
             schedule_evals(

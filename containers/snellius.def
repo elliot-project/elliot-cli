@@ -2,7 +2,7 @@ Bootstrap: docker
 From: nvcr.io/nvidia/pytorch:25.10-py3
 
 %labels
-    Author      oellm-cli
+    Author      ELLIOT Eval
     Description Apptainer image for Snellius cluster
 
 %post

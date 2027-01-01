@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from oellm.task_groups import _expand_task_groups, get_all_task_group_names
+from elliot_eval.task_groups import _expand_task_groups, get_all_task_group_names
 
 
 def get_first_task_per_group() -> list[tuple[str, str, int, str]]:
@@ -71,7 +71,7 @@ def run_schedule_eval(
     cmd = [
         "uv",
         "run",
-        "oellm-eval",
+        "elliot-eval",
         "schedule",
         "--models",
         "HuggingFaceTB/SmolLM2-135M-Instruct",
@@ -100,7 +100,7 @@ def run_schedule_eval_with_csv(
     cmd = [
         "uv",
         "run",
-        "oellm-eval",
+        "elliot-eval",
         "schedule",
         "--eval-csv-path",
         csv_path,
@@ -219,7 +219,7 @@ class TestScheduleEvalDryRun:
 
 
 def _get_dataset_specs():
-    from oellm.task_groups import _collect_dataset_specs
+    from elliot_eval.task_groups import _collect_dataset_specs
 
     specs = _collect_dataset_specs(get_all_task_group_names())
     return [(spec.repo_id, spec.subset) for spec in specs]
@@ -236,8 +236,8 @@ def _dataset_id(val):
 class TestDatasetDownloads:
     @pytest.mark.parametrize("dataset_spec", _get_dataset_specs(), ids=_dataset_id)
     def test_dataset_downloads(self, slurm_env, dataset_spec):
-        from oellm.task_groups import DatasetSpec
-        from oellm.utils import _pre_download_datasets_from_specs
+        from elliot_eval.task_groups import DatasetSpec
+        from elliot_eval.utils import _pre_download_datasets_from_specs
 
         repo_id, subset = dataset_spec
         spec = DatasetSpec(repo_id=repo_id, subset=subset)

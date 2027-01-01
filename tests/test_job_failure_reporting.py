@@ -7,7 +7,7 @@ COMPLETED with no result file, and only a later `collect --check` noticed.
 
 These tests render a real script through `schedule_evals` and run it against a
 stub harness, so they exercise the template rather than a copy of its logic.
-In ELLIOT the script is built by ``oellm.scheduler``, so that is what is patched.
+In ELLIOT the script is built by ``elliot_eval.scheduler``, so that is what is patched.
 """
 
 import os
@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.main import schedule_evals
+from elliot_eval.main import schedule_evals
 
 # Stub `python` implementations placed on PATH by the fake venv below.
 HARNESS_OK = """#!/bin/bash
@@ -67,8 +67,8 @@ def _fake_venv(tmp_path: Path, harness: str, command: str = "python") -> Path:
 
 def _render(tmp_path: Path, venv: Path, *, task: str = "hellaswag") -> Path:
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "GPUS_PER_NODE": "1"}),
     ):
         schedule_evals(
@@ -135,8 +135,8 @@ def test_failure_count_survives_the_read_loop(tmp_path):
     venv = _fake_venv(tmp_path, HARNESS_CRASHES)
     # ELLIOT sizes the array from QUEUE_LIMIT, so this puts both rows in one job.
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {"EVAL_OUTPUT_DIR": str(tmp_path), "GPUS_PER_NODE": "1", "QUEUE_LIMIT": "1"},
@@ -204,8 +204,8 @@ def test_judgearena_does_not_read_the_job_rows(tmp_path):
     venv = _fake_venv(tmp_path, reads_stdin, command="judgearena")
     # ELLIOT sizes the array from QUEUE_LIMIT, so this puts both rows in one job.
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(
             os.environ,
             {"EVAL_OUTPUT_DIR": str(tmp_path), "GPUS_PER_NODE": "1", "QUEUE_LIMIT": "1"},
@@ -229,9 +229,9 @@ def test_sbatch_failure_exits_non_zero(tmp_path):
     """A rejected submission must not look like a successful schedule."""
     error = subprocess.CalledProcessError(1, ["sbatch"], stderr="AssocMaxSubmitJobLimit")
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
-        patch("oellm.scheduler.subprocess.run", side_effect=error),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler.subprocess.run", side_effect=error),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
         pytest.raises(SystemExit) as excinfo,
     ):

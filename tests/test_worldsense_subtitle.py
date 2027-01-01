@@ -10,7 +10,7 @@ from pathlib import Path
 def _load_ws_sub_utils():
     utils_path = Path(
         str(
-            files("oellm.resources")
+            files("elliot_eval.resources")
             / "custom_lmms_eval_tasks"
             / "worldsense_subtitle"
             / "utils.py"
@@ -41,9 +41,11 @@ def test_load_subtitles_handles_blank_cues(tmp_path):
 
 
 def test_worldsense_subtitle_override_packaged_and_included():
-    base = files("oellm.resources") / "custom_lmms_eval_tasks" / "worldsense_subtitle"
+    base = (
+        files("elliot_eval.resources") / "custom_lmms_eval_tasks" / "worldsense_subtitle"
+    )
     assert Path(str(base / "worldsense_subtitle.yaml")).is_file()
     assert Path(str(base / "utils.py")).is_file()
-    template = (files("oellm.resources") / "template.sbatch").read_text()
+    template = (files("elliot_eval.resources") / "template.sbatch").read_text()
     assert 'LMMS_EVAL_INCLUDE_PATH="{lmms_eval_include_path}"' in template
     assert '--include_path "$LMMS_EVAL_INCLUDE_PATH"' in template

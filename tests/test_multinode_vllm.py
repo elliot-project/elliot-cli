@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from oellm.main import schedule_evals
+from elliot_eval.main import schedule_evals
 
 
 def _schedule_vllm(
@@ -32,8 +32,8 @@ def _schedule_vllm(
     if max_new_tokens is not None:
         env["VLLM_MAX_NEW_TOKENS"] = str(max_new_tokens)
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(
@@ -162,7 +162,7 @@ def test_vllm_max_new_tokens_default_and_override(tmp_path):
 
 
 def test_vllm_opt_in_does_not_hijack_default_routing(monkeypatch):
-    from oellm.constants import detect_lmms_model_type
+    from elliot_eval.constants import detect_lmms_model_type
 
     monkeypatch.delenv("LMMS_BACKEND", raising=False)
     assert detect_lmms_model_type("Qwen/Qwen3.5-2B") != "vllm"
@@ -181,8 +181,8 @@ def test_lm_eval_vllm_backend_and_gpu_packing(tmp_path):
         "VLLM_ENFORCE_EAGER": "1",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(
@@ -214,8 +214,8 @@ def test_lm_eval_vllm_with_chat_template_args_preserves_vllm_settings(tmp_path):
         "VLLM_ENFORCE_EAGER": "1",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(
@@ -246,8 +246,8 @@ def test_vllm_qwen3_thinking_models_get_nothink_chat_template(tmp_path):
         "LMMS_BACKEND": "vllm",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env_mixed, clear=True),
     ):
         schedule_evals(
@@ -298,8 +298,8 @@ def test_vllm_qwen3_thinking_models_get_nothink_chat_template(tmp_path):
         "LMMS_MODEL_ARGS": "enable_thinking=True",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(
@@ -366,8 +366,8 @@ def test_gpu_packing_with_chat_template_args_parses_tp(tmp_path):
         "VLLM_TENSOR_PARALLEL_SIZE": "2",
     }
     with (
-        patch("oellm.scheduler._load_cluster_env"),
-        patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, env, clear=True),
     ):
         schedule_evals(

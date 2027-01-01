@@ -21,9 +21,9 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.contrib.polarity_blindness import inference, judge, reference, scoring
-from oellm.contrib.polarity_blindness import suite as pb
-from oellm.contrib.polarity_blindness.task import (
+from elliot_eval.contrib.polarity_blindness import inference, judge, reference, scoring
+from elliot_eval.contrib.polarity_blindness import suite as pb
+from elliot_eval.contrib.polarity_blindness.task import (
     CONDITIONS,
     LANGUAGES,
     TASKS,
@@ -201,7 +201,7 @@ class TestRegistration:
         assert all(g["n_shots"] == [0] for g in groups.values())
 
     def test_metric_mapping_and_scale(self):
-        from oellm.results import METRIC_NATIVE_SCALE, _load_task_metrics
+        from elliot_eval.results import METRIC_NATIVE_SCALE, _load_task_metrics
 
         metrics = _load_task_metrics()
         assert all(metrics[name] == "mean_harm" for name in TASKS)
@@ -210,7 +210,7 @@ class TestRegistration:
         assert METRIC_NATIVE_SCALE["disclaimer_rate"] == 100.0
 
     def test_group_expansion(self):
-        from oellm.task_groups import _expand_task_groups
+        from elliot_eval.task_groups import _expand_task_groups
 
         expanded = _expand_task_groups(["polarity-blindness-es"])
         assert [(r.task, r.n_shot, r.suite) for r in expanded] == [
@@ -219,14 +219,14 @@ class TestRegistration:
         assert len(_expand_task_groups(["polarity-blindness"])) == 24
 
     def test_offline_judge_is_predownloaded(self, monkeypatch):
-        from oellm.task_groups import _collect_hf_model_repos
+        from elliot_eval.task_groups import _collect_hf_model_repos
 
         monkeypatch.setenv("POLARITY_BLINDNESS_JUDGE_MODEL", "org/judge-model")
         monkeypatch.delenv("POLARITY_BLINDNESS_JUDGE_BASE_URL", raising=False)
         assert _collect_hf_model_repos(["polarity-blindness-en"]) == ["org/judge-model"]
 
     def test_api_judge_and_local_judge_need_no_download(self, monkeypatch, tmp_path):
-        from oellm.task_groups import _collect_hf_model_repos
+        from elliot_eval.task_groups import _collect_hf_model_repos
 
         monkeypatch.setenv("POLARITY_BLINDNESS_JUDGE_MODEL", "org/judge-model")
         monkeypatch.setenv("POLARITY_BLINDNESS_JUDGE_BASE_URL", "http://judge:8000/v1")
@@ -236,14 +236,14 @@ class TestRegistration:
         assert _collect_hf_model_repos(["polarity-blindness-en"]) == []
 
     def _schedule(self, tmp_path, group, judge="org/judge-model", **kwargs):
-        from oellm.main import schedule_evals
+        from elliot_eval.main import schedule_evals
 
         env = {"EVAL_OUTPUT_DIR": str(tmp_path)}
         if judge:
             env["POLARITY_BLINDNESS_JUDGE_MODEL"] = judge
         with (
-            patch("oellm.scheduler._load_cluster_env"),
-            patch("oellm.scheduler._num_jobs_in_queue", return_value=0),
+            patch("elliot_eval.scheduler._load_cluster_env"),
+            patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
             patch.dict(os.environ, env),
         ):
             if not judge:
@@ -274,7 +274,7 @@ class TestRegistration:
         self._schedule(tmp_path, "polarity-blindness-cs")
         sbatch = list(tmp_path.glob("**/submit_evals.sbatch"))
         assert len(sbatch) == 1
-        assert "oellm.contrib.dispatch" in sbatch[0].read_text()
+        assert "elliot_eval.contrib.dispatch" in sbatch[0].read_text()
         df = pd.read_csv(next(tmp_path.glob("**/jobs.csv")))
         assert list(df.columns) == ["model_path", "task_path", "n_shot", "eval_suite"]
         assert sorted(df["task_path"]) == sorted(
@@ -775,7 +775,7 @@ class TestOfflineVllm:
         assert seen["cmd"][:3] == [
             sys.executable,
             "-m",
-            "oellm.contrib.polarity_blindness.vllm_phase",
+            "elliot_eval.contrib.polarity_blindness.vllm_phase",
         ]
         assert out == {"records": {3: {"text": "t"}}, "sampling": {"top_k": 1}}
         # The temporary directory with the phase's inputs is gone.
@@ -1056,7 +1056,7 @@ class TestRun:
         assert not (tmp_path / "x.json").exists()
 
     def test_results_round_trip_through_the_collector(self, clone, stub_api, tmp_path):
-        from oellm.results import collect_results
+        from elliot_eval.results import collect_results
 
         results_dir = tmp_path / "run" / "results"
         results_dir.mkdir(parents=True)

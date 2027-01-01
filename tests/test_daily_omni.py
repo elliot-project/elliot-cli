@@ -12,7 +12,7 @@ import pytest
 def _load_daily_omni_utils():
     utils_path = Path(
         str(
-            files("oellm.resources")
+            files("elliot_eval.resources")
             / "custom_lmms_eval_tasks"
             / "daily_omni"
             / "utils.py"
@@ -64,6 +64,7 @@ class TestDailyOmniUtils:
     def test_doc_to_text_matches_official_prompt(self):
         utils = _load_daily_omni_utils()
         prompt = utils.daily_omni_doc_to_text(SAMPLE_DOC)
+        assert "based on the given video and audio together." in prompt
         assert f"Question: {SAMPLE_DOC['Question']}" in prompt
         assert f"Choices: {SAMPLE_DOC['Choice']}" in prompt
         assert "A, B, C, or D" in prompt
@@ -109,11 +110,11 @@ class TestDailyOmniUtils:
 
 class TestDailyOmniPackaging:
     def test_yaml_and_utils_shipped_in_resources(self):
-        base = files("oellm.resources") / "custom_lmms_eval_tasks" / "daily_omni"
+        base = files("elliot_eval.resources") / "custom_lmms_eval_tasks" / "daily_omni"
         assert Path(str(base / "daily_omni.yaml")).is_file()
         assert Path(str(base / "utils.py")).is_file()
 
     def test_template_passes_lmms_eval_include_path(self):
-        template = (files("oellm.resources") / "template.sbatch").read_text()
+        template = (files("elliot_eval.resources") / "template.sbatch").read_text()
         assert 'LMMS_EVAL_INCLUDE_PATH="{lmms_eval_include_path}"' in template
         assert '--include_path "$LMMS_EVAL_INCLUDE_PATH"' in template

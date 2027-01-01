@@ -5,14 +5,14 @@ from unittest.mock import patch
 
 import pytest
 
-from oellm.constants import (
+from elliot_eval.constants import (
     LMMS_MODEL_ADAPTERS,
     LMMS_MODEL_TYPE_ADAPTERS,
     detect_lmms_model_type,
 )
 
 # The real function: conftest replaces it in every test so none goes online.
-from oellm.constants import _hub_config_file as real_hub_config_file
+from elliot_eval.constants import _hub_config_file as real_hub_config_file
 
 # Registry of lmms-eval 0.7.4, which docs/VENV.md installs. Regenerate from
 # that venv with:
@@ -303,7 +303,7 @@ def test_a_hub_model_is_routed_by_its_config(
 ):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"model_type": model_type}))
-    monkeypatch.setattr("oellm.constants._hub_config_file", lambda m: str(config))
+    monkeypatch.setattr("elliot_eval.constants._hub_config_file", lambda m: str(config))
     if adapter is None:
         with pytest.raises(ValueError, match="No lmms-eval class is known"):
             detect_lmms_model_type(model)
@@ -318,7 +318,7 @@ def test_each_model_is_looked_up_once(tmp_path, monkeypatch):
     config.write_text(json.dumps({"model_type": "qwen3_5"}))
     asked = []
     monkeypatch.setattr(
-        "oellm.constants._hub_config_file", lambda m: asked.append(m) or str(config)
+        "elliot_eval.constants._hub_config_file", lambda m: asked.append(m) or str(config)
     )
     for _ in range(3):
         assert detect_lmms_model_type("Qwen/Qwen3.8-27B") == "qwen3_vl"

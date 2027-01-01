@@ -6,7 +6,7 @@ from dataclasses import fields
 
 import pytest
 
-from oellm.config import EvalConfig, SlurmOverrides
+from elliot_eval.config import EvalConfig, SlurmOverrides
 
 # ---------------------------------------------------------------------------
 # SlurmOverrides
@@ -352,7 +352,7 @@ class TestSlurmTemplateVarJson:
 
 class TestModelConfig:
     def test_modelconfig_defaults(self):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         m = ModelConfig(path="/some/model")
         assert m.path == "/some/model"
@@ -367,7 +367,7 @@ class TestModelConfig:
         assert cfg.models == ["EleutherAI/pythia-70m"]
 
     def test_yaml_named_model_config(self, tmp_path):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         cfg_file = tmp_path / "eval.yaml"
         cfg_file.write_text(
@@ -382,7 +382,7 @@ class TestModelConfig:
         assert m.name == "LLaVA-1.5"
 
     def test_yaml_mixed_models_list(self, tmp_path):
-        from oellm.config import ModelConfig
+        from elliot_eval.config import ModelConfig
 
         cfg_file = tmp_path / "eval.yaml"
         cfg_file.write_text(
@@ -531,7 +531,7 @@ class TestMergeProvenance:
 
     def test_every_schedule_option_has_a_config_key(self):
         """An option without one would be ignored in a --config file."""
-        from oellm.main import eval_command, schedule_evals
+        from elliot_eval.main import eval_command, schedule_evals
 
         options = set(inspect.signature(schedule_evals).parameters)
         assert set(inspect.signature(eval_command).parameters) == options

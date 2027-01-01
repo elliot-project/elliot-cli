@@ -1,7 +1,7 @@
 import pytest
 
-from oellm.core import BaseMetric, BaseModelAdapter, BaseTask
-from oellm.task_groups import DatasetSpec
+from elliot_eval.core import BaseMetric, BaseModelAdapter, BaseTask
+from elliot_eval.task_groups import DatasetSpec
 
 # ── Concrete implementations for testing ─────────────────────────────────────
 

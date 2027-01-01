@@ -10,13 +10,14 @@ from huggingface_hub import HfApi
 
 os.environ["HF_DATASETS_TRUST_REMOTE_CODE"] = "1"
 
-from oellm.task_groups import DatasetSpec, TaskGroup, _parse_task_groups
+from elliot_eval.task_groups import DatasetSpec, TaskGroup, _parse_task_groups
 
 
 def collect_all_dataset_specs() -> list[DatasetSpec]:
     """Collect all unique dataset specs from all task groups."""
     data = (
-        yaml.safe_load((files("oellm.resources") / "task-groups.yaml").read_text()) or {}
+        yaml.safe_load((files("elliot_eval.resources") / "task-groups.yaml").read_text())
+        or {}
     )
 
     all_group_names = list(data.get("task_groups", {}).keys()) + list(
