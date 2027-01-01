@@ -467,7 +467,7 @@ do
             RUN_ID=$(openssl rand -hex 5)
             RESULTS_SUBDIR="{evals_dir}/$RUN_ID"
             EVAL_OUT_DIR="$RESULTS_SUBDIR"
-            EVAL_OUT_PAT="*"
+            EVAL_OUT_PAT="*.json"
 
             # lighteval reuses cached answers without looking at the weights. It
             # keeps them in the user's home, which is often small, or inside the
@@ -476,6 +476,9 @@ do
             # and a local checkpoint is passed as a folder of links to its files.
             LIGHT_CACHE="$EVAL_OUTPUT_DIR/lighteval_cache_$RUN_ID"
             mkdir -p "$RESULTS_SUBDIR" "$LIGHT_CACHE"
+            # lighteval reports revision=main even for an unpinned model. Keep
+            # the exact row here in case the same run requested both forms.
+            printf '%s\t%s\t%s\n' "$model_path" "$task_path" "$n_shot" > "$RESULTS_SUBDIR/lighteval_job.tsv"
             LIGHT_MODEL="$model_path"
             if [ -d "$model_path" ]; then
                 CHECKPOINT_DIR=$(CDPATH= cd "$model_path" && pwd)

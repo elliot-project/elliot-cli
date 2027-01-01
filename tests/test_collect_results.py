@@ -896,6 +896,56 @@ class TestCheckModeMatching:
             "a/b,revision=y": 0.75,
         }
 
+    def test_lighteval_revision_stays_in_the_model_name(self, tmp_path):
+        """lighteval records it apart from the name, and "main" when none was given."""
+        task = "belebele_deu_Latn_cf"
+        missing = self._run_check(
+            tmp_path,
+            [f'"a/b,revision=x",{task},0,lighteval\n', f"a/b,{task},0,lighteval\n"],
+            [
+                {
+                    "config_general": {
+                        "model_name": "a/b",
+                        "model_config": {"model_name": "a/b", "revision": revision},
+                    },
+                    "results": {f"{task}|0": {"acc_norm": score}},
+                }
+                for revision, score in (("x", 0.5), ("main", 0.25))
+            ],
+        )
+        assert missing.empty
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {"a/b,revision=x": 0.5, "a/b": 0.25}
+
+    @pytest.mark.parametrize("check", [False, True])
+    def test_lighteval_explicit_main_is_scoped_to_its_run(self, tmp_path, check):
+        task = "belebele_deu_Latn_cf"
+        for folder, model, score in [
+            ("explicit", "a/b,revision=main", 0.75),
+            ("default", "a/b", 0.25),
+        ]:
+            run = tmp_path / folder
+            results = run / "results" / "nested"
+            results.mkdir(parents=True)
+            (run / "jobs.csv").write_text(
+                f'model_path,task_path,n_shot,eval_suite\n"{model}",{task},0,lighteval\n'
+            )
+            write_result(
+                results,
+                {
+                    "config_general": {
+                        "model_name": "a/b",
+                        "model_config": {"revision": "main"},
+                    },
+                    "results": {f"{task}|0": {"acc_norm": score}},
+                },
+            )
+
+        collect_results(str(tmp_path), output_csv=str(tmp_path / "out.csv"), check=check)
+        assert not (tmp_path / "out_missing.csv").exists()
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {"a/b,revision=main": 0.75, "a/b": 0.25}
+
     def test_revision_suffix_cannot_complete_another_model(self, tmp_path):
         missing = self._run_check(
             tmp_path,

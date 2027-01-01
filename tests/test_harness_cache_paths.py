@@ -62,7 +62,7 @@ cat > "$out/results/${model#/}/results_2026.json" <<EOF
 {
   "config_general": {
     "model_name": "$model",
-    "model_config": {"model_name": "$model", "cache_dir": "$cache"}
+    "model_config": {"model_name": "$model", "cache_dir": "$cache", "revision": "main"}
   },
   "results": {"xcopa:it|0": {"acc": 0.5}, "all": {"acc": 0.5}}
 }
@@ -70,12 +70,14 @@ EOF
 """
 
 
-def _run_lighteval(tmp_path, model: str, out: str) -> subprocess.CompletedProcess:
+def _run_lighteval(
+    tmp_path, model: str, out: str, harness: str = FAKE_LIGHTEVAL
+) -> subprocess.CompletedProcess:
     """Schedule one lighteval task and run its job script with the stand-in."""
     venv = tmp_path / "venv" / "bin"
     venv.mkdir(parents=True, exist_ok=True)
     (venv / "activate").write_text(f'export PATH="{venv}:$PATH"\n')
-    (venv / "lighteval").write_text(FAKE_LIGHTEVAL)
+    (venv / "lighteval").write_text(harness)
     (venv / "lighteval").chmod(0o755)
     env = {
         "EVAL_OUTPUT_DIR": str(tmp_path / out),
@@ -152,6 +154,25 @@ def test_lighteval_starts_a_hub_model_with_an_empty_cache(tmp_path):
     (result,) = (tmp_path / "first").rglob("results_*.json")
     general = json.loads(result.read_text())["config_general"]
     assert general["model_name"] == "EleutherAI/pythia-70m"
+
+
+def test_lighteval_distinguishes_main_and_default_in_one_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("QUEUE_LIMIT", "1")
+    run = _run_lighteval(tmp_path, "a/b,a/b,revision=main", "mixed")
+    assert run.returncode == 0, run.stdout + run.stderr
+
+    collect_results(
+        str(tmp_path / "mixed"), output_csv=str(tmp_path / "out.csv"), check=True
+    )
+    rows = json.loads((tmp_path / "out.json").read_text())["results"]
+    assert {row["model"] for row in rows} == {"a/b", "a/b,revision=main"}
+    assert not (tmp_path / "out_missing.csv").exists()
+
+
+def test_lighteval_manifest_alone_is_not_a_result(tmp_path):
+    run = _run_lighteval(tmp_path, "a/b,revision=main", "empty", "#!/bin/bash\nexit 0\n")
+    assert run.returncode != 0
+    assert "wrote no result" in run.stdout
 
 
 def test_lm_harness_cache_reaches_contained_containers(script):

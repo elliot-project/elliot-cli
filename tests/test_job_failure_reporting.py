@@ -10,6 +10,7 @@ stub harness, so they exercise the template rather than a copy of its logic.
 In ELLIOT the script is built by ``elliot_eval.scheduler``, so that is what is patched.
 """
 
+import json
 import os
 import stat
 import subprocess
@@ -65,19 +66,27 @@ def _fake_venv(tmp_path: Path, harness: str, command: str = "python") -> Path:
     return venv
 
 
-def _render(tmp_path: Path, venv: Path, *, task: str = "hellaswag") -> Path:
+def _render(
+    tmp_path: Path,
+    venv: Path,
+    *,
+    task: str = "hellaswag",
+    model: str = "EleutherAI/pythia-70m",
+    **options,
+) -> Path:
     with (
         patch("elliot_eval.scheduler._load_cluster_env"),
         patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path), "GPUS_PER_NODE": "1"}),
     ):
         schedule_evals(
-            models="EleutherAI/pythia-70m",
+            models=model,
             tasks=task,
             n_shot=0,
             skip_checks=True,
             venv_path=str(venv),
             dry_run=True,
+            **options,
         )
     scripts = list(tmp_path.glob("**/submit_evals.sbatch"))
     assert len(scripts) == 1
@@ -124,6 +133,24 @@ def test_successful_evaluation_passes(tmp_path):
     assert result.returncode == 0
     assert "Evaluation finished" in result.stdout
     assert "[error]" not in result.stdout
+
+
+@pytest.mark.parametrize("model", ["a/b,revision=x", "a/b"])
+def test_revision_reaches_lm_eval_next_to_the_chat_settings(tmp_path, model):
+    """The chat settings go as JSON, where "a/b,revision=x" would be one model name."""
+    record = f'printf "%s\\n" "$@" > "{tmp_path}/argv"\n'
+    venv = _fake_venv(tmp_path, HARNESS_OK.replace("exit 0\n", record))
+    script = _render(
+        tmp_path,
+        venv,
+        model=model,
+        chat_template_args="enable_thinking=false",
+    )
+    assert _run(script).returncode == 0
+    argv = (tmp_path / "argv").read_text().splitlines()
+    given = [argv[i + 1] for i, arg in enumerate(argv) if arg == "--model_args"]
+    assert json.loads(given[0])["enable_thinking"] is False
+    assert given[1:] == ([f"pretrained={model}"] if "," in model else [])
 
 
 def test_failure_count_survives_the_read_loop(tmp_path):

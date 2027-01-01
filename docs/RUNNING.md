@@ -154,9 +154,9 @@ Use exact env var names: `PARTITION`, `ACCOUNT`, `GPUS_PER_NODE`, `SLURM_MEM`. `
 
 ## Model revisions
 
-For lm-eval, put `revision=` immediately after the Hugging Face model it
-belongs to. This example runs two models. Only Pythia-70M uses the
-`step3000` checkpoint.
+For lm-eval, evalchemy and lighteval, put `revision=` immediately after the
+Hugging Face model it belongs to. Other engines need a local checkpoint folder.
+This example runs two models. Only Pythia-70M uses the `step3000` checkpoint.
 
 ```bash
 elliot-eval schedule --local --venv-path .venv \
@@ -166,6 +166,8 @@ elliot-eval schedule --local --venv-path .venv \
 
 To compare checkpoints, repeat the model ID with a different revision.
 `collect` keeps the revision in the model name so each checkpoint has its own score.
+Keep each lighteval result directory intact. Its `lighteval_job.tsv` records
+whether you explicitly requested `revision=main` or used the model's default.
 
 ## CSV-Based Scheduling
 

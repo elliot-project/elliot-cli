@@ -243,6 +243,8 @@ _LM_EVAL_SUITES = {"lm_eval", "lm-eval", "lm-eval-harness"}
 _LMMS_EVAL_SUITES = {"lmms_eval", "lmms-eval"}
 # The other suites run at full precision with --load-in-4bit too.
 _QUANTIZATION_SUITES = _LM_EVAL_SUITES | _LMMS_EVAL_SUITES | {"evalchemy"}
+# Engines that load a model with the options behind its name (``a/b,revision=x``).
+_MODEL_OPTION_SUITES = _LM_EVAL_SUITES | {"lighteval", "light-eval", "evalchemy"}
 # Names lm-eval accepts for the output limit in --gen_kwargs.
 _MAX_TOKEN_KEYS = (
     "max_gen_toks",
@@ -781,6 +783,12 @@ def schedule_evals(
             vllm_args=_vllm_chat_extras,
         )
         lm_eval_extra_flags = "--apply_chat_template"
+        # JSON can't split "a/b,revision=x". Only ask lm-eval to merge a
+        # second --model_args when the schedule includes model options.
+        if any("," in str(job.model_path) for job in expanded_eval_jobs):
+            lm_eval_extra_flags = (
+                '--model_args "pretrained=$model_path" --apply_chat_template'
+            )
         # A thinking model needs room to finish its reasoning. With the task's
         # own output limit (256 tokens unless the task sets one) the reasoning
         # is usually cut off before the answer and then scored as the answer.
@@ -853,6 +861,17 @@ def schedule_evals(
             raise ValueError(
                 f"{col} value {bad.iloc[0][col]!r} contains an unsupported delimiter"
             )
+
+    engine = df["eval_suite"].str.split(":").str[0]
+    bad = df[
+        df["model_path"].astype(str).str.contains(",")
+        & ~engine.isin(_MODEL_OPTION_SUITES)
+    ]
+    if not bad.empty:
+        raise ValueError(
+            f"{bad.iloc[0]['eval_suite']} can't take options such as revision= behind a "
+            f"model name (got {bad.iloc[0]['model_path']!r}). Use a local checkpoint folder."
+        )
 
     if limit and df["eval_suite"].eq("evalchemy").any():
         logging.warning(

@@ -385,6 +385,23 @@ def test_schedule_evals_rejects_tab_in_model_path(tmp_path):
             )
 
 
+def test_schedule_evals_refuses_revision_for_other_engines(tmp_path):
+    """Most lmms-eval classes crash on revision=, InternVL2 scores the main weights."""
+    with (
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
+        pytest.raises(ValueError, match="can't take options such as revision="),
+    ):
+        schedule_evals(
+            models="OpenGVLab/InternVL2-2B,revision=x",
+            task_groups="image-mmstar",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+
+
 def test_schedule_evals_sbatch_failure_exits_nonzero(tmp_path):
     """sbatch submission failure must surface as a non-zero exit, not exit 0."""
     import subprocess as _subprocess
