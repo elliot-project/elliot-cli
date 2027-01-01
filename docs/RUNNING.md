@@ -64,6 +64,8 @@ in the environment or in `clusters.yaml` to allow downloads.
 ## Run on a cluster
 
 On a supported login node, set `HF_HOME` to a shared cache that compute nodes can read.
+On LUMI, members of project `465002530` can use its shared cache with
+`export HF_HOME=/scratch/project_465002530/cache`.
 ELLIOT detects the cluster and prepares the datasets before submitting a SLURM job array.
 For Leonardo, see the [setup guide](LEONARDO.md).
 
@@ -162,9 +164,10 @@ elliot-eval schedule --eval-csv-path custom_evals.csv
 
 ## LLM Judge benchmarks (JudgeArena)
 
-LLM judge benchmarks are available through JudgeArena. Packaged tasks are
-registered in `task-groups.yaml`, so they use the JudgeArena runner
-automatically:
+Packaged judge tasks use JudgeArena automatically. For a hosted judge,
+make the provider's API key available to the job and check that the compute
+node can reach the provider. The example below uses paid OpenRouter inference.
+Export `OPENROUTER_API_KEY` before scheduling and make sure the job inherits it.
 
 ```bash
 elliot-eval schedule \
@@ -185,7 +188,8 @@ task files, prompt overrides, and `meta-eval-*` tasks are not supported.
 The selected venv or container must include the `judgearena` command (of the
 cluster images, Leonardo, LUMI and CI include it). Use
 `--download-only` to download each selected task into the shared
-`JUDGEARENA_DATA` and `HF_HOME` directories before an offline cluster run:
+`JUDGEARENA_DATA` and `HF_HOME` directories before a cluster run. Even with
+cached data, hosted judges need network access at scoring time.
 
 ```bash
 elliot-eval schedule \

@@ -88,12 +88,12 @@ The tables below cover the core groups. See [adding tasks](TASKS.md) to extend t
 
 | Group | Coverage | Engine |
 |---|---|---|
-| `video-activitynet-qa` | ActivityNet-QA (requires GPT API) | lmms-eval |
+| `video-activitynet-qa` | ActivityNet-QA (requires `OPENAI_API_KEY`) | lmms-eval |
 | `video-daily-omni` | Daily-Omni audio-visual reasoning with a separate audio track. Requires an [omni model](VENV.md#newer-qwen-models). | lmms-eval (custom) |
 | `video-egoschema` | EgoSchema (long-form egocentric QA) | lmms-eval |
 | `video-longvideobench` | LongVideoBench (cross-segment reasoning) | lmms-eval |
 | `video-mvbench` | MVBench short-clip temporal video understanding (group of 20 subtasks; mean accuracy) | lmms-eval |
-| `video-understanding` | VideoMMMU, MVBench, EgoSchema, Video-MME, ActivityNet-QA and LongVideoBench | lmms-eval |
+| `video-understanding` | VideoMMMU, MVBench, EgoSchema, Video-MME, ActivityNet-QA and LongVideoBench. ActivityNet-QA requires `OPENAI_API_KEY`. | lmms-eval |
 | `video-videomme` | Video-MME (11s-1h clips) | lmms-eval |
 | `video-videommmu` | VideoMMMU (perception / comprehension / adaptation leaves) | lmms-eval |
 | `video-worldsense` | WorldSense (videos with sound, needs an [omni model](VENV.md#newer-qwen-models); the dataset repo is 47 GB) | lmms-eval |
@@ -128,13 +128,17 @@ The lmms-eval adapter class (`llava_hf`, `llava_onevision`, `qwen2_5_vl`, etc.) 
 | `audio-tedlium` | TED-LIUM v3 ASR | lmms-eval |
 | `audio-understanding` | LibriSpeech, FLEURS, GigaSpeech, TED-LIUM, WenetSpeech, CoVoST2, VocalSound and MuChoMusic | lmms-eval |
 | `audio-vocalsound` | Non-speech vocalisation classification | lmms-eval |
-| `audio-voicebench` | VoiceBench voice-assistant benchmark (commoneval subset) | lmms-eval |
+| `audio-voicebench` | VoiceBench voice-assistant benchmark (CommonEval subset, requires `OPENAI_API_KEY`) | lmms-eval |
 | `audio-voicebench-no-judge` | VoiceBench parts scored without a judge: OpenBookQA, MMSU, AdvBench | lmms-eval |
 | `audio-voxpopuli` | VoxPopuli multilingual ASR (English split) | lmms-eval |
 | `audio-wavcaps` | WavCaps audio captioning (uses GPT-4 judge) | lmms-eval |
 | `audio-wenet-speech` | WenetSpeech Chinese ASR (MER) | lmms-eval |
 
-Audio tasks also run through lmms-eval — use the general venv from [docs/VENV.md](VENV.md) (the `[audio]` extra adds the audio decoding helpers, but lmms-eval itself must be installed per that guide). Judge-model groups (AIR-Bench chat, Alpaca-Audio, OpenHermes, WavCaps) need `OPENAI_API_KEY` on the compute node — scheduling refuses without it unless you pass `--allow-missing-judge`. The HPC Singularity image must include `ffmpeg` for non-WAV decode.
+Audio tasks run through lmms-eval. Use the [general venv](VENV.md) and install lmms-eval separately from the `[audio]` decoding helpers. The HPC Singularity image must include `ffmpeg` for non-WAV audio.
+
+### API key for audio and video judges
+
+For AIR-Bench chat, Alpaca-Audio, OpenHermes, VoiceBench CommonEval, WavCaps and ActivityNet-QA, export `OPENAI_API_KEY` before scheduling and make it available on the compute node. Without the key, scheduling stops unless you pass `--allow-missing-judge`. In that case the affected tasks return null scores.
 
 ## Tables and time series
 
@@ -163,10 +167,18 @@ See [JudgeArena setup](RUNNING.md#llm-judge-benchmarks-judgearena) for credentia
 ## Super groups
 
 - `oellm-multilingual` combines selected multilingual groups across lm-eval and lighteval.
-- `multilingual-oellm-eu` selects a broader set for the project's European language coverage.
+- `multilingual-oellm-eu` covers 36 languages across lm-eval and lighteval. Individual benchmarks cover different subsets.
 - `judgearena` selects the default judge tasks.
 - `elo-multilingual` combines ComparIA and LMArena language variants.
 - `all` includes every registered group, including installed plugins. Check [engine compatibility](VENV.md#choosing-your-venv) first.
+
+### Languages in `multilingual-oellm-eu`
+
+Albanian, Basque, Bosnian, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch,
+English, Estonian, Finnish, French, Galician, Georgian, German, Greek, Hungarian,
+Icelandic, Irish, Italian, Latvian, Lithuanian, Macedonian, Maltese, Norwegian
+(Bokmål and Nynorsk), Polish, Portuguese, Romanian, Serbian, Slovak, Slovenian,
+Spanish, Swedish, Turkish and Ukrainian.
 
 ## Examples
 
@@ -180,7 +192,7 @@ elliot-eval schedule \
     --task-groups "image-vqa" \
     --venv-path /path/to/.venv
 
-# Run the video selection
+# Run the video selection (export OPENAI_API_KEY first for ActivityNet-QA)
 elliot-eval schedule \
     --models "lmms-lab/llava-onevision-7b" \
     --task-groups "video-understanding" \

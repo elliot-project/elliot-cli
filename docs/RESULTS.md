@@ -53,15 +53,22 @@ elliot-eval compare first.json second.json
 
 Ask the ELLIOT team for a personal upload token. If you already use
 `OELLM_DASH_URL` and `~/.config/oellm/dash_token`, you can keep using them.
-For a new setup on the login node, save the token once in Bash.
+To save or replace the token on the login node, paste the whole block into
+Bash. Wait for the `Dashboard token:` prompt before entering the token.
+Input is hidden. Press Enter without a token to keep the current file.
 
 ```bash
-mkdir -p ~/.config/elliot-eval
-chmod 700 ~/.config/elliot-eval
-read -r -s -p 'Dashboard token: ' token
-printf '\n'
-(umask 077 && set -C && printf '%s\n' "$token" > ~/.config/elliot-eval/dash_token)
-unset token
+(
+  umask 077
+  IFS= read -rs -p 'Dashboard token: ' token || exit 1
+  printf '\n'
+  [ -n "$token" ] || exit 0
+  dir="$HOME/.config/elliot-eval"
+  mkdir -p "$dir" && chmod 700 "$dir" || exit 1
+  tmp=$(mktemp "$dir/dash_token.XXXXXX") || exit 1
+  trap 'rm -f "$tmp"' EXIT
+  printf '%s\n' "$token" > "$tmp" && mv -f "$tmp" "$dir/dash_token"
+)
 ```
 
 Set the server URL in the shell that uploads results. Use the same HTTPS
