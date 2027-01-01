@@ -144,4 +144,4 @@ def test_submissions_in_the_same_second_get_their_own_folders(tmp_path, monkeypa
     assert [run.name for run in runs] == [name, f"{name}-2", f"{name}-3"]
     for run, task in zip(runs, ("copa", "gsm8k", "hellaswag"), strict=True):
         assert task in (run / "jobs.csv").read_text()
-        assert f'CSV_PATH="{run}/jobs.csv"' in (run / "submit_evals.sbatch").read_text()
+        assert f'CSV_PATH="{run}/jobs.tsv"' in (run / "submit_evals.sbatch").read_text()

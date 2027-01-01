@@ -337,6 +337,24 @@ def _expand_local_model_paths(model: str | Path) -> list[Path]:
     return model_paths
 
 
+def split_model_tokens(raw: str) -> list[str]:
+    """Split a ``--models`` string on commas, keeping ``key=value`` model args with
+    the model before them: ``"a/b,revision=x,c/d"`` -> ``["a/b,revision=x", "c/d"]``.
+
+    Only treat an argument name followed by "=" as an option. A local path
+    such as /checkpoints/step=10 is a model in its own right.
+    """
+    models: list[str] = []
+    for token in (t.strip() for t in raw.split(",") if t.strip()):
+        if re.match(r"^[A-Za-z_]\w*=", token) and not Path(token).exists():
+            if not models:
+                raise ValueError(f"Model arg {token!r} must follow a model in --models")
+            models[-1] += f",{token}"
+        else:
+            models.append(token)
+    return models
+
+
 def _process_model_paths(models: Iterable[str]) -> dict[str, str | None]:
     """Pre-download hub models and return their resolved revisions.
 
@@ -375,7 +393,7 @@ def _process_model_paths(models: Iterable[str]) -> dict[str, str | None]:
 
                 if "," in model:
                     model_kwargs = dict(
-                        [kv.split("=") for kv in model.split(",") if "=" in kv]
+                        kv.split("=", 1) for kv in model.split(",")[1:] if "=" in kv
                     )
 
                     repo_id = model.split(",")[0]

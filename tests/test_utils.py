@@ -15,6 +15,7 @@ from elliot_eval.utils import (
     _materialize_external_urls,
     _num_jobs_in_queue,
     _pre_download_datasets_from_specs,
+    split_model_tokens,
     version_info,
 )
 
@@ -634,3 +635,21 @@ class TestVersionInfo:
             main()
         assert exit_info.value.code == 0
         assert f"elliot-eval {__version__}" in capsys.readouterr().out
+
+
+class TestSplitModelTokens:
+    def test_model_args_stay_with_their_model(self):
+        assert split_model_tokens("a/b,revision=x,c/d") == ["a/b,revision=x", "c/d"]
+
+    def test_plain_list_is_unchanged(self):
+        assert split_model_tokens(" a/b , c/d ,") == ["a/b", "c/d"]
+
+    def test_leading_model_arg_is_rejected(self):
+        with pytest.raises(ValueError, match="must follow a model"):
+            split_model_tokens("revision=x,a/b")
+
+    def test_equals_in_local_path_is_not_an_option(self):
+        assert split_model_tokens("a/b,/checkpoints/step=10") == [
+            "a/b",
+            "/checkpoints/step=10",
+        ]

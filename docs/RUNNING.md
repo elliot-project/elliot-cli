@@ -152,6 +152,23 @@ elliot-eval schedule --models "model-name" --task-groups "open-sci-0.01" \
 
 Use exact env var names: `PARTITION`, `ACCOUNT`, `GPUS_PER_NODE`, `SLURM_MEM`. `TIME` (HH:MM:SS) overrides the time limit.
 
+## Model revisions
+
+For lm-eval, evalchemy and lighteval, put `revision=` immediately after the
+Hugging Face model it belongs to. Other engines need a local checkpoint folder.
+This example runs two models. Only Pythia-70M uses the `step3000` checkpoint.
+
+```bash
+elliot-eval schedule --local --venv-path .venv \
+  --models "EleutherAI/pythia-70m,revision=step3000,EleutherAI/pythia-160m" \
+  --tasks copa --n-shot 0 --limit 2
+```
+
+To compare checkpoints, repeat the model ID with a different revision.
+`collect` keeps the revision in the model name so each checkpoint has its own score.
+Keep each lighteval result directory intact. Its `lighteval_job.tsv` records
+whether you explicitly requested `revision=main` or used the model's default.
+
 ## CSV-Based Scheduling
 
 For full control, provide a CSV file with columns: `model_path`, `task_path`, `n_shot`, and optionally `eval_suite` (one of `lm_eval` — the default, `lighteval`, `lmms_eval`, `evalchemy`, `judgearena`, or a contrib suite name). For `lmms_eval` rows you can name the lmms-eval class after a colon, such as `lmms_eval:qwen3_vl`; without one it is detected from the model:
@@ -160,7 +177,16 @@ For full control, provide a CSV file with columns: `model_path`, `task_path`, `n
 elliot-eval schedule --eval-csv-path custom_evals.csv
 ```
 
-> **Note:** field values must not contain commas, quotes, or newlines — the SLURM-side reader splits rows on commas, and scheduling rejects such rows with an error. Model args like `model,revision=...` are not supported.
+Quote the entire model field when it contains a comma.
+
+```csv
+model_path,task_path,n_shot,eval_suite
+"EleutherAI/pythia-70m,revision=step3000",copa,0,lm_eval
+```
+
+The job reads `jobs.tsv` so model options stay in one field. Keep `jobs.csv`
+for `collect --check`. Avoid tabs, embedded quotes and line breaks in all
+fields, and commas in task and suite names.
 
 ## LLM Judge benchmarks (JudgeArena)
 

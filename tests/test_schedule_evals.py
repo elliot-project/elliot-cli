@@ -1,5 +1,7 @@
+import csv
 import os
 import shlex
+import subprocess
 import sys
 from importlib.resources import files
 from pathlib import Path
@@ -109,6 +111,42 @@ def test_schedule_evals_slurm_template_var_overrides(tmp_path):
     # SLURM_MEM is not modeled by SlurmOverrides — it must survive the
     # EvalConfig round-trip via the extra_template_vars passthrough.
     assert "#SBATCH --mem=123G" in sbatch_content
+
+
+def test_model_revision_survives_slurm_job_manifest(tmp_path):
+    """Model options containing commas must not shift Slurm job columns."""
+    model = "EleutherAI/pythia-70m,revision=step3000"
+    input_csv = tmp_path / "input.csv"
+    with input_csv.open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["model_path", "task_path", "n_shot"])
+        writer.writerow([model, "hellaswag", 0])
+    with (
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(
+            os.environ,
+            {"EVAL_OUTPUT_DIR": str(tmp_path), "HF_HOME": str(tmp_path / "hf")},
+        ),
+    ):
+        schedule_evals(
+            eval_csv_path=str(input_csv),
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
+
+    manifest = next(tmp_path.glob("**/jobs.tsv"))
+    script = next(tmp_path.glob("**/submit_evals.sbatch")).read_text()
+    assert str(manifest) in script
+    assert "awk -F '\\t'" in script
+    result = subprocess.run(
+        ["awk", "-F", "\t", "NR==2 { print $1; print $2; print $3 }", str(manifest)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines() == [model, "hellaswag", "0"]
 
 
 def test_schedule_evals_nodelist(tmp_path):
@@ -326,25 +364,42 @@ def test_schedule_evals_dry_run_with_full_queue(tmp_path):
     assert "#SBATCH --array=0-0%" in sbatch_files[0].read_text()
 
 
-def test_schedule_evals_rejects_comma_in_model_path(tmp_path):
-    """Comma-bearing fields would be shredded by the bash CSV reader — refuse early."""
+def test_schedule_evals_rejects_tab_in_model_path(tmp_path):
+    """A tab would shift the fields read by awk even if the CSV was quoted."""
     csv_path = tmp_path / "jobs.csv"
     csv_path.write_text(
         "model_path,task_path,n_shot,eval_suite\n"
-        '"EleutherAI/pythia-160m,revision=step100000",hellaswag,0,lm_eval\n'
+        '"EleutherAI/pythia-160m\trevision=step100000",hellaswag,0,lm_eval\n'
     )
     with (
         patch("elliot_eval.scheduler._load_cluster_env"),
         patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
         patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
     ):
-        with pytest.raises(ValueError, match="comma"):
+        with pytest.raises(ValueError, match="unsupported delimiter"):
             schedule_evals(
                 eval_csv_path=str(csv_path),
                 skip_checks=True,
                 venv_path=str(Path(sys.prefix)),
                 dry_run=True,
             )
+
+
+def test_schedule_evals_refuses_revision_for_other_engines(tmp_path):
+    """Most lmms-eval classes crash on revision=, InternVL2 scores the main weights."""
+    with (
+        patch("elliot_eval.scheduler._load_cluster_env"),
+        patch("elliot_eval.scheduler._num_jobs_in_queue", return_value=0),
+        patch.dict(os.environ, {"EVAL_OUTPUT_DIR": str(tmp_path)}),
+        pytest.raises(ValueError, match="can't take options such as revision="),
+    ):
+        schedule_evals(
+            models="OpenGVLab/InternVL2-2B,revision=x",
+            task_groups="image-mmstar",
+            skip_checks=True,
+            venv_path=str(Path(sys.prefix)),
+            dry_run=True,
+        )
 
 
 def test_schedule_evals_sbatch_failure_exits_nonzero(tmp_path):

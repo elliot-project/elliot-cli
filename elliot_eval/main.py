@@ -86,9 +86,9 @@ def schedule_evals(
 
     Args:
         models: A string of comma-separated model paths or Hugging Face model identifiers.
-            Warning: model args such as `EleutherAI/pythia-160m,revision=step100000` are
-            not supported — commas separate models here, and the SLURM-side CSV reader
-            also splits rows on commas, so `eval_csv_path` cannot carry them either.
+            Attach a Hugging Face revision to its model, for example
+            `a/b,revision=step3000,c/d` schedules two models. In a CSV, quote the
+            model field when it contains a comma.
             For local paths:
             - If a directory contains `.safetensors` files directly, it will be treated as a single model
             - If a directory contains subdirectories with models (e.g., converted_checkpoints/),

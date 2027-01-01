@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import logging
 import math
@@ -10,6 +11,7 @@ import shlex
 import subprocess
 from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 
 import pandas as pd
@@ -403,6 +405,12 @@ def _model_paths_match(scheduled: str, completed: str) -> bool:
     completed by a ``pythia-160m`` result and silently drops the job from the
     missing list.
     """
+    # A revision can contain slashes (e.g. refs/pr/42). Only apply the
+    # basename fallback to the model path, never to its options.
+    scheduled, _, scheduled_args = scheduled.partition(",")
+    completed, _, completed_args = completed.partition(",")
+    if scheduled_args != completed_args:
+        return False
     if scheduled == completed:
         return True
     if scheduled.endswith("/" + completed) or completed.endswith("/" + scheduled):
@@ -788,6 +796,35 @@ def collect_results(
     provenance_cache: dict[Path, dict | None] = {}
     run_root = results_path.resolve().parent
 
+    @cache
+    def _explicit_main_jobs(folder: Path) -> set[tuple[str, str, str]]:
+        """Only the run's manifest distinguishes explicit main from lighteval's default."""
+        manifest = folder / "lighteval_job.tsv"
+        try:
+            if manifest.is_file():
+                with manifest.open(newline="") as stream:
+                    return {
+                        (model, task, shot)
+                        for model, task, shot in csv.reader(stream, delimiter="\t")
+                        if model.endswith(",revision=main")
+                    }
+            # Older runs only have the shared manifest.
+            manifest = folder / "jobs.csv"
+            if not manifest.is_file():
+                if folder == run_root or folder == folder.parent:
+                    return set()
+                return _explicit_main_jobs(folder.parent)
+            with manifest.open(newline="") as stream:
+                return {
+                    (row["model_path"], row["task_path"], row["n_shot"])
+                    for row in csv.DictReader(stream)
+                    if (row.get("model_path") or "").endswith(",revision=main")
+                    and row.get("eval_suite", "lighteval") in ("lighteval", "light-eval")
+                }
+        except (OSError, ValueError, csv.Error, KeyError) as exc:
+            logging.warning(f"Cannot read explicit main revisions from {manifest}: {exc}")
+            return set()
+
     def _read_jobs(jobs_csv: Path) -> pd.DataFrame:
         """The jobs of a run, with whether it had a --limit and its settings."""
         jobs = pd.read_csv(jobs_csv)
@@ -867,6 +904,8 @@ def collect_results(
         pairs: list[tuple[str, float]],
         generation: dict | None = None,
     ) -> None:
+        if (f"{model},revision=main", task, str(n_shot)) in file_ctx["explicit_main"]:
+            model = f"{model},revision=main"
         if check and pairs and task not in file_ctx["failed"]:
             completed_jobs.setdefault((model, task, n_shot), []).append(
                 (
@@ -927,6 +966,7 @@ def collect_results(
         run_dir, provenance = _run_of(json_file, provenance_cache, run_root)
         file_ctx.update(
             run_dir=run_dir,
+            explicit_main=(),
             limit=_sample_limit(data, provenance),
             quantization=_quantization(data),
             settings=provenance or _recorded_settings(data),
@@ -979,6 +1019,27 @@ def collect_results(
             or data.get("model")
             or "unknown"
         )
+
+        # lm-eval records the bare repo id separately from its revision.
+        # Older releases wrote a CLI string instead of parsed model arguments.
+        config = data.get("config")
+        args = config.get("model_args") if isinstance(config, dict) else None
+        if isinstance(args, str):
+            args = dict(part.split("=", 1) for part in args.split(",") if "=" in part)
+        revision = args.get("revision") if isinstance(args, dict) else None
+        if revision is None:
+            # lighteval always records one, "main" unless another was asked for.
+            general = data.get("config_general")
+            light = general.get("model_config") if isinstance(general, dict) else None
+            if isinstance(light, dict):
+                revision = light.get("revision")
+                if revision == "main":
+                    file_ctx["explicit_main"] = _explicit_main_jobs(
+                        json_file.resolve().parent
+                    )
+                    revision = None
+        if revision and ",revision=" not in str(model_name):
+            model_name = f"{model_name},revision={revision}"
 
         results = data.get("results", {})
         if not isinstance(results, dict):

@@ -874,6 +874,93 @@ class TestCheckModeMatching:
             return pd.DataFrame()
         return pd.read_csv(missing_path)
 
+    def test_check_keeps_revisions_separate(self, tmp_path):
+        jobs = [f'"a/b,revision={rev}",mmlu,5,lm_eval\n' for rev in ("x", "y", "z")]
+        payloads = [
+            {
+                "model_name": "a/b",
+                "config": {"model_args": args},
+                "results": {"mmlu": {"acc,none": score}},
+                "n-shot": {"mmlu": 5},
+            }
+            for args, score in [
+                ("pretrained=a/b,revision=x,trust_remote_code=True", 0.5),
+                ({"pretrained": "a/b", "revision": "y"}, 0.75),
+            ]
+        ]
+        missing = self._run_check(tmp_path, jobs, payloads)
+        assert list(missing["model_path"]) == ["a/b,revision=z"]
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {
+            "a/b,revision=x": 0.5,
+            "a/b,revision=y": 0.75,
+        }
+
+    def test_lighteval_revision_stays_in_the_model_name(self, tmp_path):
+        """lighteval records it apart from the name, and "main" when none was given."""
+        task = "belebele_deu_Latn_cf"
+        missing = self._run_check(
+            tmp_path,
+            [f'"a/b,revision=x",{task},0,lighteval\n', f"a/b,{task},0,lighteval\n"],
+            [
+                {
+                    "config_general": {
+                        "model_name": "a/b",
+                        "model_config": {"model_name": "a/b", "revision": revision},
+                    },
+                    "results": {f"{task}|0": {"acc_norm": score}},
+                }
+                for revision, score in (("x", 0.5), ("main", 0.25))
+            ],
+        )
+        assert missing.empty
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {"a/b,revision=x": 0.5, "a/b": 0.25}
+
+    @pytest.mark.parametrize("check", [False, True])
+    def test_lighteval_explicit_main_is_scoped_to_its_run(self, tmp_path, check):
+        task = "belebele_deu_Latn_cf"
+        for folder, model, score in [
+            ("explicit", "a/b,revision=main", 0.75),
+            ("default", "a/b", 0.25),
+        ]:
+            run = tmp_path / folder
+            results = run / "results" / "nested"
+            results.mkdir(parents=True)
+            (run / "jobs.csv").write_text(
+                f'model_path,task_path,n_shot,eval_suite\n"{model}",{task},0,lighteval\n'
+            )
+            write_result(
+                results,
+                {
+                    "config_general": {
+                        "model_name": "a/b",
+                        "model_config": {"revision": "main"},
+                    },
+                    "results": {f"{task}|0": {"acc_norm": score}},
+                },
+            )
+
+        collect_results(str(tmp_path), output_csv=str(tmp_path / "out.csv"), check=check)
+        assert not (tmp_path / "out_missing.csv").exists()
+        scores = pd.read_csv(tmp_path / "out.csv").set_index("model_name")
+        assert scores["performance"].to_dict() == {"a/b,revision=main": 0.75, "a/b": 0.25}
+
+    def test_revision_suffix_cannot_complete_another_model(self, tmp_path):
+        missing = self._run_check(
+            tmp_path,
+            ['"a/b,revision=refs/pr/42",mmlu,5,lm_eval\n', "42,mmlu,5,lm_eval\n"],
+            [
+                {
+                    "model_name": "a/b",
+                    "config": {"model_args": {"revision": "refs/pr/42"}},
+                    "results": {"mmlu": {"acc,none": 0.5}},
+                    "n-shot": {"mmlu": 5},
+                }
+            ],
+        )
+        assert list(missing["model_path"].astype(str)) == ["42"]
+
     def test_shared_prefix_model_is_not_marked_complete(self, tmp_path):
         """A pythia-160m result must NOT complete the pythia-160m-deduped job."""
         missing = self._run_check(
